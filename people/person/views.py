@@ -1,275 +1,252 @@
-from django.shortcuts import render, redirect
-from .models import Person,Identy,Jharsewa,Education
-# Create your views here.
-from django.views import generic
-from django.http import HttpResponse,HttpResponseRedirect
-class PersonListView(generic.ListView):
-    model = Person
-from django.contrib.auth.mixins import LoginRequiredMixin
-class PersonDetailView(LoginRequiredMixin,generic.DetailView):
-    model = Person
-    def get_queryset(self):
-        return Person.objects.filter(django_username=self.request.user)
-#from django.shortcuts import render, redirect
+import mimetypes
+
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required 
-# Import User UpdateForm, ProfileUpdatForm
-from .forms import UserRegisterForm, UserUpdateForm, ProfileUpdateForm,IdentyUpdateForm, JharsewaForm, EducationForm
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views import generic
+
+from .forms import (
+    EducationForm,
+    IdentyUpdateForm,
+    JharsewaForm,
+    ProfileUpdateForm,
+    UserRegisterForm,
+    UserUpdateForm,
+)
+from .models import Education, Identy, Jharsewa, Person
+
+
+def _get_user_person(user):
+    """Return the Person linked to `user`, creating one if missing."""
+    person, _ = Person.objects.get_or_create(django_username=user)
+    return person
+
+
+def _get_owned_object_or_404(model_class, user, pk):
+    """Fetch `model_class` record owned by `user`'s Person (or any if superuser)."""
+    if user.is_superuser:
+        return get_object_or_404(model_class, pk=pk)
+    person = _get_user_person(user)
+    return get_object_or_404(model_class, pk=pk, person=person)
+
+
+def _handle_child_create(request, form_class, template_name, context_key, success_message):
+    """Shared handler for creating a Person-owned child record."""
+    if request.method == 'POST':
+        form = form_class(request.POST, request.FILES)
+        if form.is_valid():
+            obj = form.save(commit=False)
+            obj.person = _get_user_person(request.user)
+            obj.save()
+            messages.success(request, success_message)
+            return redirect('home')
+    else:
+        form = form_class()
+    return render(request, template_name, {context_key: form})
+
+
+def _handle_child_update(request, model_class, form_class, template_name, context_key, pk, success_message):
+    """Shared handler for updating a Person-owned child record with IDOR check."""
+    instance = _get_owned_object_or_404(model_class, request.user, pk)
+    if request.method == 'POST':
+        form = form_class(request.POST, request.FILES, instance=instance)
+        if form.is_valid():
+            obj = form.save(commit=False)
+            obj.person = instance.person
+            obj.save()
+            messages.success(request, success_message)
+            return redirect('home')
+    else:
+        form = form_class(instance=instance)
+    return render(request, template_name, {context_key: form})
+
+
+def _handle_child_delete(request, model_class, pk, success_message):
+    """Shared handler for deleting a Person-owned child record with IDOR check."""
+    instance = _get_owned_object_or_404(model_class, request.user, pk)
+    if request.method == 'POST':
+        instance.delete()
+        messages.success(request, success_message)
+        return redirect('home')
+    return render(request, 'person/id_del.html', {})
+
+
+class PersonListView(LoginRequiredMixin, UserPassesTestMixin, generic.ListView):
+    model = Person
+
+    def test_func(self):
+        return self.request.user.is_superuser
+
+
+class PersonDetailView(LoginRequiredMixin, generic.DetailView):
+    model = Person
+
+    def get_queryset(self):
+        if self.request.user.is_superuser:
+            return Person.objects.all()
+        return Person.objects.filter(django_username=self.request.user)
+
 
 def index(request):
     """View function for home page of site."""
-
-    # Generate counts of some of the main objects
-    num_person = Person.objects.all().count()
-    num_id = Identy.objects.all().count()
-
-    # Available books (status = 'a')
-    #num_instances_available = BookInstance.objects.filter(status__exact='a').count()
-    #num_instances_borrowed=BookInstance.objects.filter(borrower=request.user.borro>
-    # The 'all()' is implied by default.
+    num_person = Person.objects.count()
+    num_id = Identy.objects.count()
     num_jhar = Jharsewa.objects.count()
+    num_edu = Education.objects.count()
 
-    num_edu=Education.objects.count()
-    #session
     num_visits = request.session.get('num_visits', 0)
     request.session['num_visits'] = num_visits + 1
 
     context = {
         'num_person': num_person,
         'num_id': num_id,
-        #'num_instances_available': num_instances_available,
-        #'num_instances_borrowed': num_instances_borrowed,
         'num_jhar': num_jhar,
-        'num_edu':num_edu,
+        'num_edu': num_edu,
         'num_visits': num_visits,
-
     }
-    # Render the HTML template index.html with the data in the context variable
     return render(request, 'person/index.html', context=context)
-
 
 
 def register(request):
     if request.method == 'POST':
-        form = UserRegisterForm(request.POST) 
+        form = UserRegisterForm(request.POST)
         if form.is_valid():
-            form.save() 
-            username = form.cleaned_data.get('username') 
-            messages.success(request, f'Your account has been created! You are now able to log in') 
+            form.save()
+            messages.success(request, 'Your account has been created! You are now able to log in')
             return redirect('login')
     else:
         form = UserRegisterForm()
     return render(request, 'person/register.html', {'form': form})
 
-# Update it here
+
 @login_required
 def profile(request):
+    person = _get_user_person(request.user)
     if request.method == 'POST':
         u_form = UserUpdateForm(request.POST, instance=request.user)
-        p_form = ProfileUpdateForm(request.POST,
-                                   request.FILES,
-                                   instance=request.user.person) 
+        p_form = ProfileUpdateForm(request.POST, request.FILES, instance=person)
         if u_form.is_valid() and p_form.is_valid():
-            id=p_form.save(commit=False)
-            id.django_username = request.user
-            id.save()
+            updated_person = p_form.save(commit=False)
+            updated_person.django_username = request.user
+            updated_person.save()
             u_form.save()
-            #id.save()
-            messages.success(request, f'Your account has been updated!')
-            return redirect('/home') # Redirect back to profile page
-
+            messages.success(request, 'Your account has been updated!')
+            return redirect('home')
     else:
         u_form = UserUpdateForm(instance=request.user)
-        p_form = ProfileUpdateForm(instance=request.user.person)
+        p_form = ProfileUpdateForm(instance=person)
 
-    context = {
-        'u_form': u_form,
-        'p_form': p_form
-    }
+    return render(request, 'person/profile.html', {'u_form': u_form, 'p_form': p_form})
 
-    return render(request, 'person/profile.html', context)
 
 @login_required
 def identy(request):
-    i_form = IdentyUpdateForm({"person":request.user})
-    if request.method == 'POST':
-        #u_form = UserUpdateForm(request.POST, instance=request.user)
-        #p_form = ProfileUpdateForm(request.POST, request.FILES,instance=request.user.person)
-        i_form = IdentyUpdateForm(request.POST,request.FILES)
-        if i_form.is_valid():
-            id=i_form.save(commit=False)
-            id.person = request.user.person
-            id.save()
-            messages.success(request, f'Your account id  has been updated!')
-            return redirect('/home') # Redirect back to profile page
+    return _handle_child_create(
+        request,
+        IdentyUpdateForm,
+        'person/identy.html',
+        'i_form',
+        'Your account id has been updated!',
+    )
 
-    else:
-        #u_form = UserUpdateForm(instance=request.user)
-        #p_form = ProfileUpdateForm(instance=request.user.person)
-        i_form = IdentyUpdateForm()
-    context = {
-        'i_form': i_form,
-    }
 
-    return render(request, 'person/identy.html', context)
-
+@login_required
 def jharsewa(request):
-    # if this is a POST request we need to process the form data
-    if request.method == 'POST':
-        # create a form instance and populate it with data from the request:
-        form = JharsewaForm(request.POST,request.FILES)
-        # check whether it's valid:
-        if form.is_valid():
-            jhar=form.save(commit=False)
-            jhar.person = request.user.person
-            jhar.save()
-            # process the data in form.cleaned_data as required
-            #form.save()
-            # redirect to a new URL:
-            return HttpResponseRedirect('/home')
-
-    # if a GET (or any other method) we'll create a blank form
-    else:
-        form = JharsewaForm()
-    return render(request, 'person/jharsewa.html', {'form': form})
+    return _handle_child_create(
+        request,
+        JharsewaForm,
+        'person/jharsewa.html',
+        'form',
+        'Your Jharsewa certificate has been added!',
+    )
 
 
-
+@login_required
 def edu(request):
-    # if this is a POST request we need to process the form data
-    if request.method == 'POST':
-        # create a form instance and populate it with data from the request:
-        form = EducationForm(request.POST,request.FILES)
-        # check whether it's valid:
-        if form.is_valid():
-            edud=form.save(commit=False)
-            edu.person = request.user.person
-            edu.save()
-            #form.save()
-            # redirect to a new URL:
-            return HttpResponseRedirect('/home')
-
-    # if a GET (or any other method) we'll create a blank form
-    else:
-        form = EducationForm()
-    return render(request, 'person/edu.html', {'form': form})
-
-from django.forms.models import model_to_dict
-from django.shortcuts import get_object_or_404
-@login_required
-def idupdate(request,pk):
-    idinst=Identy.objects.get(pk=pk)
-    i_form = IdentyUpdateForm(initial=model_to_dict(idinst))
-    if request.method == 'POST':
-        i_form = IdentyUpdateForm(request.POST,request.FILES,instance=idinst)
-        if i_form.is_valid():
-            edu=i_form.save(commit=False)
-            edu.person = request.user.person
-            edu.save()
-            return HttpResponseRedirect('/home')
-    context = {
-        'i_form': i_form,
-    }
-
-    return render(request, 'person/identy.html', context)
-
-@login_required
-def jharupdate(request,pk):
-    idinst=Jharsewa.objects.get(pk=pk)
-    i_form = JharsewaForm(initial=model_to_dict(idinst))
-    if request.method == 'POST':
-        i_form = JharsewaForm(request.POST,request.FILES,instance=idinst)
-        if i_form.is_valid():
-            edu=i_form.save(commit=False)
-            edu.person = request.user.person
-            edu.save()
-            return HttpResponseRedirect('/home')
-    context = {
-        'i_form': i_form,
-    }
-
-    return render(request, 'person/identy.html', context)
+    return _handle_child_create(
+        request,
+        EducationForm,
+        'person/edu.html',
+        'form',
+        'Your education record has been added!',
+    )
 
 
 @login_required
-def eduupdate(request,pk):
-    idinst=Education.objects.get(pk=pk)
-    i_form = EducationForm(initial=model_to_dict(idinst))
-    if request.method == 'POST':
-        i_form = EducationForm(request.POST,request.FILES,instance=idinst)
-        if i_form.is_valid():
-            edu=i_form.save(commit=False)
-            edu.person = request.user.person
-            edu.save()
-            return HttpResponseRedirect('/home')
-    context = {
-        'i_form': i_form,
-    }
-
-    return render(request, 'person/identy.html', context)
-
+def idupdate(request, pk):
+    return _handle_child_update(
+        request,
+        Identy,
+        IdentyUpdateForm,
+        'person/identy.html',
+        'i_form',
+        pk,
+        'Your identity record has been updated!',
+    )
 
 
 @login_required
-def id_del(request,pk):
-    context ={}
-    idinst=get_object_or_404(Identy,pk=pk)
-    if request.method == 'POST':
-        #u_form = UserUpdateForm(request.POST, instance=request.user)
-        #p_form = ProfileUpdateForm(request.POST, request.FILES,instance=request.us>
-        #i_form = IdentyUpdateForm(request.POST,request.FILES,instance=idinst)
-        #if i_form.is_valid():
-        idinst.delete()
-        messages.success(request, f'Your one id  has been deleted!')
-        return redirect('/home') # Redirect back to profile page
+def jharupdate(request, pk):
+    return _handle_child_update(
+        request,
+        Jharsewa,
+        JharsewaForm,
+        'person/jharsewa.html',
+        'form',
+        pk,
+        'Your Jharsewa certificate has been updated!',
+    )
 
-    return render(request, 'person/id_del.html', context)
 
+@login_required
+def eduupdate(request, pk):
+    return _handle_child_update(
+        request,
+        Education,
+        EducationForm,
+        'person/edu.html',
+        'form',
+        pk,
+        'Your education record has been updated!',
+    )
+
+
+@login_required
+def id_del(request, pk):
+    return _handle_child_delete(request, Identy, pk, 'Your identity record has been deleted!')
+
+
+@login_required
+def jhar_del(request, pk):
+    return _handle_child_delete(request, Jharsewa, pk, 'Your Jharsewa certificate has been deleted!')
+
+
+@login_required
+def edu_del(request, pk):
+    return _handle_child_delete(request, Education, pk, 'Your education record has been deleted!')
+
+
+@login_required
 def home(request):
-    person=Person.objects.get(django_username=request.user)
-    context={"person":person,}
-    return render(request, 'person/detail.html', context=context)
-
-@login_required
-def jhar_del(request,pk):
-    context ={}
-    jharid=get_object_or_404(Jharsewa,pk=pk)
-    if request.method == 'POST':
-        #u_form = UserUpdateForm(request.POST, instance=request.user)                           #p_form = ProfileUpdateForm(request.POST, request.FILES,instance=requ          >        #i_form = IdentyUpdateForm(request.POST,request.FILES,instance=idinst)
-        #if i_form.is_valid():
-        jharid.delete()
-        messages.success(request, f'Your one id  has been deleted!')
-        return redirect('/home') # Redirect back to profile page
-
-    return render(request, 'person/id_del.html', context)
+    person = _get_user_person(request.user)
+    return render(request, 'person/detail.html', {'person': person})
 
 
-@login_required
-def edu_del(request,pk):
-    context ={}
-    jharid=get_object_or_404(Education,pk=pk)
-    if request.method == 'POST':
-        #u_form = UserUpdateForm(request.POST, instance=request.user)>
-        #if i_form.is_valid():
-        jharid.delete()
-        messages.success(request, f'Your one edu id  has been deleted!')
-        return redirect('/home') # Redirect back to profile page
-
-    return render(request, 'person/id_del.html', context)
-
-import subprocess
-#pdf
 @login_required
 def pdf(request, pk):
+    identy_obj = _get_owned_object_or_404(Identy, request.user, pk)
+    if not identy_obj.idcard:
+        raise Http404('No document uploaded for this identity record.')
 
-    #Get the applicant's resume
-    pdff = Identy.objects.get(pk=pk)
-    #with subprocess.Popen([pdff.idcard],) as pdf:
-    #response = HttpResponse(pdff.idcard)
-    response = HttpResponse(pdff.idcard.read(),content_type='application/pdf' )
+    content_type, _ = mimetypes.guess_type(identy_obj.idcard.name)
+    try:
+        with identy_obj.idcard.open('rb') as doc_file:
+            data = doc_file.read()
+    except FileNotFoundError as exc:
+        raise Http404('Document file not found.') from exc
+
+    response = HttpResponse(data, content_type=content_type or 'application/pdf')
     response['Content-Disposition'] = 'inline;'
-        #response = HttpResponse(fsock, mimetype='application/pdf')
-
     return response
-
-    #pdf.closed

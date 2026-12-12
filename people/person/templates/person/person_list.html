@@ -1,21 +1,25 @@
 {% extends "base_generic.html" %}
+{% block title %}<title>All Members - Family Digilocker</title>{% endblock %}
 {% block content %}
-
- {% if user.is_superuser %}
-  {% if person_list %}
-  <ol>
-    {% for person in person_list %}
-      <li style="color:green;  background-color: none;  "  >
-        <a href="{% url "person-detail" person.id %}">{{ person.name }}</a> {% if person.vaccine %}(&#x2714;vaccinated){% else %}(&#10060; call him @{{person.phone}} to get  vaccinated){% endif %}
-      </li>
-    {% endfor %}
-  </ol>
+  {% if user.is_superuser %}
+    <h2 class="mb-3">All Family Members</h2>
+    {% if person_list %}
+      <ol>
+        {% for person in person_list %}
+          <li style="color:green;">
+            <a href="{% url 'person-detail' person.id %}">{{ person.name|default:person.django_username }}</a>
+            {% if person.vaccine and person.vaccine != 'unknown' %}
+              (&#x2714; Vaccinated: {{ person.get_vaccine_display }})
+            {% else %}
+              (&#10060; Not vaccinated{% if person.phone %} — Phone: {{ person.phone }}{% endif %})
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p>No family members added yet.</p>
+    {% endif %}
   {% else %}
-    <p>No person added</p>
+    <p>Please sign in or create an account to view your records.</p>
   {% endif %}
-
- {% else %}
-<p>if you are new! Create new Account.</p>
-
- {% endif %}
 {% endblock %}

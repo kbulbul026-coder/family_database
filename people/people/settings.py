@@ -19,13 +19,26 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.0/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-nl*vq@2p(a7hia2smzc2f5+@z20!m%)!%+1^%zlh)m7xsaf@k#'
+DEBUG = os.environ.get('DEBUG', 'True').lower() in ('1', 'true', 'yes')
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+SECRET_KEY = os.environ.get('SECRET_KEY')
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = 'django-insecure-local-dev-only-change-in-production'
+    else:
+        raise ValueError('SECRET_KEY environment variable must be set when DEBUG is False')
 
-ALLOWED_HOSTS = ["*"]
+_allowed_hosts = os.environ.get('ALLOWED_HOSTS', '')
+if _allowed_hosts:
+    ALLOWED_HOSTS = [h.strip() for h in _allowed_hosts.split(',') if h.strip()]
+elif DEBUG:
+    ALLOWED_HOSTS = ['*']
+else:
+    ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+
+_render_hostname = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+if _render_hostname and _render_hostname not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_render_hostname)
 
 
 # Application definition
@@ -39,8 +52,10 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     "person",
     'crispy_forms',
-
+    'crispy_bootstrap4',
 ]
+
+
 CRISPY_TEMPLATE_PACK = 'bootstrap4' 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -76,22 +91,19 @@ WSGI_APPLICATION = 'people.wsgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/4.0/ref/settings/#databases
-'''
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+
+_database_url = os.environ.get('DATABASE_URL')
+if _database_url:
+    DATABASES = {
+        'default': dj_database_url.parse(_database_url, conn_max_age=600)
     }
-}
-'''
-
-DATABASES = {
-    'default': dj_database_url.config(
-        default='postgresql://mysite:blEKHXwDMQYAxmYiH8E0ZYtipKhldcne@dpg-d41hldumcj7s7395m0mg-a.oregon-postgres.render.com/mysite_9mlf',
-        conn_max_age=600
-    )
-}
-
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 # Password validation
 # https://docs.djangoproject.com/en/4.0/ref/settings/#auth-password-validators
 
@@ -148,5 +160,6 @@ STATIC_URL = '/static/'
 '''
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-LOGIN_REDIRECT_URL = '/path_to_the_page'
-LOGIN_URL = '/path_to_the_page'
+LOGIN_REDIRECT_URL = 'home'
+LOGIN_URL = 'login'
+LOGOUT_REDIRECT_URL = 'index'

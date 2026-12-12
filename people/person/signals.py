@@ -4,13 +4,14 @@ from django.dispatch import receiver # Import the receiver
 from .models import Person
 
 
-@receiver(post_save, sender=User) 
+@receiver(post_save, sender=User)
 def create_person(sender, instance, created, **kwargs):
     if created:
-        Person.objects.create(django_username=instance)
+        Person.objects.get_or_create(django_username=instance)
 
 
 @receiver(post_save, sender=User)
 def save_person(sender, instance, **kwargs):
-    instance.person.save()
+    person, _ = Person.objects.get_or_create(django_username=instance)
+    person.save()
 

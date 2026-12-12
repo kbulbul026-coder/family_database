@@ -1,13 +1,13 @@
 {% extends 'base_generic.html' %}
 {% load crispy_forms_tags %}
+{% block title %}<title>Register - Family Digilocker</title>{% endblock %}
 {% block content %}
-<h2>Register Yourself</h2>
+<h2 class="my-3">Register Yourself</h2>
 
 <form method="post">
-    {% csrf_token %}
-    {{form|crispy}}
-    <input type="submit" value="Register">
+  {% csrf_token %}
+  {{ form|crispy }}
+  <button type="submit" class="btn btn-primary my-2">Register</button>
+  <a href="{% url 'login' %}" class="btn btn-link my-2">Back to login</a>
 </form>
-
-<a href="{% url 'login' %}">Back to login</a>
 {% endblock %}

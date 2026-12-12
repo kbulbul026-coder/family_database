@@ -2,17 +2,16 @@
 {% block title %}<title>Family Digilocker</title>{% endblock %}
 {% block content %}
   <h1>Family Digilocker</h1>
-  <p>Welcome to Digilocker, a website developed by <em>Paresh Kumar Hansda</em></p>
-<h2>Dynamic content</h2>
-  <p>The Digilocker  has the following record counts:</p>
+  <p>Welcome to Family Digilocker, developed by <em>Paresh Kumar Hansda</em>.</p>
+  <h2>Records Summary</h2>
+  <p>Currently stored records:</p>
   <ol>
-    <li><strong>Total member:</strong> {{ num_person }}</li>
-{% if user.is_superuser %}
-    <li><strong>Identy cards:</strong> {{ num_id }}</li>
-    <li><strong>Jharsewa certificates:</strong> {{ num_jhar }}</li>
-    <li><strong>Educational certificates:</strong> {{ num_edu }}</li>
- {% endif %} 
- </ol>
-<p>You have visited this page {{ num_visits }} time{{ num_visits|pluralize }}.</p>
-
+    <li><strong>Total Members:</strong> {{ num_person }}</li>
+    {% if user.is_superuser %}
+      <li><strong>Identity Cards:</strong> {{ num_id }}</li>
+      <li><strong>State Certificates (Jharsewa):</strong> {{ num_jhar }}</li>
+      <li><strong>Education Records:</strong> {{ num_edu }}</li>
+    {% endif %}
+  </ol>
+  <p>You have visited this page {{ num_visits }} time{{ num_visits|pluralize }}.</p>
 {% endblock %}

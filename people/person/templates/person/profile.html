@@ -1,5 +1,6 @@
 {% extends "base_generic.html" %}
 {% load crispy_forms_tags %}
+{% block title %}<title>Edit Profile - Family Digilocker</title>{% endblock %}
 {% block content %}
    
     <div class="content-section">
@@ -18,8 +19,9 @@
             {{ u_form|crispy}} <!-- User form -->
             {{ p_form|crispy}} <!-- Profile form -->
         </fieldset>
-        <div class="form-group">
-            <button class="btn btn-outline-info" type="submit">Update</button>
+        <div class="form-group my-3">
+            <button class="btn btn-primary" type="submit">Update</button>
+            <a href="{% url 'home' %}" class="btn btn-secondary">Cancel</a>
         </div>
     </form>
 
