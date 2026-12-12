@@ -1,0 +1,73 @@
+{% extends "base_generic.html" %}
+{% block title %}<title>Family Tree - Family Digilocker</title>{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+  <h2>Family Tree: {{ person.name|default:person.django_username }}</h2>
+  <div class="d-flex flex-wrap gap-2">
+    {% for p in accessible_people %}
+      <a href="{% url 'family-tree-person' p.id %}" class="btn btn-sm {% if p.id == person.id %}btn-primary{% else %}btn-outline-primary{% endif %}">
+        {{ p.name|default:p.django_username }}
+      </a>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header bg-light"><strong>Parents</strong></div>
+  <div class="card-body d-flex flex-wrap gap-3">
+    <div class="p-3 border rounded bg-white">
+      <div class="text-muted small">Father</div>
+      <strong>{{ person.father|default:"Not set" }}</strong>
+    </div>
+    <div class="p-3 border rounded bg-white">
+      <div class="text-muted small">Mother</div>
+      <strong>{{ person.mother|default:"Not set" }}</strong>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-3 border-primary">
+  <div class="card-header bg-primary text-white"><strong>Selected Member</strong></div>
+  <div class="card-body">
+    <h5 class="mb-1">{{ person.name|default:person.django_username }}</h5>
+    <div class="text-muted small">DOB: {{ person.dob|default:"N/A" }} | Phone: {{ person.phone|default:"N/A" }}</div>
+    <a href="{% url 'person-detail' person.id %}" class="btn btn-sm btn-outline-primary mt-2">Open Records</a>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-md-6 mb-3">
+    <div class="card h-100">
+      <div class="card-header bg-light"><strong>Siblings (Same Parents)</strong></div>
+      <div class="card-body">
+        {% if siblings %}
+          <ul class="list-unstyled">
+            {% for sib in siblings %}
+              <li class="mb-1"><a href="{% url 'family-tree-person' sib.id %}">{{ sib.name|default:sib.django_username }}</a></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="text-muted mb-0">No matching siblings found in accessible profiles.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6 mb-3">
+    <div class="card h-100">
+      <div class="card-header bg-light"><strong>Children</strong></div>
+      <div class="card-body">
+        {% if children %}
+          <ul class="list-unstyled">
+            {% for child in children %}
+              <li class="mb-1"><a href="{% url 'family-tree-person' child.id %}">{{ child.name|default:child.django_username }}</a></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="text-muted mb-0">No children linked to this name yet.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

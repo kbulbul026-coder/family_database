@@ -1,0 +1,33 @@
+{% extends "base_generic.html" %}
+{% block title %}<title>Activity Log - Family Digilocker</title>{% endblock %}
+{% block content %}
+<h2 class="my-3">Recent Activity Log</h2>
+{% if logs %}
+  <div class="table-responsive">
+    <table class="table table-striped">
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Action</th>
+          <th>Member</th>
+          <th>Details</th>
+          <th>User</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td>{{ log.created_at|date:"Y-m-d H:i" }}</td>
+          <td><span class="badge bg-info text-dark">{{ log.action|upper }}</span></td>
+          <td>{{ log.person|default:"-" }}</td>
+          <td>{{ log.detail }}</td>
+          <td>{{ log.user|default:"System" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <p class="text-muted">No activity recorded yet.</p>
+{% endif %}
+{% endblock %}

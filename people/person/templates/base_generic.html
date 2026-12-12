@@ -31,6 +31,9 @@
     <li><button type="button" class="btn btn-light" disabled><i class="fa fa-lock text-primary"></i> {{ user.get_username }}</button></li>
     <li><a href="{% url 'home' %}" class="btn"><i class="fa fa-home" style="color:#59981A;"></i> Home</a></li>
     <li><a href="{% url 'profile' %}" class="btn btn-info"><i class="fa fa-edit" style="color:blue;"></i> Edit Profile</a></li>
+    <li><a href="{% url 'family-tree' %}" class="btn"><i class="fa fa-sitemap"></i> Family Tree</a></li>
+    <li><a href="{% url 'family-member-add' %}" class="btn"><i class="fa fa-user-plus"></i> Add Member</a></li>
+    <li><a href="{% url 'activity-log' %}" class="btn"><i class="fa fa-history"></i> Activity</a></li>
     <li>
       <form method="post" action="{% url 'logout' %}" style="display:inline;">
         {% csrf_token %}

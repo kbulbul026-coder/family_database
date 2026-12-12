@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ person.name|default:"Member" }} - Printable Summary</title>
+  {% load static %}
+  <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}">
+  <style>
+    @media print { .no-print { display: none !important; } }
+  </style>
+</head>
+<body class="container py-4">
+  <div class="d-flex justify-content-between align-items-center mb-4 no-print">
+    <a href="{% url 'person-detail' person.id %}" class="btn btn-secondary">Back</a>
+    <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save as PDF</button>
+  </div>
+
+  <h1 class="mb-1">{{ person.name|default:person.django_username }}</h1>
+  <p class="text-muted">Family Digilocker — Member Summary</p>
+
+  <table class="table table-bordered mb-4">
+    <tr><th>Phone Number</th><td>{{ person.phone|default:"N/A" }}</td><th>Date of Birth</th><td>{{ person.dob|default:"N/A" }}</td></tr>
+    <tr><th>Father's Name</th><td>{{ person.father|default:"N/A" }}</td><th>Mother's Name</th><td>{{ person.mother|default:"N/A" }}</td></tr>
+    <tr><th>Vaccination</th><td colspan="3">{{ person.get_vaccine_display|default:"N/A" }}</td></tr>
+  </table>
+
+  {% if person.identy_set.all %}
+  <h4>Identity Cards</h4>
+  <table class="table table-sm table-bordered mb-4">
+    <thead><tr><th>Type</th><th>Number</th><th>Expiry Date</th><th>Notes</th></tr></thead>
+    <tbody>
+      {% for id in person.identy_set.all %}
+        <tr><td>{{ id.get_id_type_display }}</td><td>{{ id.cert_no }}</td><td>{{ id.expiry_date|default:"N/A" }}</td><td>{{ id.remark|default:"-" }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if person.jharsewa_set.all %}
+  <h4>State Certificates (Jharsewa)</h4>
+  <table class="table table-sm table-bordered mb-4">
+    <thead><tr><th>Type</th><th>Registration No</th><th>Date of Issue</th><th>Valid Until</th><th>Token No</th></tr></thead>
+    <tbody>
+      {% for j in person.jharsewa_set.all %}
+        <tr><td>{{ j.get_type_display }}</td><td>{{ j.cert_no }}</td><td>{{ j.date_of_issue }}</td><td>{{ j.expiry_date|default:"N/A" }}</td><td>{{ j.token_no }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if person.education_set.all %}
+  <h4>Education</h4>
+  <table class="table table-sm table-bordered mb-4">
+    <thead><tr><th>Year</th><th>Exam / Class</th><th>Board</th><th>Roll No</th><th>Score</th></tr></thead>
+    <tbody>
+      {% for e in person.education_set.all %}
+        <tr><td>{{ e.year_of_pass }}</td><td>{{ e.get_exam_passed_display }}</td><td>{{ e.get_board_display }}</td><td>{{ e.roll_no }}</td><td>{{ e.scored }} ({{ e.get_cgpa_perc_display }})</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if person.special_set.all %}
+  <h4>Higher Education / Semesters</h4>
+  <table class="table table-sm table-bordered">
+    <thead><tr><th>Year</th><th>Semester / Part</th><th>Specialisation</th><th>Score</th></tr></thead>
+    <tbody>
+      {% for s in person.special_set.all %}
+        <tr><td>{{ s.year_of_pass }}</td><td>{{ s.get_exam_passed_display }}</td><td>{{ s.specialisation }}</td><td>{{ s.scored }} ({{ s.get_cgpa_perc_display }})</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</body>
+</html>

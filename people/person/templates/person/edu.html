@@ -2,11 +2,12 @@
 {% load crispy_forms_tags %}
 {% block title %}<title>Education Details - Family Digilocker</title>{% endblock %}
 {% block content %}
-<h2 class="my-4">Education Details</h2>
+<h2 class="my-4">Education Details{% if target_person %} ({{ target_person }}){% endif %}</h2>
 <form method="post" enctype="multipart/form-data">
   {% csrf_token %}
+  {% if target_person %}<input type="hidden" name="person_id" value="{{ target_person.id }}">{% endif %}
   {{ form|crispy }}
   <button class="btn btn-primary my-3" type="submit">Submit</button>
-  <a href="{% url 'home' %}" class="btn btn-secondary my-3">Cancel</a>
+  <a href="{% if target_person and target_person.django_username_id != user.id %}{% url 'person-detail' target_person.id %}{% else %}{% url 'home' %}{% endif %}" class="btn btn-secondary my-3">Cancel</a>
 </form>
 {% endblock %}

@@ -1,6 +1,5 @@
 from django.contrib import admin
 
-# Register your models here.
-from .models import Person, Education, Jharsewa, Identy,Parent,Special
+from .models import ActivityLog, Education, Identy, Jharsewa, Parent, Person, Special
 
-admin.site.register([Person,Education,Jharsewa,Identy,Parent,Special])
+admin.site.register([Person, Education, Jharsewa, Identy, Parent, Special, ActivityLog])

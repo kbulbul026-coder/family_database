@@ -1,9 +1,35 @@
+import os
 import re
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
+
+MAX_UPLOAD_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
+ALLOWED_IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp'}
+ALLOWED_DOCUMENT_EXTENSIONS = {'.pdf', '.jpg', '.jpeg', '.png', '.webp'}
+
+
+def _validate_upload(file_obj, allowed_extensions, label):
+    """Validate file extension and size for uploaded files."""
+    if not file_obj or getattr(file_obj, 'name', '') == 'default.jpg':
+        return
+    ext = os.path.splitext(file_obj.name)[1].lower()
+    if ext not in allowed_extensions:
+        allowed_list = ', '.join(sorted(allowed_extensions))
+        raise ValidationError(f'Unsupported {label} format ({ext or "unknown"}). Allowed: {allowed_list}.')
+    size = getattr(file_obj, 'size', None)
+    if size is not None and size > MAX_UPLOAD_SIZE_BYTES:
+        raise ValidationError(f'File size must be under {MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)} MB.')
+
+
+def validate_image_file(file_obj):
+    _validate_upload(file_obj, ALLOWED_IMAGE_EXTENSIONS, 'image')
+
+
+def validate_document_file(file_obj):
+    _validate_upload(file_obj, ALLOWED_DOCUMENT_EXTENSIONS, 'document')
 
 
 def normalize_and_validate_id_number(id_type, cert_no):
@@ -34,6 +60,11 @@ def normalize_and_validate_id_number(id_type, cert_no):
         if len(raw) < 4:
             raise ValidationError('COVID-19 Certificate ID must be at least 4 characters.')
         return raw
+
+    if id_type in {'passport', 'dl', 'ration', 'bank', 'birth', 'other'}:
+        if len(raw) < 3:
+            raise ValidationError('Document number must be at least 3 characters.')
+        return raw.upper() if id_type in {'passport', 'dl'} else raw
 
     return raw
 
@@ -80,11 +111,20 @@ class Person(models.Model):
         null=True,
         verbose_name='Account Username',
     )
+    managed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='managed_people',
+        verbose_name='Managed By Account',
+    )
     image = models.ImageField(
-        blank=False,
+        blank=True,
         upload_to='profile_images',
         null=False,
-        default='default.jpg',
+        default='',
+        validators=[validate_image_file],
         verbose_name='Profile Photo',
     )
     father = models.ForeignKey(
@@ -116,7 +156,7 @@ class Person(models.Model):
     )
 
     def __str__(self):
-        return str(self.django_username)
+        return self.name or str(self.django_username or f'Person #{self.pk}')
 
     def get_absolute_url(self):
         """Returns the url to access a detail record for this person."""
@@ -127,18 +167,21 @@ class Jharsewa(models.Model):
     JHAR = (
         ('resident', 'Residential / Domicile Certificate'),
         ('cast', 'Caste Certificate'),
+        ('income', 'Income Certificate'),
     )
 
     person = models.ForeignKey(Person, on_delete=models.SET_NULL, null=True)
     date_of_issue = models.DateField(verbose_name='Date of Issue')
+    expiry_date = models.DateField(null=True, blank=True, verbose_name='Valid Until / Expiry Date')
     type = models.CharField(max_length=200, null=True, choices=JHAR, verbose_name='Certificate Type')
     cert_no = models.CharField(max_length=200, null=True, verbose_name='Registration / Certificate Number')
     token_no = models.CharField(max_length=200, null=True, verbose_name='Token Number')
     document = models.FileField(
         upload_to='jhar/',
         null=False,
-        blank=False,
-        default='default.jpg',
+        blank=True,
+        default='',
+        validators=[validate_document_file],
         verbose_name='Certificate File',
     )
 
@@ -152,17 +195,31 @@ class Identy(models.Model):
         ('pan', 'PAN Card'),
         ('voter_id', 'Voter ID'),
         ('covid', 'COVID-19 Certificate'),
+        ('passport', 'Passport'),
+        ('dl', 'Driving Licence'),
+        ('ration', 'Ration Card'),
+        ('bank', 'Bank Passbook'),
+        ('birth', 'Birth Certificate'),
+        ('other', 'Other Document'),
     )
 
     person = models.ForeignKey(Person, on_delete=models.SET_NULL, null=True)
     id_type = models.CharField(max_length=200, null=True, choices=ID, verbose_name='ID Type')
     cert_no = models.CharField(max_length=200, null=True, verbose_name='ID Number')
-    remark = models.CharField(max_length=200, null=True, verbose_name='Notes / Remark')
+    expiry_date = models.DateField(null=True, blank=True, verbose_name='Expiry Date (if applicable)')
+    remark = models.CharField(max_length=200, null=True, blank=True, verbose_name='Notes / Remark')
     idcard = models.FileField(
         upload_to=user_directory_path,
         blank=True,
+        validators=[validate_document_file],
         verbose_name='Upload ID Document (PDF / Image)',
     )
+
+    @property
+    def masked_cert_no(self):
+        if self.id_type == 'uida' and self.cert_no and len(self.cert_no) >= 4:
+            return f'XXXX XXXX {self.cert_no[-4:]}'
+        return self.cert_no or ''
 
     def clean(self):
         super().clean()
@@ -171,6 +228,16 @@ class Identy(models.Model):
                 self.cert_no = normalize_and_validate_id_number(self.id_type, self.cert_no)
             except ValidationError as exc:
                 raise ValidationError({'cert_no': exc})
+            if self.person_id:
+                dup_qs = Identy.objects.filter(
+                    person_id=self.person_id,
+                    id_type=self.id_type,
+                    cert_no__iexact=self.cert_no,
+                )
+                if self.pk:
+                    dup_qs = dup_qs.exclude(pk=self.pk)
+                if dup_qs.exists():
+                    raise ValidationError({'cert_no': 'This ID number is already added for this member.'})
 
     def __str__(self):
         return '%s %s' % (self.id_type, self.cert_no)
@@ -200,9 +267,27 @@ class Education(models.Model):
     year_of_pass = models.DateField(verbose_name='Year of Passing')
     board = models.CharField(max_length=200, null=True, choices=BOARD, verbose_name='Board / University')
     exam_passed = models.CharField(max_length=200, null=True, choices=EXAM, verbose_name='Exam / Class')
-    admit = models.FileField(upload_to='admit/', null=True, blank=True, verbose_name='Admit Card')
-    marksheet = models.FileField(upload_to='marksheet/', null=True, blank=True, verbose_name='Marksheet')
-    passing = models.FileField(upload_to='pass/', null=True, blank=True, verbose_name='Passing Certificate')
+    admit = models.FileField(
+        upload_to='admit/',
+        null=True,
+        blank=True,
+        validators=[validate_document_file],
+        verbose_name='Admit Card',
+    )
+    marksheet = models.FileField(
+        upload_to='marksheet/',
+        null=True,
+        blank=True,
+        validators=[validate_document_file],
+        verbose_name='Marksheet',
+    )
+    passing = models.FileField(
+        upload_to='pass/',
+        null=True,
+        blank=True,
+        validators=[validate_document_file],
+        verbose_name='Passing Certificate',
+    )
     roll_no = models.CharField(max_length=200, null=True, verbose_name='Roll Number')
     cgpa_perc = models.CharField(max_length=200, null=True, choices=CGPA_PERC, verbose_name='Score Type')
     scored = models.CharField(max_length=200, null=True, verbose_name='Marks / Score')
@@ -255,11 +340,37 @@ class Special(models.Model):
     person = models.ForeignKey(Person, on_delete=models.SET_NULL, null=True)
     year_of_pass = models.DateField(verbose_name='Year of Passing')
     exam_passed = models.CharField(max_length=200, null=True, choices=DEGREE, verbose_name='Semester / Part')
-    admit = models.FileField(upload_to='admit_sp/', null=True, blank=True, verbose_name='Admit Card')
-    marksheet = models.FileField(upload_to='marksheet_sp/', null=True, blank=True, verbose_name='Marksheet')
+    admit = models.FileField(
+        upload_to='admit_sp/',
+        null=True,
+        blank=True,
+        validators=[validate_document_file],
+        verbose_name='Admit Card',
+    )
+    marksheet = models.FileField(
+        upload_to='marksheet_sp/',
+        null=True,
+        blank=True,
+        validators=[validate_document_file],
+        verbose_name='Marksheet',
+    )
     specialisation = models.CharField(max_length=200, null=True, verbose_name='Course / Specialisation')
     cgpa_perc = models.CharField(max_length=200, null=True, choices=CGPA_PERC, verbose_name='Score Type')
     scored = models.CharField(max_length=200, null=True, verbose_name='Marks / Score')
 
     def __str__(self):
         return '%s %s %s' % (self.year_of_pass, self.scored, self.exam_passed)
+
+
+class ActivityLog(models.Model):
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, null=True, blank=True)
+    action = models.CharField(max_length=50)
+    detail = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.created_at:%Y-%m-%d %H:%M} {self.action}: {self.detail}'

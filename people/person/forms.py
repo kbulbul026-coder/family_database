@@ -3,7 +3,15 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 
-from .models import Education, Identy, Jharsewa, Parent, Person, normalize_and_validate_id_number
+from .models import (
+    Education,
+    Identy,
+    Jharsewa,
+    Parent,
+    Person,
+    Special,
+    normalize_and_validate_id_number,
+)
 
 
 def _resolve_parent(typed_name, selected_parent):
@@ -30,12 +38,22 @@ class EducationForm(forms.ModelForm):
         }
 
 
+class SpecialForm(forms.ModelForm):
+    class Meta:
+        model = Special
+        exclude = ['person']
+        widgets = {
+            'year_of_pass': DateInput(),
+        }
+
+
 class JharsewaForm(forms.ModelForm):
     class Meta:
         model = Jharsewa
         exclude = ['person']
         widgets = {
             'date_of_issue': DateInput(),
+            'expiry_date': DateInput(),
         }
 
 
@@ -130,13 +148,28 @@ class ProfileUpdateForm(forms.ModelForm):
         return person
 
 
+class FamilyMemberForm(ProfileUpdateForm):
+    """Form for adding or editing a managed family member without a separate login."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['name'].required = True
+
+
 class IdentyUpdateForm(forms.ModelForm):
     class Meta:
         model = Identy
         exclude = ['person']
+        widgets = {
+            'expiry_date': DateInput(),
+        }
         help_texts = {
             'cert_no': 'Aadhaar: 12 digits (e.g. 123456789012) | PAN: 10 chars AAAAA9999A (e.g. ABCDE1234F)',
         }
+
+    def __init__(self, *args, person=None, **kwargs):
+        self._target_person = person
+        super().__init__(*args, **kwargs)
 
     def clean(self):
         cleaned_data = super().clean()
@@ -144,7 +177,17 @@ class IdentyUpdateForm(forms.ModelForm):
         cert_no = cleaned_data.get('cert_no')
         if id_type and cert_no is not None:
             try:
-                cleaned_data['cert_no'] = normalize_and_validate_id_number(id_type, cert_no)
+                normalized = normalize_and_validate_id_number(id_type, cert_no)
+                cleaned_data['cert_no'] = normalized
             except ValidationError as exc:
                 self.add_error('cert_no', exc)
+                return cleaned_data
+
+            owner = self._target_person or getattr(self.instance, 'person', None)
+            if owner:
+                dup_qs = Identy.objects.filter(person=owner, id_type=id_type, cert_no__iexact=normalized)
+                if self.instance and self.instance.pk:
+                    dup_qs = dup_qs.exclude(pk=self.instance.pk)
+                if dup_qs.exists():
+                    self.add_error('cert_no', 'This ID number is already added for this member.')
         return cleaned_data

@@ -1,0 +1,367 @@
+{% if expiring_docs %}
+<div class="alert alert-warning mb-3" role="alert">
+  <strong>Document Expiry Alerts:</strong>
+  <div class="mt-1">
+    {% for item in expiring_docs %}
+      <div>
+        {% if item.expired %}
+          <span class="badge bg-danger">Expired</span>
+        {% else %}
+          <span class="badge bg-warning text-dark">Expiring Soon</span>
+        {% endif %}
+        {{ item.label }} — Valid until {{ item.expiry_date }}
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="row mb-3">
+  <div id="corner1" class="column">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+      <div class="dropdown">
+        <button type="button" class="dropbtn" onclick="this.parentElement.classList.toggle('open')" aria-label="Upload documents">
+          <i class="material-icons" style="color:green">cloud_upload</i> Add Document
+        </button>
+        <div class="dropdown-content">
+          <a href="{% url 'jharsewa' %}?person={{ person.id }}">Add State Certificate</a>
+          <a href="{% url 'education' %}?person={{ person.id }}">Add Education</a>
+          <a href="{% url 'identy' %}?person={{ person.id }}">Add Identity Card</a>
+          <a href="{% url 'special' %}?person={{ person.id }}">Add Higher Education</a>
+        </div>
+      </div>
+
+      <a href="{% url 'person-print' person.id %}" class="btn btn-sm btn-outline-dark" target="_blank"><i class="fa fa-print"></i> Print Summary</a>
+      <a href="{% url 'person-export-zip' person.id %}" class="btn btn-sm btn-outline-success"><i class="fa fa-file-archive-o"></i> Export ZIP</a>
+      <a href="{% url 'family-tree-person' person.id %}" class="btn btn-sm btn-outline-primary"><i class="fa fa-sitemap"></i> Family Tree</a>
+      {% if person.managed_by_id == user.id or user.is_superuser %}
+        <a href="{% url 'family-member-edit' person.id %}" class="btn btn-sm btn-outline-secondary"><i class="fa fa-edit"></i> Edit Member</a>
+      {% endif %}
+      {% if person.managed_by_id == user.id or user.is_superuser and not person.django_username_id %}
+        <a href="{% url 'family-member-delete' person.id %}" class="btn btn-sm btn-outline-danger"><i class="fa fa-trash"></i> Remove Member</a>
+      {% endif %}
+    </div>
+
+    {% if person.image and person.image.name != 'default.jpg' %}
+      <img src="{% url 'protected-document' 'person' person.id 'image' %}" style="float:right;width:150px;height:188px;border-radius:50%;object-fit:cover;" class="card-img-top img-fluid" alt="{{ person.name }}">
+    {% endif %}
+    <h1><strong>{{ person.name|default:person.django_username }}</strong></h1>
+    <p><strong>Phone Number :</strong> {% if person.phone %}<a href="tel:{{ person.phone }}">{{ person.phone }}</a>{% else %}N/A{% endif %}</p>
+    <p><strong>Date of Birth :</strong> {{ person.dob|default:"N/A" }}</p>
+    <p><strong>Mother's Name :</strong> {{ person.mother|default:"N/A" }}</p>
+    <p><strong>Father's Name :</strong> {{ person.father|default:"N/A" }}</p>
+    <p><strong>COVID-19 Vaccination :</strong> {{ person.get_vaccine_display|default:"N/A" }}</p>
+
+    <div class="mt-3 p-2 border rounded bg-light">
+      <strong>Document Checklist ({{ checklist_done }}/{{ checklist_total }}):</strong>
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        {% for item in checklist %}
+          <span class="badge {% if item.done %}bg-success{% else %}bg-secondary{% endif %}">
+            {% if item.done %}&#x2714;{% else %}&#x25CB;{% endif %} {{ item.label }}
+          </span>
+        {% endfor %}
+      </div>
+    </div>
+
+    {% if managed_members %}
+    <div class="mt-3 p-2 border rounded">
+      <strong>Managed Family Members:</strong>
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <a href="{% url 'home' %}" class="btn btn-sm btn-outline-dark">My Profile</a>
+        {% for member in managed_members %}
+          <a href="{% url 'person-detail' member.id %}" class="btn btn-sm {% if member.id == person.id %}btn-primary{% else %}btn-outline-primary{% endif %}">
+            {{ member.name|default:"Unnamed Member" }}
+          </a>
+        {% endfor %}
+        <a href="{% url 'family-member-add' %}" class="btn btn-sm btn-success">+ Add Member</a>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="tab mb-3">
+  {% if person.jharsewa_set.all %}
+    <button type="button" class="tablinks" onclick="openSection(event, 'tab-jharsewa')">State Certificates</button>
+  {% endif %}
+  {% if person.identy_set.all %}
+    <button type="button" class="tablinks" onclick="openSection(event, 'tab-identy')">Identity Cards</button>
+  {% endif %}
+  {% if person.education_set.all %}
+    <button type="button" class="tablinks" onclick="openSection(event, 'tab-education')">Education</button>
+  {% endif %}
+  {% if person.special_set.all %}
+    <button type="button" class="tablinks" onclick="openSection(event, 'tab-special')">Higher Education / Semesters</button>
+  {% endif %}
+</div>
+
+{% if person.jharsewa_set.all %}
+<div id="tab-jharsewa" class="tabcontent">
+  <div id="corner2" class="column">
+    <h3 class="head"><i class="fa fa-certificate" style="font-size:32px;color:red"></i> State Certificates (Jharsewa)</h3>
+    <div style="overflow-x: auto;">
+      <table>
+        <tr>
+          <th><strong>Certificate Type</strong></th>
+          <th><strong>Registration No</strong></th>
+          <th><strong>Date of Issue</strong></th>
+          <th><strong>Valid Until</strong></th>
+          <th><strong>Token No</strong></th>
+          <th><strong>Document</strong></th>
+          <th><strong>Update</strong></th>
+          <th><strong>Delete</strong></th>
+        </tr>
+        {% for jhar in person.jharsewa_set.all %}
+        <tr>
+          <td>{{ jhar.get_type_display }}</td>
+          <td>{{ jhar.cert_no }}</td>
+          <td>{{ jhar.date_of_issue }}</td>
+          <td>{{ jhar.expiry_date|default:"N/A" }}</td>
+          <td>{{ jhar.token_no }}</td>
+          <td>
+            {% if jhar.document and jhar.document.name != 'default.jpg' %}
+              <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'jharsewa' jhar.id 'document' %}', '{{ jhar.document.name|escapejs }}')">Preview</button>
+              <a href="{% url 'protected-document' 'jharsewa' jhar.id 'document' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
+            {% else %}
+              N/A
+            {% endif %}
+          </td>
+          <td><a href="{% url 'jharupdate' jhar.id %}" class="btn btn-sm"><i class="fa fa-refresh" style="color:MediumSeaGreen;"></i> Update</a></td>
+          <td><a href="{% url 'jhar_del' jhar.id %}" class="btn btn-sm"><i class="material-icons" style="color:red;">delete</i> Delete</a></td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if person.identy_set.all %}
+<div id="tab-identy" class="tabcontent">
+  <div id="corner3" class="column">
+    <h3 class="head"><i class="fa fa-id-card" style="font-size:32px;color:red;"></i> Identity Cards</h3>
+    <div style="overflow-x: auto;">
+      <table>
+        <tr>
+          <th><strong>ID Type</strong></th>
+          <th><strong>ID Number</strong></th>
+          <th><strong>Expiry Date</strong></th>
+          <th><strong>Notes</strong></th>
+          <th><strong>Document</strong></th>
+          <th><strong>Delete</strong></th>
+          <th><strong>Update</strong></th>
+        </tr>
+        {% for id in person.identy_set.all %}
+        <tr>
+          <td>{{ id.get_id_type_display }}</td>
+          <td>
+            <span class="id-val">{{ id.masked_cert_no }}</span>
+            {% if id.id_type == 'uida' and id.cert_no %}
+              <button type="button" class="btn btn-sm btn-outline-secondary ms-1" data-masked="{{ id.masked_cert_no }}" data-full="{{ id.cert_no }}" onclick="toggleMask(this)">Show</button>
+            {% endif %}
+          </td>
+          <td>{{ id.expiry_date|default:"N/A" }}</td>
+          <td>{{ id.remark|default:"-" }}</td>
+          <td>
+            {% if id.idcard %}
+              <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'identy' id.id 'idcard' %}', '{{ id.idcard.name|escapejs }}')">Preview</button>
+              <a href="{% url 'pdf' id.id %}" class="btn btn-sm"><i class="fa fa-file-pdf-o" style="color:MediumSeaGreen;"></i> Open</a>
+            {% else %}
+              N/A
+            {% endif %}
+          </td>
+          <td><a href="{% url 'id_del' id.id %}" class="btn btn-sm"><i class="fa fa-remove" style="color:red;"></i> Delete</a></td>
+          <td><a href="{% url 'idupdate' id.id %}" class="btn btn-sm"><i class="fa fa-edit" style="color:blue;"></i> Edit</a></td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if person.education_set.all %}
+<div id="tab-education" class="tabcontent">
+  <div id="corner4" class="column">
+    <h3 class="head"><i class="fa fa-book" style="font-size:32px;color:red"></i> Education</h3>
+    <div style="overflow-x: auto;">
+      <table>
+        <tr>
+          <th><strong>Year of Passing</strong></th>
+          <th><strong>Exam / Class</strong></th>
+          <th><strong>Board / University</strong></th>
+          <th><strong>Roll Number</strong></th>
+          <th><strong>Score Type</strong></th>
+          <th><strong>Marks / Score</strong></th>
+          <th><strong>Passing Certificate</strong></th>
+          <th><strong>Marksheet</strong></th>
+          <th><strong>Admit Card</strong></th>
+          <th><strong>Delete</strong></th>
+          <th><strong>Update</strong></th>
+        </tr>
+        {% for edu in person.education_set.all %}
+        <tr>
+          <td>{{ edu.year_of_pass }}</td>
+          <td>{{ edu.get_exam_passed_display }}</td>
+          <td>{{ edu.get_board_display }}</td>
+          <td>{{ edu.roll_no }}</td>
+          <td>{{ edu.get_cgpa_perc_display }}</td>
+          <td>{{ edu.scored }}</td>
+          <td>
+            {% if edu.passing %}
+              <a href="{% url 'protected-document' 'education' edu.id 'passing' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
+            {% else %}
+              N/A
+            {% endif %}
+          </td>
+          <td>
+            {% if edu.marksheet %}
+              <a href="{% url 'protected-document' 'education' edu.id 'marksheet' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
+            {% else %}
+              N/A
+            {% endif %}
+          </td>
+          <td>
+            {% if edu.admit %}
+              <a href="{% url 'protected-document' 'education' edu.id 'admit' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
+            {% else %}
+              N/A
+            {% endif %}
+          </td>
+          <td><a href="{% url 'edu_del' edu.id %}" class="btn btn-sm"><i class="material-icons" style="color:red;">delete</i> Delete</a></td>
+          <td><a href="{% url 'eduupdate' edu.id %}" class="btn btn-sm"><i class="fa fa-edit" style="color:blue;"></i> Edit</a></td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if person.special_set.all %}
+<div id="tab-special" class="tabcontent">
+  <div id="corner5" class="column">
+    <h3 class="head"><i class="fa fa-graduation-cap" style="font-size:32px;color:red"></i> Higher Education / Semesters</h3>
+    <div style="overflow-x: auto;">
+      <table>
+        <tr>
+          <th><strong>Year of Passing</strong></th>
+          <th><strong>Semester / Part</strong></th>
+          <th><strong>Course / Specialisation</strong></th>
+          <th><strong>Score Type</strong></th>
+          <th><strong>Marks / Score</strong></th>
+          <th><strong>Marksheet</strong></th>
+          <th><strong>Admit Card</strong></th>
+          <th><strong>Delete</strong></th>
+          <th><strong>Update</strong></th>
+        </tr>
+        {% for sp in person.special_set.all %}
+        <tr>
+          <td>{{ sp.year_of_pass }}</td>
+          <td>{{ sp.get_exam_passed_display }}</td>
+          <td>{{ sp.specialisation }}</td>
+          <td>{{ sp.get_cgpa_perc_display }}</td>
+          <td>{{ sp.scored }}</td>
+          <td>
+            {% if sp.marksheet %}
+              <a href="{% url 'protected-document' 'special' sp.id 'marksheet' %}?download=1" class="btn btn-sm"><i class="fa fa-file-pdf-o" style="color:green;"></i> Download</a>
+            {% else %}
+              N/A
+            {% endif %}
+          </td>
+          <td>
+            {% if sp.admit %}
+              <a href="{% url 'protected-document' 'special' sp.id 'admit' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
+            {% else %}
+              N/A
+            {% endif %}
+          </td>
+          <td><a href="{% url 'special_del' sp.id %}" class="btn btn-sm"><i class="material-icons" style="color:red;">delete</i> Delete</a></td>
+          <td><a href="{% url 'specialupdate' sp.id %}" class="btn btn-sm"><i class="fa fa-edit" style="color:blue;"></i> Edit</a></td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div id="docPreviewModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:1050;padding:20px;">
+  <div style="background:#fff;max-width:900px;height:85vh;margin:0 auto;border-radius:8px;display:flex;flex-direction:column;overflow:hidden;">
+    <div class="d-flex justify-content-between align-items-center p-2 border-bottom">
+      <strong id="previewTitle">Document Preview</strong>
+      <button type="button" class="btn btn-sm btn-danger" onclick="closePreview()">Close</button>
+    </div>
+    <div id="previewBody" style="flex:1;overflow:auto;padding:10px;text-align:center;"></div>
+  </div>
+</div>
+
+<script>
+function openSection(evt, sectionId) {
+  var i, tabcontent, tablinks;
+  tabcontent = document.getElementsByClassName("tabcontent");
+  for (i = 0; i < tabcontent.length; i++) {
+    tabcontent[i].style.display = "none";
+  }
+  tablinks = document.getElementsByClassName("tablinks");
+  for (i = 0; i < tablinks.length; i++) {
+    tablinks[i].className = tablinks[i].className.replace(" active", "");
+  }
+  var target = document.getElementById(sectionId);
+  if (target) {
+    target.style.display = "block";
+  }
+  if (evt && evt.currentTarget) {
+    evt.currentTarget.className += " active";
+  }
+}
+
+function toggleMask(btn) {
+  var span = btn.previousElementSibling;
+  if (!span) return;
+  if (btn.textContent === "Show") {
+    span.textContent = btn.getAttribute("data-full");
+    btn.textContent = "Hide";
+  } else {
+    span.textContent = btn.getAttribute("data-masked");
+    btn.textContent = "Show";
+  }
+}
+
+function openPreview(url, name) {
+  var modal = document.getElementById("docPreviewModal");
+  var body = document.getElementById("previewBody");
+  var title = document.getElementById("previewTitle");
+  title.textContent = name || "Document Preview";
+  body.innerHTML = "";
+  var lower = (name || "").toLowerCase();
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp")) {
+    var img = document.createElement("img");
+    img.src = url;
+    img.style.maxWidth = "100%";
+    img.style.maxHeight = "100%";
+    body.appendChild(img);
+  } else {
+    var frame = document.createElement("iframe");
+    frame.src = url;
+    frame.style.width = "100%";
+    frame.style.height = "100%";
+    frame.style.border = "none";
+    body.appendChild(frame);
+  }
+  modal.style.display = "block";
+}
+
+function closePreview() {
+  var modal = document.getElementById("docPreviewModal");
+  document.getElementById("previewBody").innerHTML = "";
+  modal.style.display = "none";
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+  var firstTab = document.querySelector(".tablinks");
+  if (firstTab) {
+    firstTab.click();
+  }
+});
+</script>

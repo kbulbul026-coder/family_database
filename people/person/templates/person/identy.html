@@ -5,19 +5,20 @@
 <div class="content-section">
   <div class="media mb-3">
     <div class="media-body">
-      <h2 class="account-heading">{{ user.username }}</h2>
+      <h2 class="account-heading">{{ target_person|default:user.username }}</h2>
       <p class="text-secondary">{{ user.email }}</p>
     </div>
   </div>
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
+    {% if target_person %}<input type="hidden" name="person_id" value="{{ target_person.id }}">{% endif %}
     <fieldset class="form-group">
       <legend class="border-bottom mb-4">Identity Card Details</legend>
       {{ i_form|crispy }}
     </fieldset>
     <div class="form-group my-3">
       <button class="btn btn-primary" type="submit">Save</button>
-      <a href="{% url 'home' %}" class="btn btn-secondary">Cancel</a>
+      <a href="{% if target_person and target_person.django_username_id != user.id %}{% url 'person-detail' target_person.id %}{% else %}{% url 'home' %}{% endif %}" class="btn btn-secondary">Cancel</a>
     </div>
   </form>
 </div>
@@ -32,7 +33,13 @@ document.addEventListener("DOMContentLoaded", function () {
     uida: { placeholder: "12-digit Aadhaar (e.g. 123456789012)", maxLength: 14, inputMode: "numeric" },
     pan: { placeholder: "10-char PAN (e.g. ABCDE1234F)", maxLength: 10, inputMode: "text" },
     voter_id: { placeholder: "Voter ID / EPIC (e.g. ABC1234567)", maxLength: 20, inputMode: "text" },
-    covid: { placeholder: "CoWIN / Beneficiary Reference ID", maxLength: 50, inputMode: "text" }
+    covid: { placeholder: "CoWIN / Beneficiary Reference ID", maxLength: 50, inputMode: "text" },
+    passport: { placeholder: "Passport Number (e.g. A1234567)", maxLength: 15, inputMode: "text" },
+    dl: { placeholder: "Driving Licence No", maxLength: 25, inputMode: "text" },
+    ration: { placeholder: "Ration Card Number", maxLength: 30, inputMode: "text" },
+    bank: { placeholder: "Bank Account / Passbook Reference", maxLength: 30, inputMode: "text" },
+    birth: { placeholder: "Birth Certificate Reg. No", maxLength: 30, inputMode: "text" },
+    other: { placeholder: "Document / Reference Number", maxLength: 50, inputMode: "text" }
   };
 
   function applyHint() {

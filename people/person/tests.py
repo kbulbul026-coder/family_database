@@ -1,12 +1,15 @@
+import io
 import tempfile
-from datetime import date
+import zipfile
+from datetime import date, timedelta
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
-from .models import Education, Identy, Jharsewa, Parent, Person
+from .models import ActivityLog, Education, Identy, Jharsewa, Parent, Person, Special
 
 
 class FamilyDigilockerSecurityAndViewsTests(TestCase):
@@ -361,6 +364,178 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         )
         self.assertEqual(bad_voter.status_code, 200)
         self.assertContains(bad_voter, 'Voter ID must be 6 to 20 letters/digits')
+
+    def test_duplicate_id_blocked_and_aadhaar_masked(self):
+        self.client.force_login(self.user1)
+        self.client.post(
+            reverse('identy'),
+            {'id_type': 'uida', 'cert_no': '987654321098', 'remark': 'Aadhaar'},
+        )
+        dup_resp = self.client.post(
+            reverse('identy'),
+            {'id_type': 'uida', 'cert_no': '9876 5432 1098', 'remark': 'Duplicate'},
+        )
+        self.assertEqual(dup_resp.status_code, 200)
+        self.assertContains(dup_resp, 'This ID number is already added for this member.')
+        self.assertEqual(Identy.objects.filter(person=self.person1, id_type='uida').count(), 1)
+
+        home_resp = self.client.get(reverse('home'))
+        self.assertContains(home_resp, 'XXXX XXXX 1098')
+
+    def test_file_type_and_size_validation(self):
+        self.client.force_login(self.user1)
+
+        bad_ext = SimpleUploadedFile('script.exe', b'MZ', content_type='application/octet-stream')
+        resp_ext = self.client.post(
+            reverse('identy'),
+            {'id_type': 'passport', 'cert_no': 'A1234567', 'idcard': bad_ext},
+        )
+        self.assertEqual(resp_ext.status_code, 200)
+        self.assertContains(resp_ext, 'Unsupported document format')
+
+        oversized = SimpleUploadedFile('big.pdf', b'0' * (5 * 1024 * 1024 + 10), content_type='application/pdf')
+        resp_size = self.client.post(
+            reverse('identy'),
+            {'id_type': 'passport', 'cert_no': 'A1234567', 'idcard': oversized},
+        )
+        self.assertEqual(resp_size.status_code, 200)
+        self.assertContains(resp_size, 'File size must be under 5 MB')
+
+    def test_protected_document_serving_and_idor(self):
+        self.client.force_login(self.user1)
+        jhar_doc_url = reverse('protected-document', args=['jharsewa', self.jhar1.pk, 'document'])
+        ok_resp = self.client.get(jhar_doc_url + '?download=1')
+        self.assertEqual(ok_resp.status_code, 200)
+        self.assertEqual(ok_resp.content, b'%PDF-1.4 jhar content')
+        self.assertIn('attachment;', ok_resp['Content-Disposition'])
+        self.assertTrue(ActivityLog.objects.filter(user=self.user1, action='download').exists())
+
+        self.client.force_login(self.user2)
+        self.assertEqual(self.client.get(jhar_doc_url).status_code, 404)
+
+    def test_special_crud_and_idor(self):
+        self.client.force_login(self.user1)
+        create_resp = self.client.post(
+            reverse('special'),
+            {
+                'year_of_pass': '2024-05-01',
+                'exam_passed': 'sem6',
+                'specialisation': 'Computer Science',
+                'cgpa_perc': 'CGPA',
+                'scored': '8.9',
+            },
+        )
+        self.assertRedirects(create_resp, reverse('home'))
+        sp = Special.objects.get(person=self.person1, exam_passed='sem6')
+
+        self.client.force_login(self.user2)
+        self.assertEqual(self.client.get(reverse('specialupdate', args=[sp.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse('special_del', args=[sp.pk])).status_code, 404)
+
+        self.client.force_login(self.user1)
+        upd_resp = self.client.post(
+            reverse('specialupdate', args=[sp.pk]),
+            {
+                'year_of_pass': '2024-05-01',
+                'exam_passed': 'sem6',
+                'specialisation': 'CSE AI',
+                'cgpa_perc': 'CGPA',
+                'scored': '9.1',
+            },
+        )
+        self.assertRedirects(upd_resp, reverse('home'))
+        sp.refresh_from_db()
+        self.assertEqual(sp.scored, '9.1')
+
+        del_resp = self.client.post(reverse('special_del', args=[sp.pk]))
+        self.assertRedirects(del_resp, reverse('home'))
+        self.assertFalse(Special.objects.filter(pk=sp.pk).exists())
+
+    def test_managed_family_member_and_family_tree(self):
+        father = Parent.objects.create(name='Ramesh Kumar')
+        mother = Parent.objects.create(name='Sunita Devi')
+        self.person1.father = father
+        self.person1.mother = mother
+        self.person1.save()
+
+        self.client.force_login(self.user1)
+        add_resp = self.client.post(
+            reverse('family-member-add'),
+            {
+                'name': 'Riya',
+                'father': father.pk,
+                'father_name': '',
+                'mother': mother.pk,
+                'mother_name': '',
+                'phone': '8888888888',
+            },
+        )
+        riya = Person.objects.get(managed_by=self.user1, name='Riya')
+        self.assertRedirects(add_resp, reverse('person-detail', args=[riya.pk]))
+
+        # Add identity card directly for managed member
+        id_resp = self.client.post(
+            reverse('identy') + f'?person={riya.pk}',
+            {
+                'person_id': riya.pk,
+                'id_type': 'birth',
+                'cert_no': 'BIRTH-2020-1',
+                'remark': 'Birth cert',
+            },
+        )
+        self.assertRedirects(id_resp, reverse('person-detail', args=[riya.pk]))
+        self.assertTrue(Identy.objects.filter(person=riya, cert_no='BIRTH-2020-1').exists())
+
+        # Tree shows parents and sibling Riya
+        tree_resp = self.client.get(reverse('family-tree'))
+        self.assertEqual(tree_resp.status_code, 200)
+        self.assertContains(tree_resp, 'Ramesh Kumar')
+        self.assertContains(tree_resp, 'Riya')
+
+        # Other user cannot access managed member
+        self.client.force_login(self.user2)
+        self.assertEqual(self.client.get(reverse('person-detail', args=[riya.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse('family-member-delete', args=[riya.pk])).status_code, 404)
+
+    def test_expiry_alerts_search_print_zip_and_activity_log(self):
+        today = timezone.localdate()
+        Identy.objects.create(
+            person=self.person1,
+            id_type='dl',
+            cert_no='JH0120200001234',
+            expiry_date=today + timedelta(days=10),
+        )
+        self.client.force_login(self.user1)
+
+        home_resp = self.client.get(reverse('home'))
+        self.assertContains(home_resp, 'Document Expiry Alerts')
+        self.assertContains(home_resp, 'Expiring Soon')
+        self.assertContains(home_resp, 'Document Checklist')
+
+        print_resp = self.client.get(reverse('person-print', args=[self.person1.pk]))
+        self.assertEqual(print_resp.status_code, 200)
+        self.assertContains(print_resp, 'Alice')
+        self.assertContains(print_resp, 'ABCDE1234F')
+
+        zip_resp = self.client.get(reverse('person-export-zip', args=[self.person1.pk]))
+        self.assertEqual(zip_resp.status_code, 200)
+        self.assertEqual(zip_resp['Content-Type'], 'application/zip')
+        with zipfile.ZipFile(io.BytesIO(zip_resp.content), 'r') as zf:
+            names = zf.namelist()
+            self.assertIn('summary.txt', names)
+            self.assertTrue(any(n.startswith('identity/') for n in names))
+            self.assertTrue(any(n.startswith('certificates/') for n in names))
+
+        act_resp = self.client.get(reverse('activity-log'))
+        self.assertEqual(act_resp.status_code, 200)
+        self.assertContains(act_resp, 'EXPORT')
+
+        # Superuser search & filter
+        self.client.force_login(self.admin)
+        search_resp = self.client.get(reverse('persons') + '?q=Alice&filter=missing_aadhaar')
+        self.assertEqual(search_resp.status_code, 200)
+        self.assertContains(search_resp, 'Alice')
+        self.assertNotContains(search_resp, 'Bob')
 
 
 

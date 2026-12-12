@@ -3,10 +3,28 @@
 {% block content %}
   {% if user.is_superuser %}
     <h2 class="mb-3">All Family Members</h2>
+    <form method="get" class="row g-2 mb-3">
+      <div class="col-md-5">
+        <input type="text" name="q" value="{{ query }}" class="form-control" placeholder="Search by name, phone, or username...">
+      </div>
+      <div class="col-md-4">
+        <select name="filter" class="form-select">
+          <option value="" {% if not status_filter %}selected{% endif %}>All Members</option>
+          <option value="unvaccinated" {% if status_filter == 'unvaccinated' %}selected{% endif %}>Not Vaccinated</option>
+          <option value="missing_aadhaar" {% if status_filter == 'missing_aadhaar' %}selected{% endif %}>Missing Aadhaar</option>
+          <option value="missing_pan" {% if status_filter == 'missing_pan' %}selected{% endif %}>Missing PAN</option>
+        </select>
+      </div>
+      <div class="col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Search</button>
+        <a href="{% url 'persons' %}" class="btn btn-secondary">Reset</a>
+      </div>
+    </form>
+
     {% if person_list %}
       <ol>
         {% for person in person_list %}
-          <li style="color:green;">
+          <li style="color:green;" class="mb-1">
             <a href="{% url 'person-detail' person.id %}">{{ person.name|default:person.django_username }}</a>
             {% if person.vaccine and person.vaccine != 'unknown' %}
               (&#x2714; Vaccinated: {{ person.get_vaccine_display }})
@@ -17,7 +35,7 @@
         {% endfor %}
       </ol>
     {% else %}
-      <p>No family members added yet.</p>
+      <p>No family members match the filter.</p>
     {% endif %}
   {% else %}
     <p>Please sign in or create an account to view your records.</p>

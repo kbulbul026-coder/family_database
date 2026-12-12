@@ -6,7 +6,7 @@
     {% csrf_token %}
     <p class="mb-3">Are you sure you want to delete this record?</p>
     <button type="submit" class="btn btn-danger">Yes, Delete</button>
-    <a href="{% url 'home' %}" class="btn btn-secondary">Cancel</a>
+    <a href="{% if target_person and target_person.django_username_id != user.id %}{% url 'person-detail' target_person.id %}{% else %}{% url 'home' %}{% endif %}" class="btn btn-secondary">Cancel</a>
   </form>
 </div>
 {% endblock %}
