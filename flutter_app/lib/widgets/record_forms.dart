@@ -2,10 +2,61 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/family_models.dart';
 import '../services/family_service.dart';
+
+File _fileFromUriOrPath(String uriOrPath) {
+  final path = uriOrPath.startsWith('file://')
+      ? Uri.parse(uriOrPath).toFilePath()
+      : uriOrPath;
+  return File(path);
+}
+
+Future<File?> _scanDocumentWithMlKit(
+  BuildContext context, {
+  required bool asPdf,
+}) async {
+  final scanner = DocumentScanner(
+    options: DocumentScannerOptions(
+      documentFormats: asPdf ? const {DocumentFormat.pdf} : const {DocumentFormat.jpeg},
+      pageLimit: asPdf ? 5 : 1,
+      mode: ScannerMode.full,
+      isGalleryImport: true,
+    ),
+  );
+  try {
+    final result = await scanner.scanDocument();
+    if (asPdf) {
+      final uri = result.pdf?.uri;
+      if (uri != null && uri.isNotEmpty) {
+        return _fileFromUriOrPath(uri);
+      }
+      return null;
+    }
+    final images = result.images;
+    if (images != null && images.isNotEmpty) {
+      return _fileFromUriOrPath(images.first);
+    }
+    return null;
+  } on PlatformException catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Document scanner unavailable: ${e.message ?? e.code}')),
+      );
+    }
+    return null;
+  } catch (_) {
+    return null;
+  } finally {
+    try {
+      await scanner.close();
+    } catch (_) {}
+  }
+}
 
 Future<File?> _pickDocumentOrImage(BuildContext context, {bool imagesOnly = false}) async {
   final source = await showModalBottomSheet<String>(
@@ -13,9 +64,23 @@ Future<File?> _pickDocumentOrImage(BuildContext context, {bool imagesOnly = fals
     builder: (ctx) => SafeArea(
       child: Wrap(
         children: [
+          if (!imagesOnly) ...[
+            ListTile(
+              leading: const Icon(Icons.document_scanner, color: Colors.teal),
+              title: const Text('Scan Document (Auto-Crop & Enhance)'),
+              subtitle: const Text('Photo / JPG with shadow cleanup & gallery import'),
+              onTap: () => Navigator.pop(ctx, 'scan_jpg'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.picture_as_pdf, color: Colors.teal),
+              title: const Text('Scan as PDF (Multi-Page Auto-Crop)'),
+              subtitle: const Text('Combine up to 5 enhanced pages into one PDF'),
+              onTap: () => Navigator.pop(ctx, 'scan_pdf'),
+            ),
+          ],
           ListTile(
             leading: const Icon(Icons.camera_alt),
-            title: const Text('Take Photo (Camera)'),
+            title: const Text('Take Raw Photo (Camera)'),
             onTap: () => Navigator.pop(ctx, 'camera'),
           ),
           ListTile(
@@ -25,7 +90,7 @@ Future<File?> _pickDocumentOrImage(BuildContext context, {bool imagesOnly = fals
           ),
           if (!imagesOnly)
             ListTile(
-              leading: const Icon(Icons.picture_as_pdf),
+              leading: const Icon(Icons.attach_file),
               title: const Text('Choose PDF / Document File'),
               onTap: () => Navigator.pop(ctx, 'file'),
             ),
@@ -35,6 +100,10 @@ Future<File?> _pickDocumentOrImage(BuildContext context, {bool imagesOnly = fals
   );
 
   if (source == null) return null;
+  if (source == 'scan_jpg' || source == 'scan_pdf') {
+    if (!context.mounted) return null;
+    return _scanDocumentWithMlKit(context, asPdf: source == 'scan_pdf');
+  }
   if (source == 'camera' || source == 'gallery') {
     final picked = await ImagePicker().pickImage(
       source: source == 'camera' ? ImageSource.camera : ImageSource.gallery,
