@@ -42,12 +42,11 @@ Future<File?> _pickDocumentOrImage(BuildContext context, {bool imagesOnly = fals
     );
     return picked != null ? File(picked.path) : null;
   }
-  final result = await FilePicker.pickFiles(
+  final pickedFile = await FilePicker.pickFile(
     type: FileType.custom,
-    allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+    allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
   );
-  final path = result?.files.single.path;
-  return path != null ? File(path) : null;
+  return pickedFile != null ? File(pickedFile.path) : null;
 }
 
 Future<String?> _pickDateString(BuildContext context, String initial) async {
