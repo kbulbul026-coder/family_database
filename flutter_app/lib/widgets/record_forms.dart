@@ -46,7 +46,8 @@ Future<File?> _pickDocumentOrImage(BuildContext context, {bool imagesOnly = fals
     type: FileType.custom,
     allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
   );
-  return pickedFile != null ? File(pickedFile.path) : null;
+  final path = pickedFile?.path;
+  return path != null ? File(path) : null;
 }
 
 Future<String?> _pickDateString(BuildContext context, String initial) async {
