@@ -38,7 +38,7 @@ Future<void> openOrShareDocument(
   }
 
   if (share) {
-    await Share.shareXFiles([XFile(file.path)], text: filename);
+    await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: filename));
     return;
   }
 
@@ -56,7 +56,7 @@ Future<void> openOrShareDocument(
               actions: [
                 IconButton(
                   icon: const Icon(Icons.share),
-                  onPressed: () => Share.shareXFiles([XFile(file!.path)]),
+                  onPressed: () => SharePlus.instance.share(ShareParams(files: [XFile(file!.path)])),
                 ),
                 IconButton(
                   icon: const Icon(Icons.close),
