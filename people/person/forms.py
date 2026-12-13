@@ -12,17 +12,7 @@ from .models import (
     Special,
     normalize_and_validate_id_number,
 )
-
-
-def _resolve_parent(typed_name, selected_parent):
-    """Return an existing or newly created Parent from typed_name, or fall back to selected_parent."""
-    clean_name = (typed_name or '').strip()
-    if clean_name:
-        existing = Parent.objects.filter(name__iexact=clean_name).first()
-        if existing:
-            return existing
-        return Parent.objects.create(name=clean_name)
-    return selected_parent
+from .services import resolve_parent as _resolve_parent
 
 
 class DateInput(forms.DateInput):

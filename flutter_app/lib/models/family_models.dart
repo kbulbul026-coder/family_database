@@ -1,0 +1,585 @@
+int _asInt(dynamic v, [int fallback = 0]) {
+  if (v is int) return v;
+  if (v is num) return v.toInt();
+  return int.tryParse(v?.toString() ?? '') ?? fallback;
+}
+
+int? _asNullableInt(dynamic v) {
+  if (v == null) return null;
+  if (v is int) return v;
+  if (v is num) return v.toInt();
+  return int.tryParse(v.toString());
+}
+
+String _asStr(dynamic v, [String fallback = '']) => v == null ? fallback : v.toString();
+
+String? _asNullableStr(dynamic v) {
+  if (v == null) return null;
+  final s = v.toString();
+  return s.isEmpty ? null : s;
+}
+
+bool _asBool(dynamic v, [bool fallback = false]) {
+  if (v is bool) return v;
+  if (v is String) return v.toLowerCase() == 'true' || v == '1';
+  if (v is num) return v != 0;
+  return fallback;
+}
+
+class UserProfile {
+  final int id;
+  final String username;
+  final String email;
+  final bool isSuperuser;
+  final int personId;
+  final String personName;
+
+  const UserProfile({
+    required this.id,
+    required this.username,
+    required this.email,
+    required this.isSuperuser,
+    required this.personId,
+    required this.personName,
+  });
+
+  factory UserProfile.fromJson(Map<String, dynamic> json) => UserProfile(
+        id: _asInt(json['id']),
+        username: _asStr(json['username']),
+        email: _asStr(json['email']),
+        isSuperuser: _asBool(json['is_superuser']),
+        personId: _asInt(json['person_id']),
+        personName: _asStr(json['person_name']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'username': username,
+        'email': email,
+        'is_superuser': isSuperuser,
+        'person_id': personId,
+        'person_name': personName,
+      };
+}
+
+class PersonModel {
+  final int id;
+  final String name;
+  final int? fatherId;
+  final String fatherDisplay;
+  final int? motherId;
+  final String motherDisplay;
+  final String phone;
+  final String? dob;
+  final String vaccine;
+  final String vaccineDisplay;
+  final String? imageUrl;
+  final bool isOwnAccount;
+
+  const PersonModel({
+    required this.id,
+    required this.name,
+    this.fatherId,
+    required this.fatherDisplay,
+    this.motherId,
+    required this.motherDisplay,
+    required this.phone,
+    this.dob,
+    required this.vaccine,
+    required this.vaccineDisplay,
+    this.imageUrl,
+    required this.isOwnAccount,
+  });
+
+  factory PersonModel.fromJson(Map<String, dynamic> json) => PersonModel(
+        id: _asInt(json['id']),
+        name: _asStr(json['name']),
+        fatherId: _asNullableInt(json['father']),
+        fatherDisplay: _asStr(json['father_display']),
+        motherId: _asNullableInt(json['mother']),
+        motherDisplay: _asStr(json['mother_display']),
+        phone: _asStr(json['phone']),
+        dob: _asNullableStr(json['dob']),
+        vaccine: _asStr(json['vaccine']),
+        vaccineDisplay: _asStr(json['vaccine_display']),
+        imageUrl: _asNullableStr(json['image_url']),
+        isOwnAccount: _asBool(json['is_own_account']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'father': fatherId,
+        'father_display': fatherDisplay,
+        'mother': motherId,
+        'mother_display': motherDisplay,
+        'phone': phone,
+        'dob': dob,
+        'vaccine': vaccine,
+        'vaccine_display': vaccineDisplay,
+        'image_url': imageUrl,
+        'is_own_account': isOwnAccount,
+      };
+}
+
+class ChecklistItem {
+  final String label;
+  final bool done;
+
+  const ChecklistItem({required this.label, required this.done});
+
+  factory ChecklistItem.fromJson(Map<String, dynamic> json) => ChecklistItem(
+        label: _asStr(json['label']),
+        done: _asBool(json['done']),
+      );
+
+  Map<String, dynamic> toJson() => {'label': label, 'done': done};
+}
+
+class ExpiringAlert {
+  final String kind;
+  final int id;
+  final int? personId;
+  final String personName;
+  final String label;
+  final String expiryDate;
+  final bool expired;
+  final bool expiringSoon;
+
+  const ExpiringAlert({
+    required this.kind,
+    required this.id,
+    this.personId,
+    required this.personName,
+    required this.label,
+    required this.expiryDate,
+    required this.expired,
+    required this.expiringSoon,
+  });
+
+  factory ExpiringAlert.fromJson(Map<String, dynamic> json) => ExpiringAlert(
+        kind: _asStr(json['kind']),
+        id: _asInt(json['id']),
+        personId: _asNullableInt(json['person_id']),
+        personName: _asStr(json['person_name']),
+        label: _asStr(json['label']),
+        expiryDate: _asStr(json['expiry_date']),
+        expired: _asBool(json['expired']),
+        expiringSoon: _asBool(json['expiring_soon'], true),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'kind': kind,
+        'id': id,
+        'person_id': personId,
+        'person_name': personName,
+        'label': label,
+        'expiry_date': expiryDate,
+        'expired': expired,
+        'expiring_soon': expiringSoon,
+      };
+}
+
+class IdentyItem {
+  final int id;
+  final int personId;
+  final String idType;
+  final String idTypeDisplay;
+  final String certNo;
+  final String maskedCertNo;
+  final String? expiryDate;
+  final String remark;
+  final String? documentUrl;
+
+  const IdentyItem({
+    required this.id,
+    required this.personId,
+    required this.idType,
+    required this.idTypeDisplay,
+    required this.certNo,
+    required this.maskedCertNo,
+    this.expiryDate,
+    required this.remark,
+    this.documentUrl,
+  });
+
+  factory IdentyItem.fromJson(Map<String, dynamic> json) => IdentyItem(
+        id: _asInt(json['id']),
+        personId: _asInt(json['person']),
+        idType: _asStr(json['id_type']),
+        idTypeDisplay: _asStr(json['id_type_display']),
+        certNo: _asStr(json['cert_no']),
+        maskedCertNo: _asStr(json['masked_cert_no']),
+        expiryDate: _asNullableStr(json['expiry_date']),
+        remark: _asStr(json['remark']),
+        documentUrl: _asNullableStr(json['document_url']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'person': personId,
+        'id_type': idType,
+        'id_type_display': idTypeDisplay,
+        'cert_no': certNo,
+        'masked_cert_no': maskedCertNo,
+        'expiry_date': expiryDate,
+        'remark': remark,
+        'document_url': documentUrl,
+      };
+}
+
+class JharsewaItem {
+  final int id;
+  final int personId;
+  final String dateOfIssue;
+  final String? expiryDate;
+  final String type;
+  final String typeDisplay;
+  final String certNo;
+  final String tokenNo;
+  final String? documentUrl;
+
+  const JharsewaItem({
+    required this.id,
+    required this.personId,
+    required this.dateOfIssue,
+    this.expiryDate,
+    required this.type,
+    required this.typeDisplay,
+    required this.certNo,
+    required this.tokenNo,
+    this.documentUrl,
+  });
+
+  factory JharsewaItem.fromJson(Map<String, dynamic> json) => JharsewaItem(
+        id: _asInt(json['id']),
+        personId: _asInt(json['person']),
+        dateOfIssue: _asStr(json['date_of_issue']),
+        expiryDate: _asNullableStr(json['expiry_date']),
+        type: _asStr(json['type']),
+        typeDisplay: _asStr(json['type_display']),
+        certNo: _asStr(json['cert_no']),
+        tokenNo: _asStr(json['token_no']),
+        documentUrl: _asNullableStr(json['document_url']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'person': personId,
+        'date_of_issue': dateOfIssue,
+        'expiry_date': expiryDate,
+        'type': type,
+        'type_display': typeDisplay,
+        'cert_no': certNo,
+        'token_no': tokenNo,
+        'document_url': documentUrl,
+      };
+}
+
+class EducationItem {
+  final int id;
+  final int personId;
+  final String yearOfPass;
+  final String board;
+  final String boardDisplay;
+  final String examPassed;
+  final String examPassedDisplay;
+  final String rollNo;
+  final String cgpaPerc;
+  final String cgpaPercDisplay;
+  final String scored;
+  final String? admitUrl;
+  final String? marksheetUrl;
+  final String? passingUrl;
+
+  const EducationItem({
+    required this.id,
+    required this.personId,
+    required this.yearOfPass,
+    required this.board,
+    required this.boardDisplay,
+    required this.examPassed,
+    required this.examPassedDisplay,
+    required this.rollNo,
+    required this.cgpaPerc,
+    required this.cgpaPercDisplay,
+    required this.scored,
+    this.admitUrl,
+    this.marksheetUrl,
+    this.passingUrl,
+  });
+
+  factory EducationItem.fromJson(Map<String, dynamic> json) => EducationItem(
+        id: _asInt(json['id']),
+        personId: _asInt(json['person']),
+        yearOfPass: _asStr(json['year_of_pass']),
+        board: _asStr(json['board']),
+        boardDisplay: _asStr(json['board_display']),
+        examPassed: _asStr(json['exam_passed']),
+        examPassedDisplay: _asStr(json['exam_passed_display']),
+        rollNo: _asStr(json['roll_no']),
+        cgpaPerc: _asStr(json['cgpa_perc']),
+        cgpaPercDisplay: _asStr(json['cgpa_perc_display']),
+        scored: _asStr(json['scored']),
+        admitUrl: _asNullableStr(json['admit_url']),
+        marksheetUrl: _asNullableStr(json['marksheet_url']),
+        passingUrl: _asNullableStr(json['passing_url']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'person': personId,
+        'year_of_pass': yearOfPass,
+        'board': board,
+        'board_display': boardDisplay,
+        'exam_passed': examPassed,
+        'exam_passed_display': examPassedDisplay,
+        'roll_no': rollNo,
+        'cgpa_perc': cgpaPerc,
+        'cgpa_perc_display': cgpaPercDisplay,
+        'scored': scored,
+        'admit_url': admitUrl,
+        'marksheet_url': marksheetUrl,
+        'passing_url': passingUrl,
+      };
+}
+
+class SpecialItem {
+  final int id;
+  final int personId;
+  final String yearOfPass;
+  final String examPassed;
+  final String examPassedDisplay;
+  final String specialisation;
+  final String cgpaPerc;
+  final String cgpaPercDisplay;
+  final String scored;
+  final String? admitUrl;
+  final String? marksheetUrl;
+
+  const SpecialItem({
+    required this.id,
+    required this.personId,
+    required this.yearOfPass,
+    required this.examPassed,
+    required this.examPassedDisplay,
+    required this.specialisation,
+    required this.cgpaPerc,
+    required this.cgpaPercDisplay,
+    required this.scored,
+    this.admitUrl,
+    this.marksheetUrl,
+  });
+
+  factory SpecialItem.fromJson(Map<String, dynamic> json) => SpecialItem(
+        id: _asInt(json['id']),
+        personId: _asInt(json['person']),
+        yearOfPass: _asStr(json['year_of_pass']),
+        examPassed: _asStr(json['exam_passed']),
+        examPassedDisplay: _asStr(json['exam_passed_display']),
+        specialisation: _asStr(json['specialisation']),
+        cgpaPerc: _asStr(json['cgpa_perc']),
+        cgpaPercDisplay: _asStr(json['cgpa_perc_display']),
+        scored: _asStr(json['scored']),
+        admitUrl: _asNullableStr(json['admit_url']),
+        marksheetUrl: _asNullableStr(json['marksheet_url']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'person': personId,
+        'year_of_pass': yearOfPass,
+        'exam_passed': examPassed,
+        'exam_passed_display': examPassedDisplay,
+        'specialisation': specialisation,
+        'cgpa_perc': cgpaPerc,
+        'cgpa_perc_display': cgpaPercDisplay,
+        'scored': scored,
+        'admit_url': admitUrl,
+        'marksheet_url': marksheetUrl,
+      };
+}
+
+class MemberDashboard {
+  final PersonModel person;
+  final List<ChecklistItem> checklist;
+  final int checklistDone;
+  final int checklistTotal;
+  final List<ExpiringAlert> expiringDocs;
+  final List<PersonModel> managedMembers;
+  final List<IdentyItem> identies;
+  final List<JharsewaItem> jharsewa;
+  final List<EducationItem> educations;
+  final List<SpecialItem> specials;
+  final bool fromCache;
+
+  const MemberDashboard({
+    required this.person,
+    required this.checklist,
+    required this.checklistDone,
+    required this.checklistTotal,
+    required this.expiringDocs,
+    required this.managedMembers,
+    required this.identies,
+    required this.jharsewa,
+    required this.educations,
+    required this.specials,
+    this.fromCache = false,
+  });
+
+  factory MemberDashboard.fromJson(Map<String, dynamic> json, {bool fromCache = false}) => MemberDashboard(
+        person: PersonModel.fromJson(json['person'] as Map<String, dynamic>),
+        checklist: (json['checklist'] as List<dynamic>? ?? [])
+            .map((e) => ChecklistItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        checklistDone: _asInt(json['checklist_done']),
+        checklistTotal: _asInt(json['checklist_total']),
+        expiringDocs: (json['expiring_docs'] as List<dynamic>? ?? [])
+            .map((e) => ExpiringAlert.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        managedMembers: (json['managed_members'] as List<dynamic>? ?? [])
+            .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        identies: (json['identies'] as List<dynamic>? ?? [])
+            .map((e) => IdentyItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        jharsewa: (json['jharsewa'] as List<dynamic>? ?? [])
+            .map((e) => JharsewaItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        educations: (json['educations'] as List<dynamic>? ?? [])
+            .map((e) => EducationItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        specials: (json['specials'] as List<dynamic>? ?? [])
+            .map((e) => SpecialItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        fromCache: fromCache,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'person': person.toJson(),
+        'checklist': checklist.map((e) => e.toJson()).toList(),
+        'checklist_done': checklistDone,
+        'checklist_total': checklistTotal,
+        'expiring_docs': expiringDocs.map((e) => e.toJson()).toList(),
+        'managed_members': managedMembers.map((e) => e.toJson()).toList(),
+        'identies': identies.map((e) => e.toJson()).toList(),
+        'jharsewa': jharsewa.map((e) => e.toJson()).toList(),
+        'educations': educations.map((e) => e.toJson()).toList(),
+        'specials': specials.map((e) => e.toJson()).toList(),
+      };
+}
+
+class FamilyTreeData {
+  final PersonModel person;
+  final List<PersonModel> siblings;
+  final List<PersonModel> children;
+  final List<PersonModel> accessiblePeople;
+
+  const FamilyTreeData({
+    required this.person,
+    required this.siblings,
+    required this.children,
+    required this.accessiblePeople,
+  });
+
+  factory FamilyTreeData.fromJson(Map<String, dynamic> json) => FamilyTreeData(
+        person: PersonModel.fromJson(json['person'] as Map<String, dynamic>),
+        siblings: (json['siblings'] as List<dynamic>? ?? [])
+            .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        children: (json['children'] as List<dynamic>? ?? [])
+            .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        accessiblePeople: (json['accessible_people'] as List<dynamic>? ?? [])
+            .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class ActivityLogItem {
+  final int id;
+  final String username;
+  final String personName;
+  final String action;
+  final String detail;
+  final String createdAt;
+
+  const ActivityLogItem({
+    required this.id,
+    required this.username,
+    required this.personName,
+    required this.action,
+    required this.detail,
+    required this.createdAt,
+  });
+
+  factory ActivityLogItem.fromJson(Map<String, dynamic> json) => ActivityLogItem(
+        id: _asInt(json['id']),
+        username: _asStr(json['username']),
+        personName: _asStr(json['person_name']),
+        action: _asStr(json['action']),
+        detail: _asStr(json['detail']),
+        createdAt: _asStr(json['created_at']),
+      );
+}
+
+class ChoiceOption {
+  final String value;
+  final String label;
+  final String group;
+
+  const ChoiceOption({required this.value, required this.label, this.group = ''});
+
+  factory ChoiceOption.fromJson(Map<String, dynamic> json) => ChoiceOption(
+        value: _asStr(json['value']),
+        label: _asStr(json['label']),
+        group: _asStr(json['group']),
+      );
+
+  Map<String, dynamic> toJson() => {'value': value, 'label': label, 'group': group};
+}
+
+class AppChoices {
+  final List<ChoiceOption> idTypes;
+  final List<ChoiceOption> jharsewaTypes;
+  final List<ChoiceOption> exams;
+  final List<ChoiceOption> boards;
+  final List<ChoiceOption> scoreTypes;
+  final List<ChoiceOption> degreeChoices;
+  final List<ChoiceOption> vaccineChoices;
+
+  const AppChoices({
+    required this.idTypes,
+    required this.jharsewaTypes,
+    required this.exams,
+    required this.boards,
+    required this.scoreTypes,
+    required this.degreeChoices,
+    required this.vaccineChoices,
+  });
+
+  factory AppChoices.fromJson(Map<String, dynamic> json) {
+    List<ChoiceOption> parseList(String key) => (json[key] as List<dynamic>? ?? [])
+        .map((e) => ChoiceOption.fromJson(e as Map<String, dynamic>))
+        .toList();
+    return AppChoices(
+      idTypes: parseList('id_types'),
+      jharsewaTypes: parseList('jharsewa_types'),
+      exams: parseList('exams'),
+      boards: parseList('boards'),
+      scoreTypes: parseList('score_types'),
+      degreeChoices: parseList('degree_choices'),
+      vaccineChoices: parseList('vaccine_choices'),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id_types': idTypes.map((e) => e.toJson()).toList(),
+        'jharsewa_types': jharsewaTypes.map((e) => e.toJson()).toList(),
+        'exams': exams.map((e) => e.toJson()).toList(),
+        'boards': boards.map((e) => e.toJson()).toList(),
+        'score_types': scoreTypes.map((e) => e.toJson()).toList(),
+        'degree_choices': degreeChoices.map((e) => e.toJson()).toList(),
+        'vaccine_choices': vaccineChoices.map((e) => e.toJson()).toList(),
+      };
+}

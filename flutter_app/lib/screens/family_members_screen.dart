@@ -1,0 +1,195 @@
+import 'package:flutter/material.dart';
+
+import '../models/family_models.dart';
+import '../services/family_service.dart';
+import '../widgets/record_forms.dart';
+
+class FamilyMembersScreen extends StatefulWidget {
+  final FamilyService service;
+  final ValueChanged<int> onOpenMember;
+
+  const FamilyMembersScreen({
+    super.key,
+    required this.service,
+    required this.onOpenMember,
+  });
+
+  @override
+  State<FamilyMembersScreen> createState() => _FamilyMembersScreenState();
+}
+
+class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
+  final _searchCtrl = TextEditingController();
+  String _filter = '';
+  List<PersonModel> _members = [];
+  AppChoices? _choices;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final results = await Future.wait([
+        widget.service.fetchPeople(query: _searchCtrl.text, filter: _filter),
+        widget.service.fetchChoices(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _members = results[0] as List<PersonModel>;
+        _choices = results[1] as AppChoices;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+              child: TextField(
+                controller: _searchCtrl,
+                decoration: InputDecoration(
+                  hintText: 'Search family member by name or phone...',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward), onPressed: _load),
+                  border: const OutlineInputBorder(),
+                ),
+                onSubmitted: (_) => _load(),
+              ),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                children: [
+                  for (final entry in const [
+                    ('', 'All'),
+                    ('missing_aadhaar', 'Missing Aadhaar'),
+                    ('missing_pan', 'Missing PAN'),
+                    ('unvaccinated', 'Unvaccinated'),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(entry.$2),
+                        selected: _filter == entry.$1,
+                        onSelected: (_) {
+                          setState(() => _filter = entry.$1);
+                          _load();
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null && _members.isEmpty
+                      ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
+                      : RefreshIndicator(
+                          onRefresh: _load,
+                          child: ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 80),
+                            itemCount: _members.length,
+                            itemBuilder: (_, i) {
+                              final m = _members[i];
+                              return Card(
+                                child: ListTile(
+                                  leading: CircleAvatar(
+                                    child: Text((m.name.isNotEmpty ? m.name[0] : 'M').toUpperCase()),
+                                  ),
+                                  title: Text(m.name.isNotEmpty ? m.name : 'Member #${m.id}'),
+                                  subtitle: Text(
+                                    [
+                                      if (m.isOwnAccount) 'Primary Account',
+                                      if (m.phone.isNotEmpty) m.phone,
+                                      if (m.fatherDisplay.isNotEmpty) 'S/D/o ${m.fatherDisplay}',
+                                    ].join(' • '),
+                                  ),
+                                  onTap: () => widget.onOpenMember(m.id),
+                                  trailing: PopupMenuButton<String>(
+                                    onSelected: (v) async {
+                                      if (v == 'open') {
+                                        widget.onOpenMember(m.id);
+                                      } else if (v == 'edit' && _choices != null) {
+                                        final ok = await showPersonFormSheet(
+                                          context,
+                                          service: widget.service,
+                                          choices: _choices!,
+                                          existing: m,
+                                          isOwnProfile: m.isOwnAccount,
+                                        );
+                                        if (ok) await _load();
+                                      } else if (v == 'delete') {
+                                        try {
+                                          await widget.service.deleteFamilyMember(m.id);
+                                          await _load();
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+                                          }
+                                        }
+                                      }
+                                    },
+                                    itemBuilder: (_) => [
+                                      const PopupMenuItem(value: 'open', child: Text('Open Documents')),
+                                      const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                                      if (!m.isOwnAccount) const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+            ),
+          ],
+        ),
+        if (_choices != null)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: FloatingActionButton.extended(
+              heroTag: 'add_member',
+              onPressed: () async {
+                final ok = await showPersonFormSheet(
+                  context,
+                  service: widget.service,
+                  choices: _choices!,
+                );
+                if (ok) await _load();
+              },
+              icon: const Icon(Icons.person_add),
+              label: const Text('Add Member'),
+            ),
+          ),
+      ],
+    );
+  }
+}

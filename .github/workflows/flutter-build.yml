@@ -1,0 +1,128 @@
+name: Build Flutter Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional GitHub Release tag (e.g. flutter-v1.0.0) to publish Flutter APK'
+        required: false
+        default: ''
+  push:
+    branches: [master, main]
+    paths:
+      - 'flutter_app/**'
+      - '.github/workflows/flutter-build.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-flutter:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter_app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform project & configure permissions/desugaring
+        run: |
+          flutter create --platforms=android --org com.kbulbul --project-name family_digilocker .
+          python3 - <<'PY'
+          from pathlib import Path
+
+          # 1. AndroidManifest.xml permissions & label
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text(encoding="utf-8")
+          perms = [
+              '    <uses-permission android:name="android.permission.INTERNET" />',
+              '    <uses-permission android:name="android.permission.USE_BIOMETRIC" />',
+              '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
+              '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />',
+          ]
+          missing = "\n".join(p for p in perms if p.strip() not in text)
+          if missing:
+              text = text.replace("<application", f"{missing}\n\n    <application", 1)
+          text = text.replace('android:label="family_digilocker"', 'android:label="Family Digilocker"')
+          manifest.write_text(text, encoding="utf-8")
+
+          # 2. MainActivity -> FlutterFragmentActivity (required for local_auth)
+          for kt in Path("android/app/src/main/kotlin").rglob("MainActivity.kt"):
+              kt_text = kt.read_text(encoding="utf-8")
+              kt_text = kt_text.replace(
+                  "import io.flutter.embedding.android.FlutterActivity",
+                  "import io.flutter.embedding.android.FlutterFragmentActivity",
+              ).replace(": FlutterActivity()", ": FlutterFragmentActivity()")
+              kt.write_text(kt_text, encoding="utf-8")
+
+          # 3. Enable coreLibraryDesugaring (for flutter_local_notifications)
+          kts = Path("android/app/build.gradle.kts")
+          groovy = Path("android/app/build.gradle")
+          if kts.exists():
+              g = kts.read_text(encoding="utf-8")
+              if "isCoreLibraryDesugaringEnabled" not in g:
+                  g = g.replace(
+                      "compileOptions {",
+                      "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
+                      1,
+                  )
+              if "desugar_jdk_libs" not in g:
+                  g += '\n\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              kts.write_text(g, encoding="utf-8")
+          elif groovy.exists():
+              g = groovy.read_text(encoding="utf-8")
+              if "coreLibraryDesugaringEnabled" not in g:
+                  g = g.replace(
+                      "compileOptions {",
+                      "compileOptions {\n        coreLibraryDesugaringEnabled true",
+                      1,
+                  )
+              if "desugar_jdk_libs" not in g:
+                  g += "\n\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n}\n"
+              groovy.write_text(g, encoding="utf-8")
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run Flutter tests
+        run: flutter test
+
+      - name: Build Release APK
+        run: flutter build apk --release
+
+      - name: Upload Flutter APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: family-digilocker-apk
+          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish Flutter APK to GitHub Release (if release_tag set)
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk "/tmp/family-digilocker-${TAG}.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "/tmp/family-digilocker-${TAG}.apk" --clobber
+          else
+            gh release create "$TAG" "/tmp/family-digilocker-${TAG}.apk" --title "Family Digilocker Flutter (${TAG})" --notes "Native Flutter Android APK connected to Family Database Django REST API."
+          fi

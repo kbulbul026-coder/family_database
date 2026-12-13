@@ -1,0 +1,52 @@
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from .views import (
+    ActivityLogAPIView,
+    ChoicesAPIView,
+    CustomTokenObtainPairView,
+    EducationViewSet,
+    ExpiringAlertsAPIView,
+    FamilyTreeAPIView,
+    IdentyViewSet,
+    JharsewaViewSet,
+    MeAPIView,
+    PersonDashboardAPIView,
+    PersonExportZipAPIView,
+    PersonViewSet,
+    ProtectedDocumentAPIView,
+    RegisterAPIView,
+    SpecialViewSet,
+)
+
+router = DefaultRouter()
+router.register('people', PersonViewSet, basename='api-people')
+router.register('identies', IdentyViewSet, basename='api-identies')
+router.register('jharsewa', JharsewaViewSet, basename='api-jharsewa')
+router.register('educations', EducationViewSet, basename='api-educations')
+router.register('specials', SpecialViewSet, basename='api-specials')
+
+urlpatterns = [
+    # Auth
+    path('auth/register/', RegisterAPIView.as_view(), name='api_register'),
+    path('auth/login/', CustomTokenObtainPairView.as_view(), name='api_login'),
+    path('auth/refresh/', TokenRefreshView.as_view(), name='api_token_refresh'),
+    path('auth/me/', MeAPIView.as_view(), name='api_me'),
+
+    # Metadata & Dashboard
+    path('choices/', ChoicesAPIView.as_view(), name='api_choices'),
+    path('dashboard/', PersonDashboardAPIView.as_view(), name='api_my_dashboard'),
+    path('people/<int:pk>/dashboard/', PersonDashboardAPIView.as_view(), name='api_person_dashboard'),
+    path('people/<int:pk>/family-tree/', FamilyTreeAPIView.as_view(), name='api_person_family_tree'),
+    path('people/<int:pk>/export-zip/', PersonExportZipAPIView.as_view(), name='api_person_export_zip'),
+    path('family-tree/', FamilyTreeAPIView.as_view(), name='api_family_tree'),
+
+    # Documents, Alerts & Activity
+    path('documents/<str:kind>/<int:pk>/<str:field>/', ProtectedDocumentAPIView.as_view(), name='api_protected_document'),
+    path('alerts/expiring/', ExpiringAlertsAPIView.as_view(), name='api_expiring_alerts'),
+    path('activity/', ActivityLogAPIView.as_view(), name='api_activity_log'),
+
+    # Router endpoints
+    path('', include(router.urls)),
+]

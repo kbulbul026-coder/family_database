@@ -1,0 +1,360 @@
+from django.db.models import Q
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from rest_framework import status, viewsets
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
+
+from person.models import ActivityLog, Education, Identy, Jharsewa, Parent, Person, Special
+from person.services import (
+    accessible_people_qs,
+    build_person_dashboard_context,
+    build_person_export_zip_bytes,
+    build_protected_document_response,
+    get_all_expiring_documents_for_user,
+    get_family_tree_data,
+    get_user_person,
+    log_activity,
+    user_can_access_person,
+)
+
+from .serializers import (
+    ActivityLogSerializer,
+    CustomTokenObtainPairSerializer,
+    EducationSerializer,
+    IdentySerializer,
+    JharsewaSerializer,
+    PersonSerializer,
+    RegisterSerializer,
+    SpecialSerializer,
+    user_payload,
+)
+
+
+def _flatten_choices(choices):
+    """Flatten Django choices (including optgroup tuples) into [{value, label, group}]."""
+    items = []
+    for key, val in choices:
+        if isinstance(val, (list, tuple)):
+            for sub_key, sub_label in val:
+                items.append({'value': sub_key, 'label': f'{key}: {sub_label}', 'group': key})
+        else:
+            items.append({'value': key, 'label': val, 'group': ''})
+    return items
+
+
+class CustomTokenObtainPairView(TokenObtainPairView):
+    serializer_class = CustomTokenObtainPairSerializer
+
+
+class RegisterAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        refresh = RefreshToken.for_user(user)
+        return Response(
+            {
+                'access': str(refresh.access_token),
+                'refresh': str(refresh),
+                'user': user_payload(user),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class MeAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get(self, request):
+        person = get_user_person(request.user)
+        return Response(
+            {
+                'user': user_payload(request.user),
+                'person': PersonSerializer(person, context={'request': request}).data,
+            }
+        )
+
+    def patch(self, request):
+        person = get_user_person(request.user)
+        email = request.data.get('email')
+        if email is not None:
+            request.user.email = str(email).strip()
+            request.user.save(update_fields=['email'])
+
+        serializer = PersonSerializer(
+            person,
+            data=request.data,
+            partial=True,
+            context={'request': request},
+        )
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+        log_activity(request.user, updated, 'update', 'Updated profile via mobile API')
+        return Response(
+            {
+                'user': user_payload(request.user),
+                'person': PersonSerializer(updated, context={'request': request}).data,
+            }
+        )
+
+
+class ChoicesAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        parents = [
+            {'id': p.id, 'name': p.name}
+            for p in Parent.objects.exclude(name__isnull=True).exclude(name='').order_by('name')
+        ]
+        return Response(
+            {
+                'id_types': _flatten_choices(Identy.ID),
+                'jharsewa_types': _flatten_choices(Jharsewa.JHAR),
+                'exams': _flatten_choices(Education.EXAM),
+                'boards': _flatten_choices(Education.BOARD),
+                'score_types': _flatten_choices(Education.CGPA_PERC),
+                'degree_choices': _flatten_choices(Special.DEGREE),
+                'vaccine_choices': _flatten_choices(Person.VAC),
+                'parents': parents,
+            }
+        )
+
+
+class PersonViewSet(viewsets.ModelViewSet):
+    serializer_class = PersonSerializer
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        qs = accessible_people_qs(self.request.user).select_related('django_username', 'father', 'mother').order_by('name', 'id')
+        query = (self.request.query_params.get('q') or '').strip()
+        if query:
+            qs = qs.filter(
+                Q(name__icontains=query)
+                | Q(phone__icontains=query)
+                | Q(django_username__username__icontains=query)
+            )
+        status_filter = (self.request.query_params.get('filter') or '').strip()
+        if status_filter == 'unvaccinated':
+            qs = qs.filter(Q(vaccine__isnull=True) | Q(vaccine='') | Q(vaccine='unknown'))
+        elif status_filter == 'missing_aadhaar':
+            qs = qs.exclude(identy__id_type='uida')
+        elif status_filter == 'missing_pan':
+            qs = qs.exclude(identy__id_type='pan')
+        return qs.distinct()
+
+    def perform_create(self, serializer):
+        name = (serializer.validated_data.get('name') or '').strip()
+        if not name:
+            raise ValidationError({'name': 'Full Name is required.'})
+        member = serializer.save(managed_by=self.request.user)
+        log_activity(self.request.user, member, 'create', f'Added family member: {member.name}')
+
+    def perform_update(self, serializer):
+        updated = serializer.save()
+        log_activity(self.request.user, updated, 'update', f'Updated family member: {updated.name or updated.pk}')
+
+    def perform_destroy(self, instance):
+        if not self.request.user.is_superuser and instance.managed_by_id != self.request.user.id:
+            raise PermissionDenied('You can only delete family members you manage.')
+        name = instance.name or f'Member #{instance.pk}'
+        instance.delete()
+        log_activity(self.request.user, None, 'delete', f'Removed managed family member: {name}')
+
+
+class PersonDashboardAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk=None):
+        if pk is not None:
+            person = get_object_or_404(accessible_people_qs(request.user), pk=pk)
+        else:
+            person = get_user_person(request.user)
+
+        ctx = build_person_dashboard_context(request.user, person)
+        ser_ctx = {'request': request}
+        return Response(
+            {
+                'person': PersonSerializer(person, context=ser_ctx).data,
+                'checklist': ctx['checklist'],
+                'checklist_done': ctx['checklist_done'],
+                'checklist_total': ctx['checklist_total'],
+                'expiring_docs': [
+                    {
+                        **item,
+                        'expiry_date': item['expiry_date'].isoformat(),
+                    }
+                    for item in ctx['expiring_docs']
+                ],
+                'managed_members': PersonSerializer(ctx['managed_members'], many=True, context=ser_ctx).data,
+                'identies': IdentySerializer(person.identy_set.all().order_by('id_type', 'id'), many=True, context=ser_ctx).data,
+                'jharsewa': JharsewaSerializer(person.jharsewa_set.all().order_by('-date_of_issue', 'id'), many=True, context=ser_ctx).data,
+                'educations': EducationSerializer(person.education_set.all().order_by('-year_of_pass', 'id'), many=True, context=ser_ctx).data,
+                'specials': SpecialSerializer(person.special_set.all().order_by('-year_of_pass', 'id'), many=True, context=ser_ctx).data,
+            }
+        )
+
+
+class FamilyTreeAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk=None):
+        if pk is not None:
+            person = get_object_or_404(accessible_people_qs(request.user), pk=pk)
+        else:
+            person = get_user_person(request.user)
+
+        data = get_family_tree_data(request.user, person)
+        ser_ctx = {'request': request}
+        return Response(
+            {
+                'person': PersonSerializer(data['person'], context=ser_ctx).data,
+                'siblings': PersonSerializer(data['siblings'], many=True, context=ser_ctx).data,
+                'children': PersonSerializer(data['children'], many=True, context=ser_ctx).data,
+                'accessible_people': PersonSerializer(data['accessible_people'], many=True, context=ser_ctx).data,
+            }
+        )
+
+
+class PersonExportZipAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        person = get_object_or_404(accessible_people_qs(request.user), pk=pk)
+        zip_bytes = build_person_export_zip_bytes(request.user, person)
+        response = HttpResponse(zip_bytes, content_type='application/zip')
+        response['Content-Disposition'] = f'attachment; filename="family_digilocker_{person.pk}.zip"'
+        return response
+
+
+class BaseOwnedChildViewSet(viewsets.ModelViewSet):
+    """Shared CRUD ViewSet for Person-owned records with strict IDOR enforcement."""
+
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+    model_class = None
+    record_label = 'Record'
+
+    def get_queryset(self):
+        qs = self.model_class.objects.select_related('person')
+        if not self.request.user.is_superuser:
+            qs = qs.filter(Q(person__django_username=self.request.user) | Q(person__managed_by=self.request.user))
+        person_id = self.request.query_params.get('person')
+        if person_id:
+            qs = qs.filter(person_id=person_id)
+        return qs.order_by('-id')
+
+    def _resolve_target_person(self):
+        person_id = self.request.data.get('person') or self.request.query_params.get('person')
+        if person_id:
+            person = Person.objects.filter(pk=person_id).first()
+            if person is None or not user_can_access_person(self.request.user, person):
+                raise PermissionDenied('You do not have access to this member.')
+            return person
+        return get_user_person(self.request.user)
+
+    def get_serializer_context(self):
+        ctx = super().get_serializer_context()
+        if self.action == 'create':
+            ctx['target_person'] = self._resolve_target_person()
+        return ctx
+
+    def perform_create(self, serializer):
+        target_person = self._resolve_target_person()
+        obj = serializer.save(person=target_person)
+        log_activity(self.request.user, target_person, 'create', f'Added {self.record_label}: {obj}')
+
+    def perform_update(self, serializer):
+        instance = self.get_object()
+        obj = serializer.save(person=instance.person)
+        log_activity(self.request.user, instance.person, 'update', f'Updated {self.record_label}: {obj}')
+
+    def perform_destroy(self, instance):
+        owner = instance.person
+        summary = str(instance)
+        instance.delete()
+        log_activity(self.request.user, owner, 'delete', f'Deleted {self.record_label}: {summary}')
+
+
+class IdentyViewSet(BaseOwnedChildViewSet):
+    model_class = Identy
+    serializer_class = IdentySerializer
+    record_label = 'Identity Card'
+
+
+class JharsewaViewSet(BaseOwnedChildViewSet):
+    model_class = Jharsewa
+    serializer_class = JharsewaSerializer
+    record_label = 'State Certificate'
+
+
+class EducationViewSet(BaseOwnedChildViewSet):
+    model_class = Education
+    serializer_class = EducationSerializer
+    record_label = 'Education Record'
+
+
+class SpecialViewSet(BaseOwnedChildViewSet):
+    model_class = Special
+    serializer_class = SpecialSerializer
+    record_label = 'Higher Education Record'
+
+
+class ProtectedDocumentAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, kind, pk, field):
+        return build_protected_document_response(
+            request.user,
+            kind,
+            pk,
+            field,
+            is_download=request.GET.get('download') == '1',
+        )
+
+
+class ExpiringAlertsAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        try:
+            days = int(request.query_params.get('days', 30))
+        except (TypeError, ValueError):
+            days = 30
+        alerts = get_all_expiring_documents_for_user(request.user, days=max(1, min(days, 365)))
+        return Response(
+            {
+                'alerts': [
+                    {**item, 'expiry_date': item['expiry_date'].isoformat()}
+                    for item in alerts
+                ]
+            }
+        )
+
+
+class ActivityLogAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if request.user.is_superuser:
+            logs = ActivityLog.objects.select_related('user', 'person')[:100]
+        else:
+            logs = (
+                ActivityLog.objects.select_related('user', 'person')
+                .filter(
+                    Q(user=request.user)
+                    | Q(person__django_username=request.user)
+                    | Q(person__managed_by=request.user)
+                )
+                .distinct()[:100]
+            )
+        return Response({'logs': ActivityLogSerializer(logs, many=True).data})

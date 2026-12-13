@@ -1,0 +1,561 @@
+import 'package:flutter/material.dart';
+
+import '../models/family_models.dart';
+import '../services/biometric_service.dart';
+import '../services/family_service.dart';
+import '../services/notification_service.dart';
+import '../widgets/document_viewer.dart';
+import '../widgets/record_forms.dart';
+
+class MemberDashboardScreen extends StatefulWidget {
+  final FamilyService service;
+  final BiometricService biometricService;
+  final NotificationService notificationService;
+  final int? initialPersonId;
+
+  const MemberDashboardScreen({
+    super.key,
+    required this.service,
+    required this.biometricService,
+    required this.notificationService,
+    this.initialPersonId,
+  });
+
+  @override
+  State<MemberDashboardScreen> createState() => MemberDashboardScreenState();
+}
+
+class MemberDashboardScreenState extends State<MemberDashboardScreen> with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+  int? _selectedPersonId;
+  MemberDashboard? _dashboard;
+  AppChoices? _choices;
+  bool _loading = true;
+  String? _error;
+  final Set<int> _revealedAadhaarIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 4, vsync: this);
+    _selectedPersonId = widget.initialPersonId;
+    loadData();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  void selectPerson(int personId) {
+    setState(() => _selectedPersonId = personId);
+    loadData();
+  }
+
+  Future<void> loadData() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final results = await Future.wait([
+        widget.service.fetchDashboard(personId: _selectedPersonId),
+        widget.service.fetchChoices(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _dashboard = results[0] as MemberDashboard;
+        _choices = results[1] as AppChoices;
+        _loading = false;
+      });
+
+      final alerts = await widget.service.fetchAllExpiringAlerts();
+      await widget.notificationService.scheduleExpiryAlerts(alerts);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _toggleRevealAadhaar(IdentyItem item) async {
+    if (_revealedAadhaarIds.contains(item.id)) {
+      setState(() => _revealedAadhaarIds.remove(item.id));
+      return;
+    }
+    final ok = await widget.biometricService.authenticate(reason: 'Authenticate to reveal Aadhaar number');
+    if (ok && mounted) {
+      setState(() => _revealedAadhaarIds.add(item.id));
+    }
+  }
+
+  Future<void> _confirmDelete(String label, Future<void> Function() onDelete) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirm Delete'),
+        content: Text('Delete $label?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (yes == true) {
+      try {
+        await onDelete();
+        await loadData();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null && _dashboard == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: loadData, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final dash = _dashboard!;
+    final person = dash.person;
+    final choices = _choices!;
+
+    return RefreshIndicator(
+      onRefresh: loadData,
+      child: Column(
+        children: [
+          if (dash.fromCache)
+            Container(
+              width: double.infinity,
+              color: Colors.amber.shade100,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: const Row(
+                children: [
+                  Icon(Icons.cloud_off, size: 16),
+                  SizedBox(width: 8),
+                  Expanded(child: Text('Offline mode: showing cached records')),
+                ],
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 26,
+                          child: Text(
+                            (person.name.isNotEmpty ? person.name[0] : 'M').toUpperCase(),
+                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                person.name.isNotEmpty ? person.name : 'Unnamed Member',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              if (person.phone.isNotEmpty) Text('Phone: ${person.phone}'),
+                              if (person.fatherDisplay.isNotEmpty || person.motherDisplay.isNotEmpty)
+                                Text(
+                                  'Parents: ${person.fatherDisplay.isEmpty ? "-" : person.fatherDisplay} / ${person.motherDisplay.isEmpty ? "-" : person.motherDisplay}',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.edit),
+                          tooltip: 'Edit Profile',
+                          onPressed: () async {
+                            final ok = await showPersonFormSheet(
+                              context,
+                              service: widget.service,
+                              choices: choices,
+                              existing: person,
+                              isOwnProfile: person.isOwnAccount,
+                            );
+                            if (ok) await loadData();
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.archive_outlined),
+                          tooltip: 'Export ZIP',
+                          onPressed: () => openOrShareDocument(
+                            context,
+                            service: widget.service,
+                            apiPath: '/api/people/${person.id}/export-zip/',
+                            filename: 'family_digilocker_${person.id}.zip',
+                            share: true,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: LinearProgressIndicator(
+                            value: dash.checklistTotal > 0 ? dash.checklistDone / dash.checklistTotal : 0,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text('${dash.checklistDone}/${dash.checklistTotal} docs'),
+                      ],
+                    ),
+                    if (dash.expiringDocs.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Expiry Alert: ${dash.expiringDocs.map((e) => "${e.label} (${e.expiryDate})").join(", ")}',
+                          style: TextStyle(color: Colors.red.shade900, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          TabBar(
+            controller: _tabController,
+            isScrollable: true,
+            tabs: [
+              Tab(text: 'IDs (${dash.identies.length})'),
+              Tab(text: 'Jharsewa (${dash.jharsewa.length})'),
+              Tab(text: 'Education (${dash.educations.length})'),
+              Tab(text: 'Higher Edu (${dash.specials.length})'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _buildIdentiesTab(dash, choices, person.id),
+                _buildJharsewaTab(dash, choices, person.id),
+                _buildEducationTab(dash, choices, person.id),
+                _buildSpecialTab(dash, choices, person.id),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIdentiesTab(MemberDashboard dash, AppChoices choices, int personId) {
+    return Stack(
+      children: [
+        ListView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+          itemCount: dash.identies.length,
+          itemBuilder: (_, i) {
+            final item = dash.identies[i];
+            final isAadhaar = item.idType == 'uida';
+            final revealed = _revealedAadhaarIds.contains(item.id);
+            final displayNo = isAadhaar && !revealed ? item.maskedCertNo : item.certNo;
+
+            return Card(
+              child: ListTile(
+                title: Text(item.idTypeDisplay.isNotEmpty ? item.idTypeDisplay : item.idType),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('No: $displayNo'),
+                    if (item.expiryDate != null) Text('Expiry: ${item.expiryDate}'),
+                    if (item.remark.isNotEmpty) Text('Note: ${item.remark}'),
+                  ],
+                ),
+                trailing: Wrap(
+                  spacing: 2,
+                  children: [
+                    if (isAadhaar)
+                      IconButton(
+                        icon: Icon(revealed ? Icons.visibility_off : Icons.visibility),
+                        tooltip: 'Reveal Aadhaar',
+                        onPressed: () => _toggleRevealAadhaar(item),
+                      ),
+                    if (item.documentUrl != null)
+                      IconButton(
+                        icon: const Icon(Icons.picture_as_pdf),
+                        tooltip: 'View/Cache Doc',
+                        onPressed: () => openOrShareDocument(
+                          context,
+                          service: widget.service,
+                          apiPath: item.documentUrl!,
+                          filename: 'id_${item.id}.pdf',
+                        ),
+                      ),
+                    PopupMenuButton<String>(
+                      onSelected: (v) async {
+                        if (v == 'edit') {
+                          final ok = await showIdentyFormSheet(
+                            context,
+                            service: widget.service,
+                            choices: choices,
+                            personId: personId,
+                            existing: item,
+                          );
+                          if (ok) await loadData();
+                        } else if (v == 'share' && item.documentUrl != null) {
+                          await openOrShareDocument(
+                            context,
+                            service: widget.service,
+                            apiPath: item.documentUrl!,
+                            filename: 'id_${item.id}.pdf',
+                            share: true,
+                          );
+                        } else if (v == 'delete') {
+                          await _confirmDelete(item.idTypeDisplay, () => widget.service.deleteChildRecord('identies', item.id));
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                        if (item.documentUrl != null) const PopupMenuItem(value: 'share', child: Text('Share Doc')),
+                        const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: FloatingActionButton(
+            heroTag: 'add_id',
+            onPressed: () async {
+              final ok = await showIdentyFormSheet(context, service: widget.service, choices: choices, personId: personId);
+              if (ok) await loadData();
+            },
+            child: const Icon(Icons.add),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildJharsewaTab(MemberDashboard dash, AppChoices choices, int personId) {
+    return Stack(
+      children: [
+        ListView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+          itemCount: dash.jharsewa.length,
+          itemBuilder: (_, i) {
+            final item = dash.jharsewa[i];
+            return Card(
+              child: ListTile(
+                title: Text(item.typeDisplay.isNotEmpty ? item.typeDisplay : item.type),
+                subtitle: Text(
+                  'Cert: ${item.certNo}\nIssued: ${item.dateOfIssue}${item.expiryDate != null ? " | Expiry: ${item.expiryDate}" : ""}',
+                ),
+                trailing: Wrap(
+                  children: [
+                    if (item.documentUrl != null)
+                      IconButton(
+                        icon: const Icon(Icons.picture_as_pdf),
+                        onPressed: () => openOrShareDocument(
+                          context,
+                          service: widget.service,
+                          apiPath: item.documentUrl!,
+                          filename: 'jhar_${item.id}.pdf',
+                        ),
+                      ),
+                    PopupMenuButton<String>(
+                      onSelected: (v) async {
+                        if (v == 'edit') {
+                          final ok = await showJharsewaFormSheet(
+                            context,
+                            service: widget.service,
+                            choices: choices,
+                            personId: personId,
+                            existing: item,
+                          );
+                          if (ok) await loadData();
+                        } else if (v == 'delete') {
+                          await _confirmDelete(item.certNo, () => widget.service.deleteChildRecord('jharsewa', item.id));
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'edit', child: Text('Edit')),
+                        PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: FloatingActionButton(
+            heroTag: 'add_jhar',
+            onPressed: () async {
+              final ok = await showJharsewaFormSheet(context, service: widget.service, choices: choices, personId: personId);
+              if (ok) await loadData();
+            },
+            child: const Icon(Icons.add),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEducationTab(MemberDashboard dash, AppChoices choices, int personId) {
+    return Stack(
+      children: [
+        ListView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+          itemCount: dash.educations.length,
+          itemBuilder: (_, i) {
+            final item = dash.educations[i];
+            return Card(
+              child: ListTile(
+                title: Text('${item.examPassedDisplay} (${item.boardDisplay})'),
+                subtitle: Text('Roll: ${item.rollNo} | Score: ${item.scored} ${item.cgpaPercDisplay} | ${item.yearOfPass}'),
+                trailing: PopupMenuButton<String>(
+                  onSelected: (v) async {
+                    if (v == 'edit') {
+                      final ok = await showEducationFormSheet(
+                        context,
+                        service: widget.service,
+                        choices: choices,
+                        personId: personId,
+                        existing: item,
+                      );
+                      if (ok) await loadData();
+                    } else if (v == 'marksheet' && item.marksheetUrl != null) {
+                      await openOrShareDocument(context, service: widget.service, apiPath: item.marksheetUrl!, filename: 'edu_marksheet_${item.id}.pdf');
+                    } else if (v == 'passing' && item.passingUrl != null) {
+                      await openOrShareDocument(context, service: widget.service, apiPath: item.passingUrl!, filename: 'edu_passing_${item.id}.pdf');
+                    } else if (v == 'admit' && item.admitUrl != null) {
+                      await openOrShareDocument(context, service: widget.service, apiPath: item.admitUrl!, filename: 'edu_admit_${item.id}.pdf');
+                    } else if (v == 'delete') {
+                      await _confirmDelete(item.examPassedDisplay, () => widget.service.deleteChildRecord('educations', item.id));
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (item.marksheetUrl != null) const PopupMenuItem(value: 'marksheet', child: Text('View Marksheet')),
+                    if (item.passingUrl != null) const PopupMenuItem(value: 'passing', child: Text('View Passing Cert')),
+                    if (item.admitUrl != null) const PopupMenuItem(value: 'admit', child: Text('View Admit Card')),
+                    const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: FloatingActionButton(
+            heroTag: 'add_edu',
+            onPressed: () async {
+              final ok = await showEducationFormSheet(context, service: widget.service, choices: choices, personId: personId);
+              if (ok) await loadData();
+            },
+            child: const Icon(Icons.add),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSpecialTab(MemberDashboard dash, AppChoices choices, int personId) {
+    return Stack(
+      children: [
+        ListView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+          itemCount: dash.specials.length,
+          itemBuilder: (_, i) {
+            final item = dash.specials[i];
+            return Card(
+              child: ListTile(
+                title: Text('${item.examPassedDisplay} — ${item.specialisation}'),
+                subtitle: Text('Score: ${item.scored} ${item.cgpaPercDisplay} | ${item.yearOfPass}'),
+                trailing: PopupMenuButton<String>(
+                  onSelected: (v) async {
+                    if (v == 'edit') {
+                      final ok = await showSpecialFormSheet(
+                        context,
+                        service: widget.service,
+                        choices: choices,
+                        personId: personId,
+                        existing: item,
+                      );
+                      if (ok) await loadData();
+                    } else if (v == 'marksheet' && item.marksheetUrl != null) {
+                      await openOrShareDocument(context, service: widget.service, apiPath: item.marksheetUrl!, filename: 'sp_marksheet_${item.id}.pdf');
+                    } else if (v == 'admit' && item.admitUrl != null) {
+                      await openOrShareDocument(context, service: widget.service, apiPath: item.admitUrl!, filename: 'sp_admit_${item.id}.pdf');
+                    } else if (v == 'delete') {
+                      await _confirmDelete(item.specialisation, () => widget.service.deleteChildRecord('specials', item.id));
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    if (item.marksheetUrl != null) const PopupMenuItem(value: 'marksheet', child: Text('View Marksheet')),
+                    if (item.admitUrl != null) const PopupMenuItem(value: 'admit', child: Text('View Admit Card')),
+                    const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        Positioned(
+          right: 16,
+          bottom: 16,
+          child: FloatingActionButton(
+            heroTag: 'add_sp',
+            onPressed: () async {
+              final ok = await showSpecialFormSheet(context, service: widget.service, choices: choices, personId: personId);
+              if (ok) await loadData();
+            },
+            child: const Icon(Icons.add),
+          ),
+        ),
+      ],
+    );
+  }
+}

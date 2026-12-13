@@ -1,16 +1,9 @@
-import io
-import mimetypes
-import os
-import zipfile
-from datetime import timedelta
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import Q
-from django.http import Http404, HttpResponse
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
 from django.views import generic
 
 from .forms import (
@@ -24,35 +17,16 @@ from .forms import (
     UserUpdateForm,
 )
 from .models import ActivityLog, Education, Identy, Jharsewa, Person, Special
-
-PROTECTED_DOC_MODELS = {
-    'person': (Person, {'image'}, lambda obj: obj),
-    'identy': (Identy, {'idcard'}, lambda obj: obj.person),
-    'jharsewa': (Jharsewa, {'document'}, lambda obj: obj.person),
-    'education': (Education, {'passing', 'marksheet', 'admit'}, lambda obj: obj.person),
-    'special': (Special, {'marksheet', 'admit'}, lambda obj: obj.person),
-}
-
-
-def _get_user_person(user):
-    """Return the Person linked to `user`, creating one if missing."""
-    person, _ = Person.objects.get_or_create(django_username=user)
-    return person
-
-
-def _accessible_people_qs(user):
-    """Return queryset of Person records the user is allowed to view/manage."""
-    if user.is_superuser:
-        return Person.objects.all()
-    return Person.objects.filter(Q(django_username=user) | Q(managed_by=user))
-
-
-def _user_can_access_person(user, person):
-    if person is None:
-        return user.is_superuser
-    if user.is_superuser:
-        return True
-    return person.django_username_id == user.id or person.managed_by_id == user.id
+from .services import (
+    accessible_people_qs as _accessible_people_qs,
+    build_person_dashboard_context as _build_person_dashboard_context,
+    build_person_export_zip_bytes,
+    build_protected_document_response,
+    get_family_tree_data,
+    get_owned_object_or_404 as _get_owned_object_or_404,
+    get_user_person as _get_user_person,
+    log_activity as _log_activity,
+)
 
 
 def _get_target_person(request):
@@ -63,82 +37,10 @@ def _get_target_person(request):
     return _get_user_person(request.user)
 
 
-def _get_owned_object_or_404(model_class, user, pk):
-    """Fetch `model_class` record owned by or managed by `user` (or any if superuser)."""
-    if user.is_superuser:
-        return get_object_or_404(model_class, pk=pk)
-    return get_object_or_404(
-        model_class,
-        Q(person__django_username=user) | Q(person__managed_by=user),
-        pk=pk,
-    )
-
-
 def _redirect_for_person(request, person):
     if person.django_username_id == request.user.id:
         return redirect('home')
     return redirect('person-detail', pk=person.pk)
-
-
-def _log_activity(user, person, action, detail):
-    ActivityLog.objects.create(
-        user=user if getattr(user, 'is_authenticated', False) else None,
-        person=person,
-        action=action,
-        detail=detail[:255],
-    )
-
-
-def _get_document_checklist(person):
-    """Return completion checklist of essential documents for a member."""
-    has_photo = bool(person.image and person.image.name and person.image.name != 'default.jpg')
-    has_aadhaar = person.identy_set.filter(id_type='uida').exists()
-    has_pan = person.identy_set.filter(id_type='pan').exists()
-    has_edu = person.education_set.exists()
-    has_vaccine = bool(person.vaccine and person.vaccine != 'unknown')
-    return [
-        {'label': 'Profile Photo', 'done': has_photo},
-        {'label': 'Aadhaar (UIDAI)', 'done': has_aadhaar},
-        {'label': 'PAN Card', 'done': has_pan},
-        {'label': 'Education Record', 'done': has_edu},
-        {'label': 'COVID-19 Vaccination', 'done': has_vaccine},
-    ]
-
-
-def _get_expiring_documents(person, days=30):
-    """Return Identity/Jharsewa items expired or expiring within `days` days."""
-    today = timezone.localdate()
-    cutoff = today + timedelta(days=days)
-    alerts = []
-
-    for ident in person.identy_set.filter(expiry_date__isnull=False, expiry_date__lte=cutoff):
-        alerts.append({
-            'label': f'{ident.get_id_type_display()} ({ident.cert_no})',
-            'expiry_date': ident.expiry_date,
-            'expired': ident.expiry_date < today,
-        })
-
-    for jhar in person.jharsewa_set.filter(expiry_date__isnull=False, expiry_date__lte=cutoff):
-        alerts.append({
-            'label': f'{jhar.get_type_display()} ({jhar.cert_no})',
-            'expiry_date': jhar.expiry_date,
-            'expired': jhar.expiry_date < today,
-        })
-
-    return sorted(alerts, key=lambda item: item['expiry_date'])
-
-
-def _build_person_dashboard_context(user, person):
-    checklist = _get_document_checklist(person)
-    done_count = sum(1 for item in checklist if item['done'])
-    return {
-        'person': person,
-        'checklist': checklist,
-        'checklist_done': done_count,
-        'checklist_total': len(checklist),
-        'expiring_docs': _get_expiring_documents(person),
-        'managed_members': Person.objects.filter(managed_by=user).order_by('name'),
-    }
 
 
 def _handle_child_create(request, form_class, template_name, context_key, success_message, label):
@@ -471,38 +373,13 @@ def home(request):
 @login_required
 def protected_document(request, kind, pk, field):
     """Serve uploaded files only to authorized users (owner, manager, or superuser)."""
-    spec = PROTECTED_DOC_MODELS.get(kind)
-    if not spec:
-        raise Http404('Unknown document type.')
-    model_class, allowed_fields, owner_getter = spec
-    if field not in allowed_fields:
-        raise Http404('Invalid document field.')
-
-    obj = get_object_or_404(model_class, pk=pk)
-    owner_person = owner_getter(obj)
-    if not _user_can_access_person(request.user, owner_person):
-        raise Http404('Document not found.')
-
-    file_field = getattr(obj, field, None)
-    if not file_field or not file_field.name or file_field.name == 'default.jpg':
-        raise Http404('No document uploaded.')
-
-    content_type, _ = mimetypes.guess_type(file_field.name)
-    try:
-        with file_field.open('rb') as doc_file:
-            data = doc_file.read()
-    except FileNotFoundError as exc:
-        raise Http404('Document file not found.') from exc
-
-    is_download = request.GET.get('download') == '1'
-    if is_download:
-        _log_activity(request.user, owner_person, 'download', f'Downloaded {kind}:{field} ({os.path.basename(file_field.name)})')
-
-    filename = os.path.basename(file_field.name)
-    disposition = f'attachment; filename="{filename}"' if is_download else f'inline; filename="{filename}"'
-    response = HttpResponse(data, content_type=content_type or 'application/pdf')
-    response['Content-Disposition'] = disposition
-    return response
+    return build_protected_document_response(
+        request.user,
+        kind,
+        pk,
+        field,
+        is_download=request.GET.get('download') == '1',
+    )
 
 
 @login_required
@@ -517,35 +394,7 @@ def family_tree(request, pk=None):
     else:
         person = _get_user_person(request.user)
 
-    siblings_q = Q()
-    if person.father_id:
-        siblings_q |= Q(father_id=person.father_id)
-    if person.mother_id:
-        siblings_q |= Q(mother_id=person.mother_id)
-
-    siblings = (
-        _accessible_people_qs(request.user).filter(siblings_q).exclude(pk=person.pk).distinct()
-        if siblings_q
-        else Person.objects.none()
-    )
-
-    if person.name:
-        children = (
-            _accessible_people_qs(request.user)
-            .filter(Q(father__name__iexact=person.name) | Q(mother__name__iexact=person.name))
-            .exclude(pk=person.pk)
-            .distinct()
-        )
-    else:
-        children = Person.objects.none()
-
-    context = {
-        'person': person,
-        'siblings': siblings,
-        'children': children,
-        'accessible_people': _accessible_people_qs(request.user).order_by('name', 'id'),
-    }
-    return render(request, 'person/family_tree.html', context)
+    return render(request, 'person/family_tree.html', get_family_tree_data(request.user, person))
 
 
 @login_required
@@ -557,70 +406,8 @@ def person_print(request, pk):
 @login_required
 def person_export_zip(request, pk):
     person = get_object_or_404(_accessible_people_qs(request.user), pk=pk)
-    buffer = io.BytesIO()
-
-    summary_lines = [
-        f'Name: {person.name or ""}',
-        f'Phone: {person.phone or ""}',
-        f'Date of Birth: {person.dob or ""}',
-        f"Father: {person.father or ''}",
-        f"Mother: {person.mother or ''}",
-        f'Vaccination: {person.get_vaccine_display() or ""}',
-        '',
-        '=== Identity Cards ===',
-    ]
-    for ident in person.identy_set.all():
-        summary_lines.append(f'- {ident.get_id_type_display()}: {ident.cert_no} (Expiry: {ident.expiry_date or "N/A"})')
-
-    summary_lines.append('')
-    summary_lines.append('=== State Certificates (Jharsewa) ===')
-    for jhar in person.jharsewa_set.all():
-        summary_lines.append(
-            f'- {jhar.get_type_display()}: {jhar.cert_no} | Issued: {jhar.date_of_issue} | Expiry: {jhar.expiry_date or "N/A"}'
-        )
-
-    summary_lines.append('')
-    summary_lines.append('=== Education ===')
-    for edu_item in person.education_set.all():
-        summary_lines.append(
-            f'- {edu_item.get_exam_passed_display()} ({edu_item.get_board_display()}) | {edu_item.year_of_pass} | Score: {edu_item.scored} {edu_item.get_cgpa_perc_display()}'
-        )
-
-    summary_lines.append('')
-    summary_lines.append('=== Higher Education / Semesters ===')
-    for sp in person.special_set.all():
-        summary_lines.append(
-            f'- {sp.get_exam_passed_display()} ({sp.specialisation}) | {sp.year_of_pass} | Score: {sp.scored} {sp.get_cgpa_perc_display()}'
-        )
-
-    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr('summary.txt', '\n'.join(summary_lines))
-
-        def _add_file(field_obj, folder):
-            if not field_obj or not field_obj.name or field_obj.name == 'default.jpg':
-                return
-            try:
-                with field_obj.open('rb') as f:
-                    zf.writestr(f'{folder}/{os.path.basename(field_obj.name)}', f.read())
-            except FileNotFoundError:
-                pass
-
-        _add_file(person.image, 'profile')
-        for ident in person.identy_set.all():
-            _add_file(ident.idcard, 'identity')
-        for jhar in person.jharsewa_set.all():
-            _add_file(jhar.document, 'certificates')
-        for edu_item in person.education_set.all():
-            _add_file(edu_item.passing, 'education')
-            _add_file(edu_item.marksheet, 'education')
-            _add_file(edu_item.admit, 'education')
-        for sp in person.special_set.all():
-            _add_file(sp.marksheet, 'higher_education')
-            _add_file(sp.admit, 'higher_education')
-
-    _log_activity(request.user, person, 'export', f'Exported ZIP bundle for {person.name or person.pk}')
-    buffer.seek(0)
-    response = HttpResponse(buffer.getvalue(), content_type='application/zip')
+    zip_bytes = build_person_export_zip_bytes(request.user, person)
+    response = HttpResponse(zip_bytes, content_type='application/zip')
     response['Content-Disposition'] = f'attachment; filename="family_digilocker_{person.pk}.zip"'
     return response
 

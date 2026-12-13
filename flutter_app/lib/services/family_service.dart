@@ -1,0 +1,178 @@
+import 'dart:io';
+
+import '../models/family_models.dart';
+import 'api_client.dart';
+import 'offline_cache_service.dart';
+
+class FamilyService {
+  final ApiClient api;
+  final OfflineCacheService cache;
+
+  FamilyService(this.api, this.cache);
+
+  Future<UserProfile> fetchMe() async {
+    final data = await api.requestJson('GET', '/api/auth/me/') as Map<String, dynamic>;
+    final user = UserProfile.fromJson(data['user'] as Map<String, dynamic>);
+    await api.updateCachedUser(user);
+    return user;
+  }
+
+  Future<void> updateProfile({
+    required Map<String, String> fields,
+    File? imageFile,
+  }) async {
+    if (imageFile != null) {
+      await api.sendMultipart('PATCH', '/api/auth/me/', fields: fields, files: {'image': imageFile});
+    } else {
+      await api.requestJson('PATCH', '/api/auth/me/', body: fields);
+    }
+  }
+
+  Future<AppChoices> fetchChoices() async {
+    try {
+      final data = await api.requestJson('GET', '/api/choices/') as Map<String, dynamic>;
+      await cache.saveJson('choices', data);
+      return AppChoices.fromJson(data);
+    } catch (e) {
+      final cached = await cache.readJson('choices');
+      if (cached != null) return AppChoices.fromJson(cached);
+      rethrow;
+    }
+  }
+
+  Future<MemberDashboard> fetchDashboard({int? personId}) async {
+    final key = 'dashboard_${personId ?? "me"}';
+    final path = personId == null ? '/api/dashboard/' : '/api/people/$personId/dashboard/';
+    try {
+      final data = await api.requestJson('GET', path) as Map<String, dynamic>;
+      await cache.saveJson(key, data);
+      return MemberDashboard.fromJson(data);
+    } catch (e) {
+      final cached = await cache.readJson(key);
+      if (cached != null) {
+        return MemberDashboard.fromJson(cached, fromCache: true);
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<PersonModel>> fetchPeople({String query = '', String filter = ''}) async {
+    final params = <String>[];
+    if (query.trim().isNotEmpty) params.add('q=${Uri.encodeQueryComponent(query.trim())}');
+    if (filter.trim().isNotEmpty) params.add('filter=${Uri.encodeQueryComponent(filter.trim())}');
+    final qs = params.isEmpty ? '' : '?${params.join('&')}';
+    try {
+      final raw = await api.requestJson('GET', '/api/people/$qs') as List<dynamic>;
+      if (qs.isEmpty) {
+        await cache.saveListJson('people_all', raw);
+      }
+      return raw.map((e) => PersonModel.fromJson(e as Map<String, dynamic>)).toList();
+    } catch (e) {
+      if (qs.isEmpty) {
+        final cached = await cache.readListJson('people_all');
+        if (cached != null) {
+          return cached.map((e) => PersonModel.fromJson(e as Map<String, dynamic>)).toList();
+        }
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> saveFamilyMember({
+    int? personId,
+    required Map<String, String> fields,
+    File? imageFile,
+  }) async {
+    final path = personId == null ? '/api/people/' : '/api/people/$personId/';
+    final method = personId == null ? 'POST' : 'PATCH';
+    if (imageFile != null) {
+      await api.sendMultipart(method, path, fields: fields, files: {'image': imageFile});
+    } else {
+      await api.requestJson(method, path, body: fields);
+    }
+  }
+
+  Future<void> deleteFamilyMember(int personId) async {
+    await api.requestJson('DELETE', '/api/people/$personId/');
+  }
+
+  Future<void> saveChildRecord({
+    required String resource,
+    int? recordId,
+    required Map<String, String> fields,
+    Map<String, File> files = const {},
+  }) async {
+    final path = recordId == null ? '/api/$resource/' : '/api/$resource/$recordId/';
+    final method = recordId == null ? 'POST' : 'PATCH';
+    if (files.isNotEmpty) {
+      await api.sendMultipart(method, path, fields: fields, files: files);
+    } else {
+      await api.requestJson(method, path, body: fields);
+    }
+  }
+
+  Future<void> deleteChildRecord(String resource, int recordId) async {
+    await api.requestJson('DELETE', '/api/$resource/$recordId/');
+  }
+
+  Future<FamilyTreeData> fetchFamilyTree({int? personId}) async {
+    final key = 'family_tree_${personId ?? "me"}';
+    final path = personId == null ? '/api/family-tree/' : '/api/people/$personId/family-tree/';
+    try {
+      final data = await api.requestJson('GET', path) as Map<String, dynamic>;
+      await cache.saveJson(key, data);
+      return FamilyTreeData.fromJson(data);
+    } catch (e) {
+      final cached = await cache.readJson(key);
+      if (cached != null) return FamilyTreeData.fromJson(cached);
+      rethrow;
+    }
+  }
+
+  Future<List<ExpiringAlert>> fetchAllExpiringAlerts() async {
+    try {
+      final data = await api.requestJson('GET', '/api/alerts/expiring/?days=30') as Map<String, dynamic>;
+      await cache.saveJson('expiring_alerts', data);
+      return (data['alerts'] as List<dynamic>? ?? [])
+          .map((e) => ExpiringAlert.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (e) {
+      final cached = await cache.readJson('expiring_alerts');
+      if (cached != null) {
+        return (cached['alerts'] as List<dynamic>? ?? [])
+            .map((e) => ExpiringAlert.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+      return [];
+    }
+  }
+
+  Future<List<ActivityLogItem>> fetchActivityLog() async {
+    try {
+      final data = await api.requestJson('GET', '/api/activity/') as Map<String, dynamic>;
+      await cache.saveJson('activity_log', data);
+      return (data['logs'] as List<dynamic>? ?? [])
+          .map((e) => ActivityLogItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (e) {
+      final cached = await cache.readJson('activity_log');
+      if (cached != null) {
+        return (cached['logs'] as List<dynamic>? ?? [])
+            .map((e) => ActivityLogItem.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+      rethrow;
+    }
+  }
+
+  Future<File> downloadAndCacheFile(String apiPath, String filename) async {
+    try {
+      final bytes = await api.getBytes('$apiPath?download=1');
+      return await cache.saveDocumentBytes(apiPath, filename, bytes);
+    } catch (e) {
+      final existing = await cache.getCachedDocument(apiPath, filename);
+      if (existing != null) return existing;
+      rethrow;
+    }
+  }
+}
