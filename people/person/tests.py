@@ -537,5 +537,17 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         self.assertContains(search_resp, 'Alice')
         self.assertNotContains(search_resp, 'Bob')
 
+    def test_flutter_apk_download_link_rendered_when_configured(self):
+        with override_settings(FLUTTER_APK_URL='https://example.com/family-digilocker.apk'):
+            login_resp = self.client.get(reverse('login'))
+            self.assertContains(login_resp, 'https://example.com/family-digilocker.apk')
+            self.assertContains(login_resp, 'Download APK')
+
+            self.client.force_login(self.user1)
+            home_resp = self.client.get(reverse('home'))
+            self.assertContains(home_resp, 'https://example.com/family-digilocker.apk')
+            self.assertContains(home_resp, 'Download App (APK)')
+
+
 
 

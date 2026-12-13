@@ -32,6 +32,17 @@
     </form>
 
     <p class="mt-3"><a href="{% url 'password_reset' %}">Lost password?</a></p>
+
+    {% if flutter_apk_url %}
+      <div class="card mt-3 border-success">
+        <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+          <span class="small text-muted">Use on Android with Offline Cache &amp; Biometric Lock</span>
+          <a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success btn-sm">
+            <i class="fa fa-android"></i> Download APK
+          </a>
+        </div>
+      </div>
+    {% endif %}
   </div>
 </div>
 {% endblock %}
