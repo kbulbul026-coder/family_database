@@ -42,7 +42,7 @@ Future<File?> _pickDocumentOrImage(BuildContext context, {bool imagesOnly = fals
     );
     return picked != null ? File(picked.path) : null;
   }
-  final result = await FilePicker.platform.pickFiles(
+  final result = await FilePicker.pickFiles(
     type: FileType.custom,
     allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
   );
