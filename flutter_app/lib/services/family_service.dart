@@ -165,12 +165,20 @@ class FamilyService {
     }
   }
 
-  Future<File> downloadAndCacheFile(String apiPath, String filename) async {
+  Future<File> downloadAndCacheFile(String apiPath, String fallbackName) async {
     try {
-      final bytes = await api.getBytes('$apiPath?download=1');
-      return await cache.saveDocumentBytes(apiPath, filename, bytes);
+      final payload = await api.downloadFile('$apiPath?download=1');
+      final effectiveName = (payload.filename != null && payload.filename!.isNotEmpty)
+          ? payload.filename!
+          : fallbackName;
+      return await cache.saveDocumentBytes(
+        apiPath,
+        effectiveName,
+        payload.bytes,
+        contentType: payload.contentType,
+      );
     } catch (e) {
-      final existing = await cache.getCachedDocument(apiPath, filename);
+      final existing = await cache.getCachedDocument(apiPath, fallbackName);
       if (existing != null) return existing;
       rethrow;
     }

@@ -190,6 +190,7 @@ class IdentyItem {
   final String? expiryDate;
   final String remark;
   final String? documentUrl;
+  final String? documentName;
 
   const IdentyItem({
     required this.id,
@@ -201,6 +202,7 @@ class IdentyItem {
     this.expiryDate,
     required this.remark,
     this.documentUrl,
+    this.documentName,
   });
 
   factory IdentyItem.fromJson(Map<String, dynamic> json) => IdentyItem(
@@ -213,6 +215,7 @@ class IdentyItem {
         expiryDate: _asNullableStr(json['expiry_date']),
         remark: _asStr(json['remark']),
         documentUrl: _asNullableStr(json['document_url']),
+        documentName: _asNullableStr(json['document_name']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -225,6 +228,7 @@ class IdentyItem {
         'expiry_date': expiryDate,
         'remark': remark,
         'document_url': documentUrl,
+        'document_name': documentName,
       };
 }
 
@@ -238,6 +242,7 @@ class JharsewaItem {
   final String certNo;
   final String tokenNo;
   final String? documentUrl;
+  final String? documentName;
 
   const JharsewaItem({
     required this.id,
@@ -249,6 +254,7 @@ class JharsewaItem {
     required this.certNo,
     required this.tokenNo,
     this.documentUrl,
+    this.documentName,
   });
 
   factory JharsewaItem.fromJson(Map<String, dynamic> json) => JharsewaItem(
@@ -261,6 +267,7 @@ class JharsewaItem {
         certNo: _asStr(json['cert_no']),
         tokenNo: _asStr(json['token_no']),
         documentUrl: _asNullableStr(json['document_url']),
+        documentName: _asNullableStr(json['document_name']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -273,6 +280,7 @@ class JharsewaItem {
         'cert_no': certNo,
         'token_no': tokenNo,
         'document_url': documentUrl,
+        'document_name': documentName,
       };
 }
 
@@ -289,8 +297,11 @@ class EducationItem {
   final String cgpaPercDisplay;
   final String scored;
   final String? admitUrl;
+  final String? admitName;
   final String? marksheetUrl;
+  final String? marksheetName;
   final String? passingUrl;
+  final String? passingName;
 
   const EducationItem({
     required this.id,
@@ -305,8 +316,11 @@ class EducationItem {
     required this.cgpaPercDisplay,
     required this.scored,
     this.admitUrl,
+    this.admitName,
     this.marksheetUrl,
+    this.marksheetName,
     this.passingUrl,
+    this.passingName,
   });
 
   factory EducationItem.fromJson(Map<String, dynamic> json) => EducationItem(
@@ -322,8 +336,11 @@ class EducationItem {
         cgpaPercDisplay: _asStr(json['cgpa_perc_display']),
         scored: _asStr(json['scored']),
         admitUrl: _asNullableStr(json['admit_url']),
+        admitName: _asNullableStr(json['admit_name']),
         marksheetUrl: _asNullableStr(json['marksheet_url']),
+        marksheetName: _asNullableStr(json['marksheet_name']),
         passingUrl: _asNullableStr(json['passing_url']),
+        passingName: _asNullableStr(json['passing_name']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -339,8 +356,11 @@ class EducationItem {
         'cgpa_perc_display': cgpaPercDisplay,
         'scored': scored,
         'admit_url': admitUrl,
+        'admit_name': admitName,
         'marksheet_url': marksheetUrl,
+        'marksheet_name': marksheetName,
         'passing_url': passingUrl,
+        'passing_name': passingName,
       };
 }
 
@@ -355,7 +375,9 @@ class SpecialItem {
   final String cgpaPercDisplay;
   final String scored;
   final String? admitUrl;
+  final String? admitName;
   final String? marksheetUrl;
+  final String? marksheetName;
 
   const SpecialItem({
     required this.id,
@@ -368,7 +390,9 @@ class SpecialItem {
     required this.cgpaPercDisplay,
     required this.scored,
     this.admitUrl,
+    this.admitName,
     this.marksheetUrl,
+    this.marksheetName,
   });
 
   factory SpecialItem.fromJson(Map<String, dynamic> json) => SpecialItem(
@@ -382,7 +406,9 @@ class SpecialItem {
         cgpaPercDisplay: _asStr(json['cgpa_perc_display']),
         scored: _asStr(json['scored']),
         admitUrl: _asNullableStr(json['admit_url']),
+        admitName: _asNullableStr(json['admit_name']),
         marksheetUrl: _asNullableStr(json['marksheet_url']),
+        marksheetName: _asNullableStr(json['marksheet_name']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -396,7 +422,9 @@ class SpecialItem {
         'cgpa_perc_display': cgpaPercDisplay,
         'scored': scored,
         'admit_url': admitUrl,
+        'admit_name': admitName,
         'marksheet_url': marksheetUrl,
+        'marksheet_name': marksheetName,
       };
 }
 

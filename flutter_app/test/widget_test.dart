@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,7 @@ import 'package:family_digilocker/models/family_models.dart';
 import 'package:family_digilocker/services/api_client.dart';
 import 'package:family_digilocker/services/biometric_service.dart';
 import 'package:family_digilocker/services/notification_service.dart';
+import 'package:family_digilocker/services/offline_cache_service.dart';
 
 class _MemorySecureStorage extends FlutterSecureStorage {
   final Map<String, String> _store = {};
@@ -133,5 +136,24 @@ void main() {
     expect(dash.fromCache, isTrue);
     expect(dash.person.name, 'Alice');
     expect(dash.identies.first.maskedCertNo, 'XXXX XXXX 9012');
+  });
+
+  test('OfflineCacheService detects true file extension from bytes and headers', () {
+    final jpgBytes = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0]);
+    final pngBytes = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A]);
+    final pdfBytes = Uint8List.fromList([0x25, 0x50, 0x44, 0x46, 0x2D]);
+
+    expect(
+      OfflineCacheService.detectExtension(jpgBytes, filename: 'id_1.pdf'),
+      '.jpg',
+    );
+    expect(
+      OfflineCacheService.detectExtension(pngBytes, filename: 'id_2'),
+      '.png',
+    );
+    expect(
+      OfflineCacheService.detectExtension(pdfBytes, filename: 'id_3'),
+      '.pdf',
+    );
   });
 }

@@ -283,6 +283,15 @@ def build_protected_document_response(user, kind, pk, field, is_download=False):
         raise Http404('No document uploaded.')
 
     content_type, _ = mimetypes.guess_type(file_field.name)
+    if not content_type:
+        ext = os.path.splitext(file_field.name)[1].lower()
+        content_type = {
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.png': 'image/png',
+            '.webp': 'image/webp',
+            '.pdf': 'application/pdf',
+        }.get(ext, 'application/octet-stream')
     try:
         with file_field.open('rb') as doc_file:
             data = doc_file.read()

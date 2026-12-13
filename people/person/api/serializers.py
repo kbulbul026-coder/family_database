@@ -1,3 +1,5 @@
+import os
+
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -20,6 +22,12 @@ def _protected_doc_url(kind, pk, field_name, file_field):
     if not file_field or not getattr(file_field, 'name', '') or file_field.name == 'default.jpg':
         return None
     return f'/api/documents/{kind}/{pk}/{field_name}/'
+
+
+def _doc_filename(file_field):
+    if not file_field or not getattr(file_field, 'name', '') or file_field.name == 'default.jpg':
+        return None
+    return os.path.basename(file_field.name)
 
 
 def user_payload(user):
@@ -147,6 +155,7 @@ class IdentySerializer(serializers.ModelSerializer):
     id_type_display = serializers.CharField(source='get_id_type_display', read_only=True, default='')
     masked_cert_no = serializers.CharField(read_only=True)
     document_url = serializers.SerializerMethodField()
+    document_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Identy
@@ -161,10 +170,14 @@ class IdentySerializer(serializers.ModelSerializer):
             'remark',
             'idcard',
             'document_url',
+            'document_name',
         ]
 
     def get_document_url(self, obj):
         return _protected_doc_url('identy', obj.pk, 'idcard', obj.idcard)
+
+    def get_document_name(self, obj):
+        return _doc_filename(obj.idcard)
 
     def validate(self, attrs):
         id_type = attrs.get('id_type', getattr(self.instance, 'id_type', None))
@@ -196,6 +209,7 @@ class IdentySerializer(serializers.ModelSerializer):
 class JharsewaSerializer(serializers.ModelSerializer):
     type_display = serializers.CharField(source='get_type_display', read_only=True, default='')
     document_url = serializers.SerializerMethodField()
+    document_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Jharsewa
@@ -210,10 +224,14 @@ class JharsewaSerializer(serializers.ModelSerializer):
             'token_no',
             'document',
             'document_url',
+            'document_name',
         ]
 
     def get_document_url(self, obj):
         return _protected_doc_url('jharsewa', obj.pk, 'document', obj.document)
+
+    def get_document_name(self, obj):
+        return _doc_filename(obj.document)
 
 
 class EducationSerializer(serializers.ModelSerializer):
@@ -221,8 +239,11 @@ class EducationSerializer(serializers.ModelSerializer):
     exam_passed_display = serializers.CharField(source='get_exam_passed_display', read_only=True, default='')
     cgpa_perc_display = serializers.CharField(source='get_cgpa_perc_display', read_only=True, default='')
     admit_url = serializers.SerializerMethodField()
+    admit_name = serializers.SerializerMethodField()
     marksheet_url = serializers.SerializerMethodField()
+    marksheet_name = serializers.SerializerMethodField()
     passing_url = serializers.SerializerMethodField()
+    passing_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Education
@@ -240,27 +261,41 @@ class EducationSerializer(serializers.ModelSerializer):
             'scored',
             'admit',
             'admit_url',
+            'admit_name',
             'marksheet',
             'marksheet_url',
+            'marksheet_name',
             'passing',
             'passing_url',
+            'passing_name',
         ]
 
     def get_admit_url(self, obj):
         return _protected_doc_url('education', obj.pk, 'admit', obj.admit)
 
+    def get_admit_name(self, obj):
+        return _doc_filename(obj.admit)
+
     def get_marksheet_url(self, obj):
         return _protected_doc_url('education', obj.pk, 'marksheet', obj.marksheet)
 
+    def get_marksheet_name(self, obj):
+        return _doc_filename(obj.marksheet)
+
     def get_passing_url(self, obj):
         return _protected_doc_url('education', obj.pk, 'passing', obj.passing)
+
+    def get_passing_name(self, obj):
+        return _doc_filename(obj.passing)
 
 
 class SpecialSerializer(serializers.ModelSerializer):
     exam_passed_display = serializers.CharField(source='get_exam_passed_display', read_only=True, default='')
     cgpa_perc_display = serializers.CharField(source='get_cgpa_perc_display', read_only=True, default='')
     admit_url = serializers.SerializerMethodField()
+    admit_name = serializers.SerializerMethodField()
     marksheet_url = serializers.SerializerMethodField()
+    marksheet_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Special
@@ -276,15 +311,23 @@ class SpecialSerializer(serializers.ModelSerializer):
             'scored',
             'admit',
             'admit_url',
+            'admit_name',
             'marksheet',
             'marksheet_url',
+            'marksheet_name',
         ]
 
     def get_admit_url(self, obj):
         return _protected_doc_url('special', obj.pk, 'admit', obj.admit)
 
+    def get_admit_name(self, obj):
+        return _doc_filename(obj.admit)
+
     def get_marksheet_url(self, obj):
         return _protected_doc_url('special', obj.pk, 'marksheet', obj.marksheet)
+
+    def get_marksheet_name(self, obj):
+        return _doc_filename(obj.marksheet)
 
 
 class ActivityLogSerializer(serializers.ModelSerializer):

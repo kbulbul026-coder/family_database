@@ -19,6 +19,18 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+class DownloadedPayload {
+  final Uint8List bytes;
+  final String? filename;
+  final String? contentType;
+
+  const DownloadedPayload({
+    required this.bytes,
+    this.filename,
+    this.contentType,
+  });
+}
+
 class ApiClient {
   static const _kBaseUrlKey = 'api_base_url';
   static const _kAccessTokenKey = 'jwt_access_token';
@@ -257,7 +269,7 @@ class ApiClient {
     return decoded;
   }
 
-  Future<Uint8List> getBytes(String path) async {
+  Future<DownloadedPayload> downloadFile(String path) async {
     var res = await _http.get(_uri(path), headers: _headers(jsonBody: false));
     if (res.statusCode == 401 && await _refreshAccessToken()) {
       res = await _http.get(_uri(path), headers: _headers(jsonBody: false));
@@ -265,7 +277,25 @@ class ApiClient {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw ApiException(res.statusCode, 'Download failed (${res.statusCode}).');
     }
-    return res.bodyBytes;
+    String? filename;
+    final cd = res.headers['content-disposition'];
+    if (cd != null) {
+      final match = RegExp(r'filename="([^"]+)"').firstMatch(cd) ??
+          RegExp(r'filename=([^;\s]+)').firstMatch(cd);
+      if (match != null) {
+        filename = match.group(1)?.trim();
+      }
+    }
+    return DownloadedPayload(
+      bytes: res.bodyBytes,
+      filename: filename,
+      contentType: res.headers['content-type'],
+    );
+  }
+
+  Future<Uint8List> getBytes(String path) async {
+    final payload = await downloadFile(path);
+    return payload.bytes;
   }
 
   Map<String, dynamic> _decodeJson(http.Response res) {

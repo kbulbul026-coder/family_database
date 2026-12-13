@@ -278,6 +278,14 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
     );
   }
 
+  IconData _docIconForName(String? name) {
+    final lower = (name ?? '').toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.png') || lower.endsWith('.webp')) {
+      return Icons.image_outlined;
+    }
+    return Icons.picture_as_pdf;
+  }
+
   Widget _buildIdentiesTab(MemberDashboard dash, AppChoices choices, int personId) {
     return Stack(
       children: [
@@ -289,6 +297,7 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
             final isAadhaar = item.idType == 'uida';
             final revealed = _revealedAadhaarIds.contains(item.id);
             final displayNo = isAadhaar && !revealed ? item.maskedCertNo : item.certNo;
+            final docFilename = item.documentName ?? 'id_${item.id}';
 
             return Card(
               child: ListTile(
@@ -312,13 +321,13 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                       ),
                     if (item.documentUrl != null)
                       IconButton(
-                        icon: const Icon(Icons.picture_as_pdf),
+                        icon: Icon(_docIconForName(item.documentName)),
                         tooltip: 'View/Cache Doc',
                         onPressed: () => openOrShareDocument(
                           context,
                           service: widget.service,
                           apiPath: item.documentUrl!,
-                          filename: 'id_${item.id}.pdf',
+                          filename: docFilename,
                         ),
                       ),
                     PopupMenuButton<String>(
@@ -337,7 +346,7 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                             context,
                             service: widget.service,
                             apiPath: item.documentUrl!,
-                            filename: 'id_${item.id}.pdf',
+                            filename: docFilename,
                             share: true,
                           );
                         } else if (v == 'delete') {
@@ -390,12 +399,12 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                   children: [
                     if (item.documentUrl != null)
                       IconButton(
-                        icon: const Icon(Icons.picture_as_pdf),
+                        icon: Icon(_docIconForName(item.documentName)),
                         onPressed: () => openOrShareDocument(
                           context,
                           service: widget.service,
                           apiPath: item.documentUrl!,
-                          filename: 'jhar_${item.id}.pdf',
+                          filename: item.documentName ?? 'jhar_${item.id}',
                         ),
                       ),
                     PopupMenuButton<String>(
@@ -464,11 +473,11 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                       );
                       if (ok) await loadData();
                     } else if (v == 'marksheet' && item.marksheetUrl != null) {
-                      await openOrShareDocument(context, service: widget.service, apiPath: item.marksheetUrl!, filename: 'edu_marksheet_${item.id}.pdf');
+                      await openOrShareDocument(context, service: widget.service, apiPath: item.marksheetUrl!, filename: item.marksheetName ?? 'edu_marksheet_${item.id}');
                     } else if (v == 'passing' && item.passingUrl != null) {
-                      await openOrShareDocument(context, service: widget.service, apiPath: item.passingUrl!, filename: 'edu_passing_${item.id}.pdf');
+                      await openOrShareDocument(context, service: widget.service, apiPath: item.passingUrl!, filename: item.passingName ?? 'edu_passing_${item.id}');
                     } else if (v == 'admit' && item.admitUrl != null) {
-                      await openOrShareDocument(context, service: widget.service, apiPath: item.admitUrl!, filename: 'edu_admit_${item.id}.pdf');
+                      await openOrShareDocument(context, service: widget.service, apiPath: item.admitUrl!, filename: item.admitName ?? 'edu_admit_${item.id}');
                     } else if (v == 'delete') {
                       await _confirmDelete(item.examPassedDisplay, () => widget.service.deleteChildRecord('educations', item.id));
                     }
@@ -525,9 +534,9 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                       );
                       if (ok) await loadData();
                     } else if (v == 'marksheet' && item.marksheetUrl != null) {
-                      await openOrShareDocument(context, service: widget.service, apiPath: item.marksheetUrl!, filename: 'sp_marksheet_${item.id}.pdf');
+                      await openOrShareDocument(context, service: widget.service, apiPath: item.marksheetUrl!, filename: item.marksheetName ?? 'sp_marksheet_${item.id}');
                     } else if (v == 'admit' && item.admitUrl != null) {
-                      await openOrShareDocument(context, service: widget.service, apiPath: item.admitUrl!, filename: 'sp_admit_${item.id}.pdf');
+                      await openOrShareDocument(context, service: widget.service, apiPath: item.admitUrl!, filename: item.admitName ?? 'sp_admit_${item.id}');
                     } else if (v == 'delete') {
                       await _confirmDelete(item.specialisation, () => widget.service.deleteChildRecord('specials', item.id));
                     }

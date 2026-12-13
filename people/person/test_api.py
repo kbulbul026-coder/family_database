@@ -148,7 +148,27 @@ class FamilyDigilockerApiTests(APITestCase):
         self.assertEqual(good.status_code, status.HTTP_201_CREATED)
         self.assertEqual(good.data['cert_no'], '123456789012')
         self.assertEqual(good.data['masked_cert_no'], 'XXXX XXXX 9012')
+        self.assertEqual(good.data['document_name'], 'aadhaar.pdf')
         identy_id = good.data['id']
+
+        # Photo ID upload returns real image content-type and filename
+        pan_photo = self.client.post(
+            reverse('api-identies-list'),
+            {
+                'id_type': 'pan',
+                'cert_no': 'ABCDE1234F',
+                'idcard': SimpleUploadedFile('pan_photo.jpg', b'\xff\xd8\xff\xe0jpeg', content_type='image/jpeg'),
+            },
+            format='multipart',
+        )
+        self.assertEqual(pan_photo.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(pan_photo.data['document_name'], 'pan_photo.jpg')
+        pan_dl = self.client.get(
+            reverse('api_protected_document', args=['identy', pan_photo.data['id'], 'idcard']) + '?download=1'
+        )
+        self.assertEqual(pan_dl.status_code, status.HTTP_200_OK)
+        self.assertEqual(pan_dl['Content-Type'], 'image/jpeg')
+        self.assertIn('pan_photo.jpg', pan_dl['Content-Disposition'])
 
         # Duplicate Aadhaar blocked
         dup = self.client.post(

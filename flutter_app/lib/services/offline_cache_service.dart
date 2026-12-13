@@ -49,15 +49,81 @@ class OfflineCacheService {
     return dir;
   }
 
-  String _safeFileKey(String apiPath, String filename) {
-    final cleanKey = apiPath.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-    final cleanName = filename.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-    return '${cleanKey}_$cleanName';
+  String _apiPrefix(String apiPath) => '${apiPath.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_')}__';
+
+  /// Detect the true file extension from magic bytes, Content-Type, or filename.
+  static String detectExtension(
+    Uint8List bytes, {
+    String? contentType,
+    String? filename,
+  }) {
+    if (bytes.length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
+      return '.jpg';
+    }
+    if (bytes.length >= 4 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47) {
+      return '.png';
+    }
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return '.webp';
+    }
+    if (bytes.length >= 4 && bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46) {
+      return '.pdf';
+    }
+    if (bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4B && bytes[2] == 0x03 && bytes[3] == 0x04) {
+      return '.zip';
+    }
+
+    final ct = (contentType ?? '').toLowerCase();
+    if (ct.contains('jpeg') || ct.contains('jpg')) return '.jpg';
+    if (ct.contains('png')) return '.png';
+    if (ct.contains('webp')) return '.webp';
+    if (ct.contains('pdf')) return '.pdf';
+    if (ct.contains('zip')) return '.zip';
+
+    final clean = (filename ?? '').toLowerCase();
+    final dot = clean.lastIndexOf('.');
+    if (dot != -1 && dot < clean.length - 1) {
+      return clean.substring(dot);
+    }
+    return '.pdf';
   }
 
-  Future<File> saveDocumentBytes(String apiPath, String filename, Uint8List bytes) async {
+  String _resolveSafeFilename(String filename, String detectedExt) {
+    final clean = filename.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final dot = clean.lastIndexOf('.');
+    final stem = dot > 0 ? clean.substring(0, dot) : clean;
+    return '$stem$detectedExt';
+  }
+
+  Future<File> saveDocumentBytes(
+    String apiPath,
+    String filename,
+    Uint8List bytes, {
+    String? contentType,
+  }) async {
     final dir = await _docsDir();
-    final file = File('${dir.path}/${_safeFileKey(apiPath, filename)}');
+    final prefix = _apiPrefix(apiPath);
+    final ext = detectExtension(bytes, contentType: contentType, filename: filename);
+    final safeName = _resolveSafeFilename(filename, ext);
+
+    // Clean any stale cached files for the same API path (e.g. old .pdf for a .jpg)
+    await for (final entity in dir.list()) {
+      if (entity is File && entity.path.split('/').last.startsWith(prefix)) {
+        try {
+          await entity.delete();
+        } catch (_) {}
+      }
+    }
+
+    final file = File('${dir.path}/$prefix$safeName');
     await file.writeAsBytes(bytes, flush: true);
     return file;
   }
@@ -65,9 +131,11 @@ class OfflineCacheService {
   Future<File?> getCachedDocument(String apiPath, String filename) async {
     try {
       final dir = await _docsDir();
-      final file = File('${dir.path}/${_safeFileKey(apiPath, filename)}');
-      if (await file.exists()) {
-        return file;
+      final prefix = _apiPrefix(apiPath);
+      await for (final entity in dir.list()) {
+        if (entity is File && entity.path.split('/').last.startsWith(prefix)) {
+          return entity;
+        }
       }
     } catch (_) {
       return null;
