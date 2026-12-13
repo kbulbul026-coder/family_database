@@ -57,7 +57,6 @@ class _FamilyDigilockerAppState extends State<FamilyDigilockerApp> {
 
   Future<void> _bootstrap() async {
     await _apiClient.init();
-    await _notifications.init();
 
     UserProfile? activeUser = _apiClient.currentUser;
     if (_apiClient.isAuthenticated) {

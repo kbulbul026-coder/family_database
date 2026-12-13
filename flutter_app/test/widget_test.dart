@@ -1,14 +1,90 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:family_digilocker/main.dart';
 import 'package:family_digilocker/models/family_models.dart';
+import 'package:family_digilocker/services/api_client.dart';
+import 'package:family_digilocker/services/biometric_service.dart';
+import 'package:family_digilocker/services/notification_service.dart';
+
+class _MemorySecureStorage extends FlutterSecureStorage {
+  final Map<String, String> _store = {};
+
+  @override
+  Future<String?> read({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async =>
+      _store[key];
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (value == null) {
+      _store.remove(key);
+    } else {
+      _store[key] = value;
+    }
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    _store.remove(key);
+  }
+}
+
+class _StubBiometricService extends BiometricService {
+  @override
+  Future<bool> isSupported() async => false;
+
+  @override
+  Future<bool> isLockEnabled() async => false;
+}
+
+class _StubNotificationService extends NotificationService {
+  @override
+  Future<void> init() async {}
+
+  @override
+  Future<int> scheduleExpiryAlerts(List<ExpiringAlert> alerts) async => 0;
+}
 
 void main() {
   testWidgets('renders login screen when unauthenticated', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(const FamilyDigilockerApp());
+    final apiClient = ApiClient(secureStorage: _MemorySecureStorage());
+
+    await tester.pumpWidget(
+      FamilyDigilockerApp(
+        apiClient: apiClient,
+        biometricService: _StubBiometricService(),
+        notificationService: _StubNotificationService(),
+      ),
+    );
+    await tester.pump();
     await tester.pumpAndSettle();
 
     expect(find.text('Family Digilocker'), findsOneWidget);
