@@ -261,7 +261,15 @@ CORS_ALLOWED_ORIGINS = [
 ]
 CORS_ALLOW_ALL_ORIGINS = DEBUG and not CORS_ALLOWED_ORIGINS
 
+FLUTTER_APP_VERSION = os.environ.get('FLUTTER_APP_VERSION', '1.0.4').strip()
+FLUTTER_APP_UPDATED_DATE = os.environ.get('FLUTTER_APP_UPDATED_DATE', '14 Dec 2026').strip()
+FLUTTER_APP_FEATURES = [
+    'Move uploaded files & records between family members and change document category/slot',
+    'Manual image crop, 90° rotation, and aspect-ratio presets (Free, 1:1, ID Card, A4 Doc)',
+    'Smart ML Kit document scanner with auto-crop, enhancement, and multi-page PDF export',
+    'Offline-first document cache, biometric app lock, and 30d/7d/1d expiry notifications',
+]
 FLUTTER_APK_URL = os.environ.get(
     'FLUTTER_APK_URL',
-    'https://github.com/kbulbul026-coder/family_database/releases/download/flutter-v1.0.0/family-digilocker-flutter-v1.0.0.apk',
+    f'https://github.com/kbulbul026-coder/family_database/releases/download/flutter-v{FLUTTER_APP_VERSION}/family-digilocker-flutter-v{FLUTTER_APP_VERSION}.apk',
 ).strip()

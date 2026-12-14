@@ -35,11 +35,27 @@
 
     {% if flutter_apk_url %}
       <div class="card mt-3 border-success">
-        <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
-          <span class="small text-muted">Use on Android with Offline Cache &amp; Biometric Lock</span>
-          <a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success btn-sm">
-            <i class="fa fa-android"></i> Download APK
-          </a>
+        <div class="card-body py-3 px-3">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div>
+              <strong>Android App {% if flutter_app_version %}v{{ flutter_app_version }}{% endif %}</strong>
+              {% if flutter_app_updated_date %}
+                <span class="badge bg-info text-dark ms-1">Updated {{ flutter_app_updated_date }}</span>
+              {% endif %}
+            </div>
+            <a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success btn-sm">
+              <i class="fa fa-android"></i> Download APK
+            </a>
+          </div>
+          {% if flutter_app_features %}
+            <ul class="small text-muted mb-0 ps-3">
+              {% for feat in flutter_app_features %}
+                <li>{{ feat }}</li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <span class="small text-muted">Use on Android with Offline Cache &amp; Biometric Lock</span>
+          {% endif %}
         </div>
       </div>
     {% endif %}

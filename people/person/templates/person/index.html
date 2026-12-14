@@ -14,4 +14,27 @@
     {% endif %}
   </ol>
   <p>You have visited this page {{ num_visits }} time{{ num_visits|pluralize }}.</p>
+
+  <div class="card border-success mt-4">
+    <div class="card-header bg-success text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <span><strong>Latest Release — v{{ flutter_app_version }}</strong></span>
+      {% if flutter_app_updated_date %}
+        <span class="badge bg-light text-dark">Updated: {{ flutter_app_updated_date }}</span>
+      {% endif %}
+    </div>
+    <div class="card-body">
+      <h5 class="card-title">What's New in Web &amp; Android App</h5>
+      <ul class="mb-3">
+        {% for feat in flutter_app_features %}
+          <li>{{ feat }}</li>
+        {% endfor %}
+        <li>Web Dashboard: Move uploaded files across family members &amp; change file category/type, plus instant ZIP exports &amp; Family Tree</li>
+      </ul>
+      {% if flutter_apk_url %}
+        <a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success">
+          <i class="fa fa-android"></i> Download Android APK (v{{ flutter_app_version }})
+        </a>
+      {% endif %}
+    </div>
+  </div>
 {% endblock %}

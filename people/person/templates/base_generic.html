@@ -35,7 +35,7 @@
     <li><a href="{% url 'family-member-add' %}" class="btn"><i class="fa fa-user-plus"></i> Add Member</a></li>
     <li><a href="{% url 'activity-log' %}" class="btn"><i class="fa fa-history"></i> Activity</a></li>
     {% if flutter_apk_url %}
-    <li><a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-outline-success btn-sm"><i class="fa fa-android"></i> Download App (APK)</a></li>
+    <li><a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-outline-success btn-sm" title="Updated {{ flutter_app_updated_date }}"><i class="fa fa-android"></i> Download App (APK){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a></li>
     {% endif %}
     <li>
       <form method="post" action="{% url 'logout' %}" style="display:inline;">
@@ -49,7 +49,7 @@
     <li><a href="{% url 'login' %}?next={{ request.path }}" class="btn btn-secondary">Login</a></li>
     <li><a href="{% url 'register' %}" class="btn btn-warning">Register</a></li>
     {% if flutter_apk_url %}
-    <li><a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success"><i class="fa fa-android"></i> Download App (APK)</a></li>
+    <li><a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success" title="Updated {{ flutter_app_updated_date }}"><i class="fa fa-android"></i> Download App (APK){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a></li>
     {% endif %}
   </ul>
   {% endif %}
@@ -64,6 +64,13 @@
 
   {% block content %}
   {% endblock %}
+
+  {% if flutter_app_version %}
+  <footer class="mt-4 pt-2 border-top text-muted small d-flex flex-wrap justify-content-between gap-2">
+    <span>Family Digilocker <strong>v{{ flutter_app_version }}</strong></span>
+    {% if flutter_app_updated_date %}<span>Updated: {{ flutter_app_updated_date }}</span>{% endif %}
+  </footer>
+  {% endif %}
 </div>
 
 <script>
