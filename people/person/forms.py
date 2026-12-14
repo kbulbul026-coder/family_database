@@ -12,35 +12,52 @@ from .models import (
     Special,
     normalize_and_validate_id_number,
 )
-from .services import resolve_parent as _resolve_parent
+from .services import accessible_people_qs, resolve_parent as _resolve_parent
 
 
 class DateInput(forms.DateInput):
     input_type = 'date'
 
 
-class EducationForm(forms.ModelForm):
+class _PersonReassignFormMixin(forms.ModelForm):
+    """Allow changing the owning family member when editing an existing record."""
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if user is not None and self.instance and self.instance.pk and 'person' in self.fields:
+            self.fields['person'].queryset = accessible_people_qs(user).order_by('name', 'id')
+            self.fields['person'].required = False
+            self.fields['person'].empty_label = None
+            self.fields['person'].label = 'Family Member'
+        elif 'person' in self.fields:
+            self.fields.pop('person')
+
+    def clean_person(self):
+        return self.cleaned_data.get('person') or getattr(self.instance, 'person', None)
+
+
+class EducationForm(_PersonReassignFormMixin):
     class Meta:
         model = Education
-        exclude = ['person']
+        fields = ['person', 'year_of_pass', 'board', 'exam_passed', 'admit', 'marksheet', 'passing', 'roll_no', 'cgpa_perc', 'scored']
         widgets = {
             'year_of_pass': DateInput(),
         }
 
 
-class SpecialForm(forms.ModelForm):
+class SpecialForm(_PersonReassignFormMixin):
     class Meta:
         model = Special
-        exclude = ['person']
+        fields = ['person', 'year_of_pass', 'exam_passed', 'admit', 'marksheet', 'specialisation', 'cgpa_perc', 'scored']
         widgets = {
             'year_of_pass': DateInput(),
         }
 
 
-class JharsewaForm(forms.ModelForm):
+class JharsewaForm(_PersonReassignFormMixin):
     class Meta:
         model = Jharsewa
-        exclude = ['person']
+        fields = ['person', 'date_of_issue', 'expiry_date', 'type', 'cert_no', 'token_no', 'document']
         widgets = {
             'date_of_issue': DateInput(),
             'expiry_date': DateInput(),
@@ -146,10 +163,10 @@ class FamilyMemberForm(ProfileUpdateForm):
         self.fields['name'].required = True
 
 
-class IdentyUpdateForm(forms.ModelForm):
+class IdentyUpdateForm(_PersonReassignFormMixin):
     class Meta:
         model = Identy
-        exclude = ['person']
+        fields = ['person', 'id_type', 'cert_no', 'expiry_date', 'remark', 'idcard']
         widgets = {
             'expiry_date': DateInput(),
         }
@@ -157,9 +174,9 @@ class IdentyUpdateForm(forms.ModelForm):
             'cert_no': 'Aadhaar: 12 digits (e.g. 123456789012) | PAN: 10 chars AAAAA9999A (e.g. ABCDE1234F)',
         }
 
-    def __init__(self, *args, person=None, **kwargs):
+    def __init__(self, *args, person=None, user=None, **kwargs):
         self._target_person = person
-        super().__init__(*args, **kwargs)
+        super().__init__(*args, user=user, **kwargs)
 
     def clean(self):
         cleaned_data = super().clean()
@@ -173,7 +190,7 @@ class IdentyUpdateForm(forms.ModelForm):
                 self.add_error('cert_no', exc)
                 return cleaned_data
 
-            owner = self._target_person or getattr(self.instance, 'person', None)
+            owner = cleaned_data.get('person') or self._target_person or getattr(self.instance, 'person', None)
             if owner:
                 dup_qs = Identy.objects.filter(person=owner, id_type=id_type, cert_no__iexact=normalized)
                 if self.instance and self.instance.pk:

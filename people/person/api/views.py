@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -20,6 +21,7 @@ from person.services import (
     get_family_tree_data,
     get_user_person,
     log_activity,
+    move_uploaded_document,
     user_can_access_person,
 )
 
@@ -275,8 +277,20 @@ class BaseOwnedChildViewSet(viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         instance = self.get_object()
-        obj = serializer.save(person=instance.person)
-        log_activity(self.request.user, instance.person, 'update', f'Updated {self.record_label}: {obj}')
+        old_person = instance.person
+        new_person = serializer.validated_data.get('person', old_person)
+        if new_person is None or not user_can_access_person(self.request.user, new_person):
+            raise PermissionDenied('You do not have access to this member.')
+        obj = serializer.save(person=new_person)
+        if old_person and new_person.pk != old_person.pk:
+            log_activity(
+                self.request.user,
+                new_person,
+                'move',
+                f'Moved {self.record_label} from {old_person.name or old_person.pk} to {new_person.name or new_person.pk}: {obj}',
+            )
+        else:
+            log_activity(self.request.user, new_person, 'update', f'Updated {self.record_label}: {obj}')
 
     def perform_destroy(self, instance):
         owner = instance.person
@@ -319,6 +333,88 @@ class ProtectedDocumentAPIView(APIView):
             pk,
             field,
             is_download=request.GET.get('download') == '1',
+        )
+
+
+class MoveDocumentAPIView(APIView):
+    """Move an uploaded document between accessible family members and/or categories."""
+
+    permission_classes = [IsAuthenticated]
+
+    _METADATA_KEYS = (
+        'id_type',
+        'cert_no',
+        'expiry_date',
+        'remark',
+        'type',
+        'token_no',
+        'date_of_issue',
+        'exam_passed',
+        'board',
+        'year_of_pass',
+        'roll_no',
+        'cgpa_perc',
+        'scored',
+        'specialisation',
+    )
+
+    def post(self, request, kind, pk, field):
+        target_person_id = request.data.get('target_person')
+        target_person = None
+        if target_person_id not in (None, ''):
+            target_person = Person.objects.filter(pk=target_person_id).first()
+            if target_person is None or not user_can_access_person(request.user, target_person):
+                raise PermissionDenied('You do not have access to the destination member.')
+
+        raw_record_id = request.data.get('target_record_id')
+        target_record_id = None
+        if raw_record_id not in (None, ''):
+            try:
+                target_record_id = int(raw_record_id)
+            except (TypeError, ValueError) as exc:
+                raise ValidationError({'target_record_id': 'Invalid target record ID.'}) from exc
+
+        metadata = {}
+        raw_meta = request.data.get('metadata')
+        if isinstance(raw_meta, dict):
+            metadata.update(raw_meta)
+        for key in self._METADATA_KEYS:
+            if key in request.data and key not in metadata:
+                metadata[key] = request.data.get(key)
+
+        raw_delete = request.data.get('delete_source', False)
+        if isinstance(raw_delete, str):
+            delete_source = raw_delete.strip().lower() in ('1', 'true', 'yes')
+        else:
+            delete_source = bool(raw_delete)
+
+        try:
+            result = move_uploaded_document(
+                request.user,
+                source_kind=kind,
+                source_pk=pk,
+                source_field=field,
+                target_person=target_person,
+                target_kind=request.data.get('target_kind'),
+                target_field=request.data.get('target_field'),
+                target_record_id=target_record_id,
+                metadata=metadata,
+                delete_source=delete_source,
+            )
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else exc.messages
+            raise ValidationError(detail) from exc
+
+        return Response(
+            {
+                'detail': 'Document moved successfully.',
+                **result,
+                'document_url': (
+                    f"/api/documents/{result['target_kind']}/"
+                    f"{result['target_id']}/{result['target_field']}/"
+                ),
+            },
+            status=status.HTTP_200_OK,
         )
 
 

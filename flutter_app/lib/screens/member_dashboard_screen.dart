@@ -30,6 +30,7 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
   int? _selectedPersonId;
   MemberDashboard? _dashboard;
   AppChoices? _choices;
+  List<PersonModel> _people = const [];
   bool _loading = true;
   String? _error;
   final Set<int> _revealedAadhaarIds = {};
@@ -62,11 +63,20 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
       final results = await Future.wait([
         widget.service.fetchDashboard(personId: _selectedPersonId),
         widget.service.fetchChoices(),
+        widget.service.fetchPeople().catchError((_) => <PersonModel>[]),
       ]);
       if (!mounted) return;
+      final dash = results[0] as MemberDashboard;
+      final fetchedPeople = results[2] as List<PersonModel>;
+      final mergedPeople = <int, PersonModel>{
+        for (final p in fetchedPeople) p.id: p,
+        dash.person.id: dash.person,
+        for (final m in dash.managedMembers) m.id: m,
+      };
       setState(() {
-        _dashboard = results[0] as MemberDashboard;
+        _dashboard = dash;
         _choices = results[1] as AppChoices;
+        _people = mergedPeople.values.toList();
         _loading = false;
       });
 
@@ -338,7 +348,28 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                             service: widget.service,
                             choices: choices,
                             personId: personId,
+                            people: _people,
                             existing: item,
+                          );
+                          if (ok) await loadData();
+                        } else if (v == 'move' && item.documentUrl != null) {
+                          final ok = await showMoveDocumentSheet(
+                            context,
+                            service: widget.service,
+                            choices: choices,
+                            people: _people,
+                            currentPersonId: personId,
+                            sourceKind: 'identy',
+                            sourceId: item.id,
+                            sourceSlots: [
+                              MoveSourceSlot(
+                                field: 'idcard',
+                                label: item.idTypeDisplay,
+                                filename: item.documentName,
+                              ),
+                            ],
+                            initialCertNo: item.certNo,
+                            initialRemark: item.remark,
                           );
                           if (ok) await loadData();
                         } else if (v == 'share' && item.documentUrl != null) {
@@ -354,7 +385,9 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                         }
                       },
                       itemBuilder: (_) => [
-                        const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                        const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
+                        if (item.documentUrl != null)
+                          const PopupMenuItem(value: 'move', child: Text('Move / Change Category')),
                         if (item.documentUrl != null) const PopupMenuItem(value: 'share', child: Text('Share Doc')),
                         const PopupMenuItem(value: 'delete', child: Text('Delete')),
                       ],
@@ -415,16 +448,40 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                             service: widget.service,
                             choices: choices,
                             personId: personId,
+                            people: _people,
                             existing: item,
+                          );
+                          if (ok) await loadData();
+                        } else if (v == 'move' && item.documentUrl != null) {
+                          final ok = await showMoveDocumentSheet(
+                            context,
+                            service: widget.service,
+                            choices: choices,
+                            people: _people,
+                            currentPersonId: personId,
+                            sourceKind: 'jharsewa',
+                            sourceId: item.id,
+                            sourceSlots: [
+                              MoveSourceSlot(
+                                field: 'document',
+                                label: item.typeDisplay,
+                                filename: item.documentName,
+                              ),
+                            ],
+                            initialCertNo: item.certNo,
+                            initialTokenNo: item.tokenNo,
+                            initialDateOfIssue: item.dateOfIssue,
                           );
                           if (ok) await loadData();
                         } else if (v == 'delete') {
                           await _confirmDelete(item.certNo, () => widget.service.deleteChildRecord('jharsewa', item.id));
                         }
                       },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'edit', child: Text('Edit')),
-                        PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
+                        if (item.documentUrl != null)
+                          const PopupMenuItem(value: 'move', child: Text('Move / Change Category')),
+                        const PopupMenuItem(value: 'delete', child: Text('Delete')),
                       ],
                     ),
                   ],
@@ -463,13 +520,37 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                 subtitle: Text('Roll: ${item.rollNo} | Score: ${item.scored} ${item.cgpaPercDisplay} | ${item.yearOfPass}'),
                 trailing: PopupMenuButton<String>(
                   onSelected: (v) async {
+                    final eduSlots = <MoveSourceSlot>[
+                      if (item.marksheetUrl != null)
+                        MoveSourceSlot(field: 'marksheet', label: 'Marksheet', filename: item.marksheetName),
+                      if (item.passingUrl != null)
+                        MoveSourceSlot(field: 'passing', label: 'Passing Certificate', filename: item.passingName),
+                      if (item.admitUrl != null)
+                        MoveSourceSlot(field: 'admit', label: 'Admit Card', filename: item.admitName),
+                    ];
                     if (v == 'edit') {
                       final ok = await showEducationFormSheet(
                         context,
                         service: widget.service,
                         choices: choices,
                         personId: personId,
+                        people: _people,
                         existing: item,
+                      );
+                      if (ok) await loadData();
+                    } else if (v == 'move' && eduSlots.isNotEmpty) {
+                      final ok = await showMoveDocumentSheet(
+                        context,
+                        service: widget.service,
+                        choices: choices,
+                        people: _people,
+                        currentPersonId: personId,
+                        sourceKind: 'education',
+                        sourceId: item.id,
+                        sourceSlots: eduSlots,
+                        initialYearOfPass: item.yearOfPass,
+                        initialRollNo: item.rollNo,
+                        initialScored: item.scored,
                       );
                       if (ok) await loadData();
                     } else if (v == 'marksheet' && item.marksheetUrl != null) {
@@ -486,7 +567,9 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                     if (item.marksheetUrl != null) const PopupMenuItem(value: 'marksheet', child: Text('View Marksheet')),
                     if (item.passingUrl != null) const PopupMenuItem(value: 'passing', child: Text('View Passing Cert')),
                     if (item.admitUrl != null) const PopupMenuItem(value: 'admit', child: Text('View Admit Card')),
-                    const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                    const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
+                    if (item.marksheetUrl != null || item.passingUrl != null || item.admitUrl != null)
+                      const PopupMenuItem(value: 'move', child: Text('Move / Change Category')),
                     const PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],
                 ),
@@ -524,13 +607,35 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                 subtitle: Text('Score: ${item.scored} ${item.cgpaPercDisplay} | ${item.yearOfPass}'),
                 trailing: PopupMenuButton<String>(
                   onSelected: (v) async {
+                    final spSlots = <MoveSourceSlot>[
+                      if (item.marksheetUrl != null)
+                        MoveSourceSlot(field: 'marksheet', label: 'Marksheet', filename: item.marksheetName),
+                      if (item.admitUrl != null)
+                        MoveSourceSlot(field: 'admit', label: 'Admit Card', filename: item.admitName),
+                    ];
                     if (v == 'edit') {
                       final ok = await showSpecialFormSheet(
                         context,
                         service: widget.service,
                         choices: choices,
                         personId: personId,
+                        people: _people,
                         existing: item,
+                      );
+                      if (ok) await loadData();
+                    } else if (v == 'move' && spSlots.isNotEmpty) {
+                      final ok = await showMoveDocumentSheet(
+                        context,
+                        service: widget.service,
+                        choices: choices,
+                        people: _people,
+                        currentPersonId: personId,
+                        sourceKind: 'special',
+                        sourceId: item.id,
+                        sourceSlots: spSlots,
+                        initialYearOfPass: item.yearOfPass,
+                        initialScored: item.scored,
+                        initialSpecialisation: item.specialisation,
                       );
                       if (ok) await loadData();
                     } else if (v == 'marksheet' && item.marksheetUrl != null) {
@@ -544,7 +649,9 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                   itemBuilder: (_) => [
                     if (item.marksheetUrl != null) const PopupMenuItem(value: 'marksheet', child: Text('View Marksheet')),
                     if (item.admitUrl != null) const PopupMenuItem(value: 'admit', child: Text('View Admit Card')),
-                    const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                    const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
+                    if (item.marksheetUrl != null || item.admitUrl != null)
+                      const PopupMenuItem(value: 'move', child: Text('Move / Change Category')),
                     const PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],
                 ),

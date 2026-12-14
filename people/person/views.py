@@ -1,9 +1,13 @@
+import os
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views import generic
 
 from .forms import (
@@ -18,6 +22,7 @@ from .forms import (
 )
 from .models import ActivityLog, Education, Identy, Jharsewa, Person, Special
 from .services import (
+    _get_protected_doc_spec_and_object,
     accessible_people_qs as _accessible_people_qs,
     build_person_dashboard_context as _build_person_dashboard_context,
     build_person_export_zip_bytes,
@@ -26,6 +31,8 @@ from .services import (
     get_owned_object_or_404 as _get_owned_object_or_404,
     get_user_person as _get_user_person,
     log_activity as _log_activity,
+    move_uploaded_document,
+    user_can_access_person,
 )
 
 
@@ -66,17 +73,29 @@ def _handle_child_create(request, form_class, template_name, context_key, succes
 def _handle_child_update(request, model_class, form_class, template_name, context_key, pk, success_message, label):
     """Shared handler for updating a Person-owned child record with IDOR check."""
     instance = _get_owned_object_or_404(model_class, request.user, pk)
+    old_person = instance.person
     if request.method == 'POST':
-        form = form_class(request.POST, request.FILES, instance=instance)
+        form = form_class(request.POST, request.FILES, instance=instance, user=request.user)
         if form.is_valid():
             obj = form.save(commit=False)
-            obj.person = instance.person
+            new_person = obj.person or old_person
+            if not user_can_access_person(request.user, new_person):
+                return HttpResponse(status=403)
+            obj.person = new_person
             obj.save()
-            _log_activity(request.user, instance.person, 'update', f'Updated {label}: {obj}')
+            if old_person and new_person.pk != old_person.pk:
+                _log_activity(
+                    request.user,
+                    new_person,
+                    'move',
+                    f'Moved {label} from {old_person.name or old_person.pk} to {new_person.name or new_person.pk}: {obj}',
+                )
+            else:
+                _log_activity(request.user, new_person, 'update', f'Updated {label}: {obj}')
             messages.success(request, success_message)
-            return _redirect_for_person(request, instance.person)
+            return _redirect_for_person(request, new_person)
     else:
-        form = form_class(instance=instance)
+        form = form_class(instance=instance, user=request.user)
 
     return render(request, template_name, {context_key: form, 'target_person': instance.person})
 
@@ -385,6 +404,130 @@ def protected_document(request, kind, pk, field):
 @login_required
 def pdf(request, pk):
     return protected_document(request, 'identy', pk, 'idcard')
+
+
+@login_required
+def move_document(request, kind, pk, field):
+    """Move an uploaded file to another family member and/or document category."""
+    source_obj, source_owner = _get_protected_doc_spec_and_object(request.user, kind, pk, field)
+    src_file = getattr(source_obj, field, None)
+    if not src_file or not src_file.name or src_file.name == 'default.jpg':
+        return HttpResponse(status=404)
+
+    filename = os.path.basename(src_file.name)
+    ext = os.path.splitext(filename)[1].lower()
+    is_image = ext in {'.jpg', '.jpeg', '.png', '.webp'}
+    accessible_people = _accessible_people_qs(request.user).order_by('name', 'id')
+    today_iso = timezone.localdate().isoformat()
+    error = None
+
+    selected_person_id = source_owner.pk if source_owner else None
+    selected_kind = kind
+    selected_field = field
+
+    if request.method == 'POST':
+        selected_kind = request.POST.get('target_kind') or kind
+        selected_field = request.POST.get('target_field') or ''
+        raw_person_id = request.POST.get('target_person')
+        target_person = get_object_or_404(accessible_people, pk=raw_person_id) if raw_person_id else source_owner
+        selected_person_id = target_person.pk if target_person else selected_person_id
+
+        metadata = {}
+        if selected_kind == 'identy':
+            metadata = {
+                'id_type': request.POST.get('id_type', 'other'),
+                'cert_no': request.POST.get('cert_no_identy', ''),
+                'remark': request.POST.get('remark', ''),
+            }
+        elif selected_kind == 'jharsewa':
+            metadata = {
+                'type': request.POST.get('jhar_type', 'resident'),
+                'cert_no': request.POST.get('cert_no_jhar', ''),
+                'token_no': request.POST.get('token_no', ''),
+                'date_of_issue': request.POST.get('date_of_issue', today_iso),
+            }
+        elif selected_kind == 'education':
+            metadata = {
+                'exam_passed': request.POST.get('edu_exam', '10'),
+                'board': request.POST.get('board', 'cbse'),
+                'roll_no': request.POST.get('roll_no', ''),
+                'year_of_pass': request.POST.get('year_of_pass_edu', today_iso),
+                'scored': request.POST.get('scored_edu', ''),
+            }
+        elif selected_kind == 'special':
+            metadata = {
+                'exam_passed': request.POST.get('special_exam', 'sem1'),
+                'specialisation': request.POST.get('specialisation', ''),
+                'year_of_pass': request.POST.get('year_of_pass_special', today_iso),
+                'scored': request.POST.get('scored_special', ''),
+            }
+
+        try:
+            move_uploaded_document(
+                request.user,
+                source_kind=kind,
+                source_pk=pk,
+                source_field=field,
+                target_person=target_person,
+                target_kind=selected_kind,
+                target_field=selected_field or None,
+                metadata=metadata,
+                delete_source=request.POST.get('delete_source') == '1',
+            )
+            messages.success(request, f'Moved {filename} successfully!')
+            return _redirect_for_person(request, target_person)
+        except ValidationError as exc:
+            error = '; '.join(exc.messages)
+
+    degree_options = []
+    for key, val in Special.DEGREE:
+        if isinstance(val, (list, tuple)):
+            for sub_val, sub_label in val:
+                degree_options.append((sub_val, f'{key}: {sub_label}'))
+        else:
+            degree_options.append((key, val))
+
+    return render(
+        request,
+        'person/move_document.html',
+        {
+            'source_kind': kind,
+            'source_pk': pk,
+            'source_field': field,
+            'source_owner': source_owner,
+            'filename': filename,
+            'is_image': is_image,
+            'accessible_people': accessible_people,
+            'selected_person_id': selected_person_id,
+            'selected_kind': selected_kind,
+            'selected_field': selected_field,
+            'id_types': Identy.ID,
+            'jhar_types': Jharsewa.JHAR,
+            'exam_choices': Education.EXAM,
+            'board_choices': Education.BOARD,
+            'degree_options': degree_options,
+            'prefill_id_type': getattr(source_obj, 'id_type', 'other') or 'other',
+            'prefill_jhar_type': getattr(source_obj, 'type', 'resident') or 'resident',
+            'prefill_cert_no': getattr(source_obj, 'cert_no', '') or os.path.splitext(filename)[0],
+            'prefill_remark': getattr(source_obj, 'remark', '') or '',
+            'prefill_token_no': getattr(source_obj, 'token_no', '') or '',
+            'prefill_date_of_issue': (
+                source_obj.date_of_issue.isoformat()
+                if getattr(source_obj, 'date_of_issue', None)
+                else today_iso
+            ),
+            'prefill_year_of_pass': (
+                source_obj.year_of_pass.isoformat()
+                if getattr(source_obj, 'year_of_pass', None)
+                else today_iso
+            ),
+            'prefill_roll_no': getattr(source_obj, 'roll_no', '') or '',
+            'prefill_scored': getattr(source_obj, 'scored', '') or '',
+            'prefill_specialisation': getattr(source_obj, 'specialisation', '') or '',
+            'default_delete_source': kind in {'identy', 'jharsewa'},
+            'error': error,
+        },
+    )
 
 
 @login_required

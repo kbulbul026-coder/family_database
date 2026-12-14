@@ -10,9 +10,11 @@ import 'package:family_digilocker/main.dart';
 import 'package:family_digilocker/models/family_models.dart';
 import 'package:family_digilocker/services/api_client.dart';
 import 'package:family_digilocker/services/biometric_service.dart';
+import 'package:family_digilocker/services/family_service.dart';
 import 'package:family_digilocker/services/notification_service.dart';
 import 'package:family_digilocker/services/offline_cache_service.dart';
 import 'package:family_digilocker/widgets/manual_crop_screen.dart';
+import 'package:family_digilocker/widgets/record_forms.dart';
 
 class _MemorySecureStorage extends FlutterSecureStorage {
   final Map<String, String> _store = {};
@@ -237,5 +239,78 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(result?.path, tempFile.path);
+  });
+
+  testWidgets('showMoveDocumentSheet renders member and category selectors', (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final service = FamilyService(
+      ApiClient(secureStorage: _MemorySecureStorage()),
+      OfflineCacheService(),
+    );
+    final choices = AppChoices.fromJson(const {
+      'id_types': [
+        {'value': 'uida', 'label': 'Aadhaar (UIDAI)', 'group': ''},
+        {'value': 'pan', 'label': 'PAN Card', 'group': ''},
+      ],
+      'jharsewa_types': [
+        {'value': 'cast', 'label': 'Caste Certificate', 'group': ''},
+      ],
+      'exams': [
+        {'value': '10', 'label': '10th', 'group': ''},
+      ],
+      'boards': [
+        {'value': 'cbse', 'label': 'CBSE', 'group': ''},
+      ],
+      'score_types': [
+        {'value': 'percentage', 'label': 'Percentage', 'group': ''},
+      ],
+      'degree_choices': [
+        {'value': 'sem1', 'label': 'Semester 1', 'group': ''},
+      ],
+      'vaccine_choices': [],
+      'parents': [],
+    });
+    final people = [
+      PersonModel.fromJson(const {'id': 1, 'name': 'Alice'}),
+      PersonModel.fromJson(const {'id': 2, 'name': 'Child One'}),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () {
+                  showMoveDocumentSheet(
+                    context,
+                    service: service,
+                    choices: choices,
+                    people: people,
+                    currentPersonId: 1,
+                    sourceKind: 'identy',
+                    sourceId: 10,
+                    sourceSlots: const [
+                      MoveSourceSlot(field: 'idcard', label: 'Aadhaar', filename: 'aadhaar.jpg'),
+                    ],
+                    initialCertNo: '123456789012',
+                  );
+                },
+                child: const Text('Open Move'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Move'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Move / Change Category'), findsOneWidget);
+    expect(find.text('Destination Family Member'), findsOneWidget);
+    expect(find.text('Destination Category'), findsOneWidget);
+    expect(find.text('Move File'), findsOneWidget);
+    expect(find.text('Remove original entry after moving'), findsOneWidget);
   });
 }

@@ -122,6 +122,7 @@
             {% if jhar.document and jhar.document.name != 'default.jpg' %}
               <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'jharsewa' jhar.id 'document' %}', '{{ jhar.document.name|escapejs }}')">Preview</button>
               <a href="{% url 'protected-document' 'jharsewa' jhar.id 'document' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
+              <a href="{% url 'move-document' 'jharsewa' jhar.id 'document' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move / Type</a>
             {% else %}
               N/A
             {% endif %}
@@ -166,6 +167,7 @@
             {% if id.idcard %}
               <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'identy' id.id 'idcard' %}', '{{ id.idcard.name|escapejs }}')">Preview</button>
               <a href="{% url 'pdf' id.id %}" class="btn btn-sm"><i class="fa fa-file-pdf-o" style="color:MediumSeaGreen;"></i> Open</a>
+              <a href="{% url 'move-document' 'identy' id.id 'idcard' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move / Type</a>
             {% else %}
               N/A
             {% endif %}
@@ -210,6 +212,7 @@
           <td>
             {% if edu.passing %}
               <a href="{% url 'protected-document' 'education' edu.id 'passing' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
+              <a href="{% url 'move-document' 'education' edu.id 'passing' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
             {% else %}
               N/A
             {% endif %}
@@ -217,6 +220,7 @@
           <td>
             {% if edu.marksheet %}
               <a href="{% url 'protected-document' 'education' edu.id 'marksheet' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
+              <a href="{% url 'move-document' 'education' edu.id 'marksheet' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
             {% else %}
               N/A
             {% endif %}
@@ -224,6 +228,7 @@
           <td>
             {% if edu.admit %}
               <a href="{% url 'protected-document' 'education' edu.id 'admit' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
+              <a href="{% url 'move-document' 'education' edu.id 'admit' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
             {% else %}
               N/A
             {% endif %}
@@ -265,6 +270,7 @@
           <td>
             {% if sp.marksheet %}
               <a href="{% url 'protected-document' 'special' sp.id 'marksheet' %}?download=1" class="btn btn-sm"><i class="fa fa-file-pdf-o" style="color:green;"></i> Download</a>
+              <a href="{% url 'move-document' 'special' sp.id 'marksheet' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
             {% else %}
               N/A
             {% endif %}
@@ -272,6 +278,7 @@
           <td>
             {% if sp.admit %}
               <a href="{% url 'protected-document' 'special' sp.id 'admit' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
+              <a href="{% url 'move-document' 'special' sp.id 'admit' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
             {% else %}
               N/A
             {% endif %}

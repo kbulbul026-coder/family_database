@@ -115,6 +115,35 @@ class FamilyService {
     await api.requestJson('DELETE', '/api/$resource/$recordId/');
   }
 
+  Future<Map<String, dynamic>> moveDocument({
+    required String sourceKind,
+    required int sourceId,
+    required String sourceField,
+    required int targetPersonId,
+    required String targetKind,
+    required String targetField,
+    int? targetRecordId,
+    bool deleteSource = false,
+    Map<String, String> metadata = const {},
+  }) async {
+    final body = <String, dynamic>{
+      'target_person': targetPersonId,
+      'target_kind': targetKind,
+      'target_field': targetField,
+      'delete_source': deleteSource,
+      'metadata': metadata,
+    };
+    if (targetRecordId != null) {
+      body['target_record_id'] = targetRecordId;
+    }
+    final res = await api.requestJson(
+      'POST',
+      '/api/documents/$sourceKind/$sourceId/$sourceField/move/',
+      body: body,
+    );
+    return res as Map<String, dynamic>;
+  }
+
   Future<FamilyTreeData> fetchFamilyTree({int? personId}) async {
     final key = 'family_tree_${personId ?? "me"}';
     final path = personId == null ? '/api/family-tree/' : '/api/people/$personId/family-tree/';

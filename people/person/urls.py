@@ -30,5 +30,6 @@ urlpatterns = [
     path('specialdel/<int:pk>/delete', views.special_del, name='special_del'),
     path('home/', views.home, name='home'),
     path('idview/<int:pk>/pdf/', views.pdf, name='pdf'),
+    path('document/<str:kind>/<int:pk>/<str:field>/move/', views.move_document, name='move-document'),
     path('document/<str:kind>/<int:pk>/<str:field>/', views.protected_document, name='protected-document'),
 ]

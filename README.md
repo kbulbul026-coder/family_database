@@ -10,14 +10,14 @@ A full-stack **Family Document & Identity Vault** built with **Django**, **Djang
 - **Account & Managed Family Profiles:** Register/login, edit your own profile, and manage family members who don't have separate logins (`managed_by`).
 - **Identity Vault (`Identy`):** Store Aadhaar (with automatic 12-digit validation & masked `XXXX XXXX 1234` display), PAN (`AAAAA9999A`), Voter ID, Passport, Driving Licence, Ration Card, Bank Passbook, Birth Certificate, and COVID-19 certificates with duplicate prevention.
 - **State & Academic Records:** Track **Jharsewa** certificates (Residential, Caste, Income), **School Education** (10th, 12th, ITI, Diploma), and **Higher Education / Semesters** (`Special`) with admit cards, marksheets, and passing certificates.
-- **Protected Media Serving:** All uploaded PDFs and images are served behind strict ownership/IDOR checks (`protected_document` / `/api/documents/<kind>/<pk>/<field>/`).
+- **Protected Media & File Reclassification:** All uploaded PDFs and images are served behind strict ownership/IDOR checks (`protected_document` / `/api/documents/<kind>/<pk>/<field>/`), and uploaded files/records can be moved between accessible family members or reclassified across categories and file slots.
 - **Dashboard & Utilities:** Document completion checklist, 30-day expiry alerts, interactive **Family Tree**, printable summary, one-click **ZIP bundle export**, and **Activity Log**.
 
 ### Flutter Mobile App (`flutter_app/`)
 - **Offline-First Cache:** Caches member dashboards, family lists, dropdown choices, and downloaded PDFs/images locally so saved documents open without internet.
 - **Biometric Security:** Encrypted JWT storage (`flutter_secure_storage`) + optional Fingerprint / Face ID app lock (`local_auth`) + tap-to-reveal masked Aadhaar numbers.
 - **Expiry Notifications:** Schedules local reminders (`flutter_local_notifications`) 30 days, 7 days, 1 day, and on the day an ID or Jharsewa certificate expires.
-- **Camera, Smart Scanner & Manual Crop:** Scan documents with automatic edge detection, perspective auto-crop, shadow/lighting enhancement, and multi-page PDF export, or capture/pick images and manually crop, rotate (90°), and frame (`Free`, `1:1`, `ID Card`, `A4 Doc`) before uploading—alongside PDF picking and 1-tap share for documents and ZIP exports.
+- **Camera, Smart Scanner & Manual Crop:** Scan documents with automatic edge detection, perspective auto-crop, shadow/lighting enhancement, and multi-page PDF export, or capture/pick images and manually crop, rotate (90°), and frame (`Free`, `1:1`, `ID Card`, `A4 Doc`) before uploading—alongside PDF picking, moving/reclassifying files between family members, and 1-tap share for documents and ZIP exports.
 
 ---
 
@@ -85,7 +85,7 @@ family_database/
 | **Metadata** | `GET /api/choices/` |
 | **People & Tree** | `GET/POST /api/people/`, `GET/PATCH/DELETE /api/people/<id>/`, `GET /api/dashboard/`, `GET /api/people/<id>/dashboard/`, `GET /api/family-tree/`, `GET /api/people/<id>/export-zip/` |
 | **Records** | `GET/POST /api/identies/`, `GET/POST /api/jharsewa/`, `GET/POST /api/educations/`, `GET/POST /api/specials/` (+ `/<id>/` detail, patch, delete) |
-| **Docs & Alerts** | `GET /api/documents/<kind>/<id>/<field>/`, `GET /api/alerts/expiring/`, `GET /api/activity/` |
+| **Docs & Alerts** | `GET /api/documents/<kind>/<id>/<field>/`, `POST /api/documents/<kind>/<id>/<field>/move/`, `GET /api/alerts/expiring/`, `GET /api/activity/` |
 
 ---
 

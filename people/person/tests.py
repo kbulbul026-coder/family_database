@@ -548,6 +548,57 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
             self.assertContains(home_resp, 'https://example.com/family-digilocker.apk')
             self.assertContains(home_resp, 'Download App (APK)')
 
+    def test_web_reassign_owner_and_move_document_category(self):
+        child = Person.objects.create(name='Aarav', managed_by=self.user1)
+        self.client.force_login(self.user1)
+
+        # Edit form allows changing Family Member and ID Type
+        update_resp = self.client.post(
+            reverse('idupdate', args=[self.identy1.pk]),
+            {
+                'person': child.pk,
+                'id_type': 'voter_id',
+                'cert_no': 'VOT555123',
+                'remark': 'Moved to Aarav',
+            },
+        )
+        self.assertRedirects(update_resp, reverse('person-detail', args=[child.pk]))
+        self.identy1.refresh_from_db()
+        self.assertEqual(self.identy1.person, child)
+        self.assertEqual(self.identy1.id_type, 'voter_id')
+
+        # Move document page renders and moves file across member & category
+        move_url = reverse('move-document', args=['identy', self.identy1.pk, 'idcard'])
+        get_resp = self.client.get(move_url)
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, 'Move / Change File Category')
+
+        post_resp = self.client.post(
+            move_url,
+            {
+                'target_person': self.person1.pk,
+                'target_kind': 'jharsewa',
+                'target_field': 'document',
+                'jhar_type': 'income',
+                'cert_no_jhar': 'JHINC/2026/99',
+                'token_no': 'TOK99',
+                'date_of_issue': '2026-03-01',
+                'delete_source': '1',
+            },
+        )
+        self.assertRedirects(post_resp, reverse('home'))
+        self.assertFalse(Identy.objects.filter(pk=self.identy1.pk).exists())
+        moved_jhar = Jharsewa.objects.get(person=self.person1, cert_no='JHINC/2026/99')
+        with moved_jhar.document.open('rb') as f:
+            self.assertEqual(f.read(), b'%PDF-1.4 test content')
+
+        # Other user cannot access move-document for Alice's file
+        self.client.force_login(self.user2)
+        self.assertEqual(
+            self.client.get(reverse('move-document', args=['jharsewa', moved_jhar.pk, 'document'])).status_code,
+            404,
+        )
+
 
 
 

@@ -356,13 +356,41 @@ Future<bool> showPersonFormSheet(
   return saved == true;
 }
 
+Widget _memberDropdownField({
+  required String label,
+  required int selectedPersonId,
+  required List<PersonModel> people,
+  required ValueChanged<int> onChanged,
+}) {
+  final options = people
+      .map(
+        (p) => ChoiceOption(
+          value: p.id.toString(),
+          label: p.name.isNotEmpty ? p.name : 'Member #${p.id}',
+          group: '',
+        ),
+      )
+      .toList();
+  return _dropdownField(
+    label: label,
+    value: selectedPersonId.toString(),
+    options: options,
+    onChanged: (v) {
+      final parsed = int.tryParse(v ?? '');
+      if (parsed != null) onChanged(parsed);
+    },
+  );
+}
+
 Future<bool> showIdentyFormSheet(
   BuildContext context, {
   required FamilyService service,
   required AppChoices choices,
   required int personId,
+  List<PersonModel> people = const [],
   IdentyItem? existing,
 }) async {
+  var selectedPersonId = personId;
   var idType = existing?.idType.isNotEmpty == true ? existing!.idType : (choices.idTypes.isNotEmpty ? choices.idTypes.first.value : 'uida');
   final certCtrl = TextEditingController(text: existing?.certNo ?? '');
   final expCtrl = TextEditingController(text: existing?.expiryDate ?? '');
@@ -384,6 +412,15 @@ Future<bool> showIdentyFormSheet(
             children: [
               Text(existing == null ? 'Add Identity Card' : 'Update Identity Card', style: Theme.of(ctx).textTheme.titleLarge),
               const SizedBox(height: 12),
+              if (existing != null && people.length > 1) ...[
+                _memberDropdownField(
+                  label: 'Family Member',
+                  selectedPersonId: selectedPersonId,
+                  people: people,
+                  onChanged: (id) => setState(() => selectedPersonId = id),
+                ),
+                const SizedBox(height: 10),
+              ],
               _dropdownField(
                 label: 'ID Type',
                 value: idType,
@@ -410,7 +447,7 @@ Future<bool> showIdentyFormSheet(
                         });
                         try {
                           final fields = <String, String>{
-                            'person': personId.toString(),
+                            'person': selectedPersonId.toString(),
                             'id_type': idType,
                             'cert_no': certCtrl.text.trim(),
                             'remark': remarkCtrl.text.trim(),
@@ -448,8 +485,10 @@ Future<bool> showJharsewaFormSheet(
   required FamilyService service,
   required AppChoices choices,
   required int personId,
+  List<PersonModel> people = const [],
   JharsewaItem? existing,
 }) async {
+  var selectedPersonId = personId;
   var certType = existing?.type.isNotEmpty == true ? existing!.type : (choices.jharsewaTypes.isNotEmpty ? choices.jharsewaTypes.first.value : 'resident');
   final certCtrl = TextEditingController(text: existing?.certNo ?? '');
   final tokenCtrl = TextEditingController(text: existing?.tokenNo ?? '');
@@ -472,6 +511,15 @@ Future<bool> showJharsewaFormSheet(
             children: [
               Text(existing == null ? 'Add State Certificate' : 'Update State Certificate', style: Theme.of(ctx).textTheme.titleLarge),
               const SizedBox(height: 12),
+              if (existing != null && people.length > 1) ...[
+                _memberDropdownField(
+                  label: 'Family Member',
+                  selectedPersonId: selectedPersonId,
+                  people: people,
+                  onChanged: (id) => setState(() => selectedPersonId = id),
+                ),
+                const SizedBox(height: 10),
+              ],
               _dropdownField(
                 label: 'Certificate Type',
                 value: certType,
@@ -500,7 +548,7 @@ Future<bool> showJharsewaFormSheet(
                         });
                         try {
                           final fields = <String, String>{
-                            'person': personId.toString(),
+                            'person': selectedPersonId.toString(),
                             'type': certType,
                             'cert_no': certCtrl.text.trim(),
                             'token_no': tokenCtrl.text.trim(),
@@ -539,8 +587,10 @@ Future<bool> showEducationFormSheet(
   required FamilyService service,
   required AppChoices choices,
   required int personId,
+  List<PersonModel> people = const [],
   EducationItem? existing,
 }) async {
+  var selectedPersonId = personId;
   var exam = existing?.examPassed.isNotEmpty == true ? existing!.examPassed : (choices.exams.isNotEmpty ? choices.exams.first.value : '10');
   var board = existing?.board.isNotEmpty == true ? existing!.board : (choices.boards.isNotEmpty ? choices.boards.first.value : 'cbse');
   var scoreType = existing?.cgpaPerc.isNotEmpty == true ? existing!.cgpaPerc : 'percentage';
@@ -566,6 +616,15 @@ Future<bool> showEducationFormSheet(
             children: [
               Text(existing == null ? 'Add Education Record' : 'Update Education Record', style: Theme.of(ctx).textTheme.titleLarge),
               const SizedBox(height: 12),
+              if (existing != null && people.length > 1) ...[
+                _memberDropdownField(
+                  label: 'Family Member',
+                  selectedPersonId: selectedPersonId,
+                  people: people,
+                  onChanged: (id) => setState(() => selectedPersonId = id),
+                ),
+                const SizedBox(height: 10),
+              ],
               _dropdownField(label: 'Exam / Class', value: exam, options: choices.exams, onChanged: (v) => setState(() => exam = v ?? exam)),
               const SizedBox(height: 10),
               _dropdownField(label: 'Board / University', value: board, options: choices.boards, onChanged: (v) => setState(() => board = v ?? board)),
@@ -599,7 +658,7 @@ Future<bool> showEducationFormSheet(
                             resource: 'educations',
                             recordId: existing?.id,
                             fields: {
-                              'person': personId.toString(),
+                              'person': selectedPersonId.toString(),
                               'exam_passed': exam,
                               'board': board,
                               'year_of_pass': dateCtrl.text.trim(),
@@ -633,8 +692,10 @@ Future<bool> showSpecialFormSheet(
   required FamilyService service,
   required AppChoices choices,
   required int personId,
+  List<PersonModel> people = const [],
   SpecialItem? existing,
 }) async {
+  var selectedPersonId = personId;
   var sem = existing?.examPassed.isNotEmpty == true ? existing!.examPassed : (choices.degreeChoices.isNotEmpty ? choices.degreeChoices.first.value : 'sem1');
   var scoreType = existing?.cgpaPerc.isNotEmpty == true ? existing!.cgpaPerc : 'CGPA';
   final specCtrl = TextEditingController(text: existing?.specialisation ?? '');
@@ -658,6 +719,15 @@ Future<bool> showSpecialFormSheet(
             children: [
               Text(existing == null ? 'Add Higher Education' : 'Update Higher Education', style: Theme.of(ctx).textTheme.titleLarge),
               const SizedBox(height: 12),
+              if (existing != null && people.length > 1) ...[
+                _memberDropdownField(
+                  label: 'Family Member',
+                  selectedPersonId: selectedPersonId,
+                  people: people,
+                  onChanged: (id) => setState(() => selectedPersonId = id),
+                ),
+                const SizedBox(height: 10),
+              ],
               _dropdownField(label: 'Semester / Part', value: sem, options: choices.degreeChoices, onChanged: (v) => setState(() => sem = v ?? sem)),
               const SizedBox(height: 10),
               TextField(controller: specCtrl, decoration: const InputDecoration(labelText: 'Course / Specialisation *', border: OutlineInputBorder())),
@@ -687,7 +757,7 @@ Future<bool> showSpecialFormSheet(
                             resource: 'specials',
                             recordId: existing?.id,
                             fields: {
-                              'person': personId.toString(),
+                              'person': selectedPersonId.toString(),
                               'exam_passed': sem,
                               'specialisation': specCtrl.text.trim(),
                               'year_of_pass': dateCtrl.text.trim(),
@@ -710,6 +780,300 @@ Future<bool> showSpecialFormSheet(
           ),
         ),
       ),
+    ),
+  );
+  return saved == true;
+}
+
+class MoveSourceSlot {
+  final String field;
+  final String label;
+  final String? filename;
+
+  const MoveSourceSlot({
+    required this.field,
+    required this.label,
+    this.filename,
+  });
+}
+
+Future<bool> showMoveDocumentSheet(
+  BuildContext context, {
+  required FamilyService service,
+  required AppChoices choices,
+  required List<PersonModel> people,
+  required int currentPersonId,
+  required String sourceKind,
+  required int sourceId,
+  required List<MoveSourceSlot> sourceSlots,
+  String initialCertNo = '',
+  String initialRemark = '',
+  String initialTokenNo = '',
+  String initialDateOfIssue = '',
+  String initialYearOfPass = '',
+  String initialRollNo = '',
+  String initialScored = '',
+  String initialSpecialisation = '',
+}) async {
+  if (sourceSlots.isEmpty || people.isEmpty) return false;
+
+  var sourceField = sourceSlots.first.field;
+  var targetPersonId = currentPersonId;
+  var targetKind = sourceKind;
+  var targetField = sourceField;
+  var idType = choices.idTypes.isNotEmpty ? choices.idTypes.first.value : 'other';
+  var jharType = choices.jharsewaTypes.isNotEmpty ? choices.jharsewaTypes.first.value : 'resident';
+  var eduExam = choices.exams.isNotEmpty ? choices.exams.first.value : '10';
+  var eduBoard = choices.boards.isNotEmpty ? choices.boards.first.value : 'cbse';
+  var specialExam = choices.degreeChoices.isNotEmpty ? choices.degreeChoices.first.value : 'sem1';
+  var deleteSource = sourceKind == 'identy' || sourceKind == 'jharsewa';
+  var saving = false;
+  String? error;
+
+  final todayIso = DateTime.now().toIso8601String().split('T').first;
+  final certCtrl = TextEditingController(text: initialCertNo);
+  final remarkCtrl = TextEditingController(text: initialRemark);
+  final tokenCtrl = TextEditingController(text: initialTokenNo);
+  final issueDateCtrl = TextEditingController(text: initialDateOfIssue.isNotEmpty ? initialDateOfIssue : todayIso);
+  final yearPassCtrl = TextEditingController(text: initialYearOfPass.isNotEmpty ? initialYearOfPass : todayIso);
+  final rollCtrl = TextEditingController(text: initialRollNo);
+  final scoreCtrl = TextEditingController(text: initialScored);
+  final specCtrl = TextEditingController(text: initialSpecialisation);
+
+  List<ChoiceOption> slotsForKind(String kind) {
+    switch (kind) {
+      case 'identy':
+        return const [ChoiceOption(value: 'idcard', label: 'ID Document', group: '')];
+      case 'jharsewa':
+        return const [ChoiceOption(value: 'document', label: 'Certificate File', group: '')];
+      case 'education':
+        return const [
+          ChoiceOption(value: 'marksheet', label: 'Marksheet', group: ''),
+          ChoiceOption(value: 'passing', label: 'Passing Certificate', group: ''),
+          ChoiceOption(value: 'admit', label: 'Admit Card', group: ''),
+        ];
+      case 'special':
+        return const [
+          ChoiceOption(value: 'marksheet', label: 'Marksheet', group: ''),
+          ChoiceOption(value: 'admit', label: 'Admit Card', group: ''),
+        ];
+      case 'person':
+        return const [ChoiceOption(value: 'image', label: 'Profile Photo', group: '')];
+      default:
+        return const [];
+    }
+  }
+
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        final activeSlot = sourceSlots.firstWhere(
+          (s) => s.field == sourceField,
+          orElse: () => sourceSlots.first,
+        );
+        final canMoveAsProfilePhoto = _isImageFilePath(activeSlot.filename ?? '');
+        final kindOptions = <ChoiceOption>[
+          const ChoiceOption(value: 'identy', label: 'Identity Card', group: ''),
+          const ChoiceOption(value: 'jharsewa', label: 'State Certificate (Jharsewa)', group: ''),
+          const ChoiceOption(value: 'education', label: 'Education', group: ''),
+          const ChoiceOption(value: 'special', label: 'Higher Education / Semesters', group: ''),
+          if (canMoveAsProfilePhoto) const ChoiceOption(value: 'person', label: 'Profile Photo', group: ''),
+        ];
+        final targetSlots = slotsForKind(targetKind);
+        if (!targetSlots.any((o) => o.value == targetField) && targetSlots.isNotEmpty) {
+          targetField = targetSlots.first.value;
+        }
+
+        return Padding(
+          padding: EdgeInsets.only(left: 16, right: 16, top: 16, bottom: MediaQuery.of(ctx).viewInsets.bottom + 16),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Move / Change Category', style: Theme.of(ctx).textTheme.titleLarge),
+                const SizedBox(height: 12),
+                if (sourceSlots.length > 1) ...[
+                  _dropdownField(
+                    label: 'Source File',
+                    value: sourceField,
+                    options: sourceSlots
+                        .map((s) => ChoiceOption(value: s.field, label: '${s.label} (${s.filename ?? s.field})', group: ''))
+                        .toList(),
+                    onChanged: (v) {
+                      final nextField = v ?? sourceField;
+                      final nextSlot = sourceSlots.firstWhere(
+                        (s) => s.field == nextField,
+                        orElse: () => sourceSlots.first,
+                      );
+                      setState(() {
+                        sourceField = nextField;
+                        if (targetKind == 'person' && !_isImageFilePath(nextSlot.filename ?? '')) {
+                          targetKind = sourceKind;
+                          final opts = slotsForKind(targetKind);
+                          if (opts.isNotEmpty) targetField = opts.first.value;
+                        }
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                _memberDropdownField(
+                  label: 'Destination Family Member',
+                  selectedPersonId: targetPersonId,
+                  people: people,
+                  onChanged: (id) => setState(() => targetPersonId = id),
+                ),
+                const SizedBox(height: 10),
+                _dropdownField(
+                  label: 'Destination Category',
+                  value: targetKind,
+                  options: kindOptions,
+                  onChanged: (v) {
+                    final nextKind = v ?? targetKind;
+                    setState(() {
+                      targetKind = nextKind;
+                      final opts = slotsForKind(nextKind);
+                      if (opts.isNotEmpty) targetField = opts.first.value;
+                    });
+                  },
+                ),
+                if (targetSlots.length > 1) ...[
+                  const SizedBox(height: 10),
+                  _dropdownField(
+                    label: 'Destination File Slot',
+                    value: targetField,
+                    options: targetSlots,
+                    onChanged: (v) => setState(() => targetField = v ?? targetField),
+                  ),
+                ],
+                if (targetKind == 'identy') ...[
+                  const SizedBox(height: 10),
+                  _dropdownField(
+                    label: 'ID Type',
+                    value: idType,
+                    options: choices.idTypes,
+                    onChanged: (v) => setState(() => idType = v ?? idType),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(controller: certCtrl, decoration: const InputDecoration(labelText: 'ID Number *', border: OutlineInputBorder())),
+                  const SizedBox(height: 10),
+                  TextField(controller: remarkCtrl, decoration: const InputDecoration(labelText: 'Remark / Notes', border: OutlineInputBorder())),
+                ] else if (targetKind == 'jharsewa') ...[
+                  const SizedBox(height: 10),
+                  _dropdownField(
+                    label: 'Certificate Type',
+                    value: jharType,
+                    options: choices.jharsewaTypes,
+                    onChanged: (v) => setState(() => jharType = v ?? jharType),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(controller: certCtrl, decoration: const InputDecoration(labelText: 'Certificate Number *', border: OutlineInputBorder())),
+                  const SizedBox(height: 10),
+                  TextField(controller: tokenCtrl, decoration: const InputDecoration(labelText: 'Token Number', border: OutlineInputBorder())),
+                  const SizedBox(height: 10),
+                  _dateField(ctx, 'Date of Issue (YYYY-MM-DD)', issueDateCtrl),
+                ] else if (targetKind == 'education') ...[
+                  const SizedBox(height: 10),
+                  _dropdownField(label: 'Exam / Class', value: eduExam, options: choices.exams, onChanged: (v) => setState(() => eduExam = v ?? eduExam)),
+                  const SizedBox(height: 10),
+                  _dropdownField(label: 'Board / University', value: eduBoard, options: choices.boards, onChanged: (v) => setState(() => eduBoard = v ?? eduBoard)),
+                  const SizedBox(height: 10),
+                  TextField(controller: rollCtrl, decoration: const InputDecoration(labelText: 'Roll Number', border: OutlineInputBorder())),
+                  const SizedBox(height: 10),
+                  _dateField(ctx, 'Year / Date of Passing', yearPassCtrl),
+                  const SizedBox(height: 10),
+                  TextField(controller: scoreCtrl, decoration: const InputDecoration(labelText: 'Marks / Score', border: OutlineInputBorder())),
+                ] else if (targetKind == 'special') ...[
+                  const SizedBox(height: 10),
+                  _dropdownField(label: 'Semester / Part', value: specialExam, options: choices.degreeChoices, onChanged: (v) => setState(() => specialExam = v ?? specialExam)),
+                  const SizedBox(height: 10),
+                  TextField(controller: specCtrl, decoration: const InputDecoration(labelText: 'Course / Specialisation', border: OutlineInputBorder())),
+                  const SizedBox(height: 10),
+                  _dateField(ctx, 'Year / Date of Passing', yearPassCtrl),
+                  const SizedBox(height: 10),
+                  TextField(controller: scoreCtrl, decoration: const InputDecoration(labelText: 'Marks / Score', border: OutlineInputBorder())),
+                ],
+                if (sourceKind != 'person')
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: deleteSource,
+                    onChanged: saving ? null : (v) => setState(() => deleteSource = v ?? false),
+                    title: const Text('Remove original entry after moving'),
+                  ),
+                if (error != null) ...[
+                  const SizedBox(height: 4),
+                  Text(error!, style: const TextStyle(color: Colors.red)),
+                ],
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          setState(() {
+                            saving = true;
+                            error = null;
+                          });
+                          try {
+                            final metadata = <String, String>{};
+                            if (targetKind == 'identy') {
+                              metadata['id_type'] = idType;
+                              metadata['cert_no'] = certCtrl.text.trim();
+                              metadata['remark'] = remarkCtrl.text.trim();
+                            } else if (targetKind == 'jharsewa') {
+                              metadata['type'] = jharType;
+                              metadata['cert_no'] = certCtrl.text.trim();
+                              metadata['token_no'] = tokenCtrl.text.trim();
+                              metadata['date_of_issue'] = issueDateCtrl.text.trim();
+                            } else if (targetKind == 'education') {
+                              metadata['exam_passed'] = eduExam;
+                              metadata['board'] = eduBoard;
+                              metadata['roll_no'] = rollCtrl.text.trim();
+                              metadata['year_of_pass'] = yearPassCtrl.text.trim();
+                              metadata['scored'] = scoreCtrl.text.trim();
+                            } else if (targetKind == 'special') {
+                              metadata['exam_passed'] = specialExam;
+                              metadata['specialisation'] = specCtrl.text.trim();
+                              metadata['year_of_pass'] = yearPassCtrl.text.trim();
+                              metadata['scored'] = scoreCtrl.text.trim();
+                            }
+
+                            final attachToSameRecord =
+                                targetKind == sourceKind &&
+                                targetPersonId == currentPersonId &&
+                                (sourceKind == 'education' || sourceKind == 'special');
+
+                            await service.moveDocument(
+                              sourceKind: sourceKind,
+                              sourceId: sourceId,
+                              sourceField: sourceField,
+                              targetPersonId: targetPersonId,
+                              targetKind: targetKind,
+                              targetField: targetField,
+                              targetRecordId: attachToSameRecord ? sourceId : null,
+                              deleteSource: attachToSameRecord ? false : deleteSource,
+                              metadata: metadata,
+                            );
+                            if (ctx.mounted) Navigator.pop(ctx, true);
+                          } catch (e) {
+                            setState(() {
+                              error = e.toString();
+                              saving = false;
+                            });
+                          }
+                        },
+                  icon: saving
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.drive_file_move_outline),
+                  label: const Text('Move File'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     ),
   );
   return saved == true;

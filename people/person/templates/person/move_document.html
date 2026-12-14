@@ -1,0 +1,208 @@
+{% extends "base_generic.html" %}
+{% block title %}<title>Move / Change Category - Family Digilocker</title>{% endblock %}
+{% block content %}
+<div class="content-section">
+  <h2 class="mb-3">Move / Change File Category</h2>
+  <p class="text-muted">
+    File: <strong>{{ filename }}</strong>
+    (currently under <strong>{{ source_owner.name|default:source_owner.django_username }}</strong> &rarr; <code>{{ source_kind }}:{{ source_field }}</code>)
+  </p>
+
+  {% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" class="mt-3">
+    {% csrf_token %}
+
+    <div class="mb-3">
+      <label class="form-label" for="id_target_person">Destination Family Member</label>
+      <select class="form-control" name="target_person" id="id_target_person">
+        {% for member in accessible_people %}
+          <option value="{{ member.id }}" {% if member.id == selected_person_id %}selected{% endif %}>
+            {{ member.name|default:member.django_username }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label" for="id_target_kind">Destination Category</label>
+      <select class="form-control" name="target_kind" id="id_target_kind">
+        <option value="identy" {% if selected_kind == 'identy' %}selected{% endif %}>Identity Card</option>
+        <option value="jharsewa" {% if selected_kind == 'jharsewa' %}selected{% endif %}>State Certificate (Jharsewa)</option>
+        <option value="education" {% if selected_kind == 'education' %}selected{% endif %}>Education</option>
+        <option value="special" {% if selected_kind == 'special' %}selected{% endif %}>Higher Education / Semesters</option>
+        {% if is_image %}
+          <option value="person" {% if selected_kind == 'person' %}selected{% endif %}>Profile Photo</option>
+        {% endif %}
+      </select>
+    </div>
+
+    <div class="mb-3" id="slot_group">
+      <label class="form-label" for="id_target_field">Destination File Slot</label>
+      <select class="form-control" name="target_field" id="id_target_field"></select>
+    </div>
+
+    <div id="meta_identy" class="meta-section border rounded p-3 mb-3">
+      <h5>Identity Card Details</h5>
+      <div class="mb-2">
+        <label class="form-label" for="id_identy_type">ID Type</label>
+        <select class="form-control" name="id_type" id="id_identy_type">
+          {% for val, label in id_types %}
+            <option value="{{ val }}" {% if val == prefill_id_type %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_identy_cert_no">ID Number</label>
+        <input class="form-control" type="text" name="cert_no_identy" id="id_identy_cert_no" value="{{ prefill_cert_no }}">
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_identy_remark">Notes / Remark</label>
+        <input class="form-control" type="text" name="remark" id="id_identy_remark" value="{{ prefill_remark }}">
+      </div>
+    </div>
+
+    <div id="meta_jharsewa" class="meta-section border rounded p-3 mb-3">
+      <h5>State Certificate Details</h5>
+      <div class="mb-2">
+        <label class="form-label" for="id_jhar_type">Certificate Type</label>
+        <select class="form-control" name="jhar_type" id="id_jhar_type">
+          {% for val, label in jhar_types %}
+            <option value="{{ val }}" {% if val == prefill_jhar_type %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_jhar_cert_no">Certificate Number</label>
+        <input class="form-control" type="text" name="cert_no_jhar" id="id_jhar_cert_no" value="{{ prefill_cert_no }}">
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_jhar_token">Token Number</label>
+        <input class="form-control" type="text" name="token_no" id="id_jhar_token" value="{{ prefill_token_no }}">
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_jhar_issue">Date of Issue</label>
+        <input class="form-control" type="date" name="date_of_issue" id="id_jhar_issue" value="{{ prefill_date_of_issue }}">
+      </div>
+    </div>
+
+    <div id="meta_education" class="meta-section border rounded p-3 mb-3">
+      <h5>Education Details</h5>
+      <div class="mb-2">
+        <label class="form-label" for="id_edu_exam">Exam / Class</label>
+        <select class="form-control" name="edu_exam" id="id_edu_exam">
+          {% for val, label in exam_choices %}
+            <option value="{{ val }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_edu_board">Board / University</label>
+        <select class="form-control" name="board" id="id_edu_board">
+          {% for val, label in board_choices %}
+            <option value="{{ val }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_edu_roll">Roll Number</label>
+        <input class="form-control" type="text" name="roll_no" id="id_edu_roll" value="{{ prefill_roll_no }}">
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_edu_year">Year / Date of Passing</label>
+        <input class="form-control" type="date" name="year_of_pass_edu" id="id_edu_year" value="{{ prefill_year_of_pass }}">
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_edu_score">Marks / Score</label>
+        <input class="form-control" type="text" name="scored_edu" id="id_edu_score" value="{{ prefill_scored }}">
+      </div>
+    </div>
+
+    <div id="meta_special" class="meta-section border rounded p-3 mb-3">
+      <h5>Higher Education Details</h5>
+      <div class="mb-2">
+        <label class="form-label" for="id_sp_sem">Semester / Part</label>
+        <select class="form-control" name="special_exam" id="id_sp_sem">
+          {% for val, label in degree_options %}
+            <option value="{{ val }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_sp_spec">Course / Specialisation</label>
+        <input class="form-control" type="text" name="specialisation" id="id_sp_spec" value="{{ prefill_specialisation }}">
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_sp_year">Year / Date of Passing</label>
+        <input class="form-control" type="date" name="year_of_pass_special" id="id_sp_year" value="{{ prefill_year_of_pass }}">
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_sp_score">Marks / Score</label>
+        <input class="form-control" type="text" name="scored_special" id="id_sp_score" value="{{ prefill_scored }}">
+      </div>
+    </div>
+
+    {% if source_kind != 'person' %}
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" name="delete_source" id="id_delete_source" value="1" {% if default_delete_source %}checked{% endif %}>
+        <label class="form-check-label" for="id_delete_source">
+          Remove original {{ source_kind }} entry after moving
+        </label>
+      </div>
+    {% endif %}
+
+    <button class="btn btn-primary" type="submit">Move File</button>
+    <a href="{% if source_owner.django_username_id != user.id %}{% url 'person-detail' source_owner.id %}{% else %}{% url 'home' %}{% endif %}" class="btn btn-secondary">Cancel</a>
+  </form>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var kindSelect = document.getElementById("id_target_kind");
+  var fieldSelect = document.getElementById("id_target_field");
+  var slotGroup = document.getElementById("slot_group");
+  var initialField = "{{ selected_field|escapejs }}";
+
+  var slotOptions = {
+    identy: [["idcard", "ID Document"]],
+    jharsewa: [["document", "Certificate File"]],
+    education: [
+      ["marksheet", "Marksheet"],
+      ["passing", "Passing Certificate"],
+      ["admit", "Admit Card"]
+    ],
+    special: [
+      ["marksheet", "Marksheet"],
+      ["admit", "Admit Card"]
+    ],
+    person: [["image", "Profile Photo"]]
+  };
+
+  function updateUI() {
+    var kind = kindSelect.value;
+    var opts = slotOptions[kind] || [];
+    fieldSelect.innerHTML = "";
+    opts.forEach(function (pair) {
+      var opt = document.createElement("option");
+      opt.value = pair[0];
+      opt.textContent = pair[1];
+      if (pair[0] === initialField) opt.selected = true;
+      fieldSelect.appendChild(opt);
+    });
+    slotGroup.style.display = opts.length > 1 ? "block" : "none";
+
+    document.querySelectorAll(".meta-section").forEach(function (el) {
+      el.style.display = "none";
+    });
+    var activeMeta = document.getElementById("meta_" + kind);
+    if (activeMeta) activeMeta.style.display = "block";
+    initialField = "";
+  }
+
+  kindSelect.addEventListener("change", updateUI);
+  updateUI();
+});
+</script>
+{% endblock %}

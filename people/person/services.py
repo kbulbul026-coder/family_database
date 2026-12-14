@@ -2,14 +2,27 @@ import io
 import mimetypes
 import os
 import zipfile
-from datetime import timedelta
+from datetime import date, timedelta
 
+from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.db import transaction
 from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from .models import ActivityLog, Education, Identy, Jharsewa, Parent, Person, Special
+from .models import (
+    ActivityLog,
+    Education,
+    Identy,
+    Jharsewa,
+    Parent,
+    Person,
+    Special,
+    validate_document_file,
+    validate_image_file,
+)
 
 PROTECTED_DOC_MODELS = {
     'person': (Person, {'image'}, lambda obj: obj),
@@ -264,8 +277,8 @@ def build_person_export_zip_bytes(user, person):
     return buffer.getvalue()
 
 
-def build_protected_document_response(user, kind, pk, field, is_download=False):
-    """Validate access and return an HttpResponse for a protected file field."""
+def _get_protected_doc_spec_and_object(user, kind, pk, field):
+    """Validate document kind/field and fetch object after verifying ownership."""
     spec = PROTECTED_DOC_MODELS.get(kind)
     if not spec:
         raise Http404('Unknown document type.')
@@ -277,6 +290,24 @@ def build_protected_document_response(user, kind, pk, field, is_download=False):
     owner_person = owner_getter(obj)
     if not user_can_access_person(user, owner_person):
         raise Http404('Document not found.')
+    return obj, owner_person
+
+
+def _parse_optional_date(raw_value, field_label, default_value=None):
+    """Parse an optional ISO date string or return default_value."""
+    if raw_value is None or raw_value == '':
+        return default_value
+    if isinstance(raw_value, date):
+        return raw_value
+    try:
+        return date.fromisoformat(str(raw_value).strip())
+    except ValueError as exc:
+        raise ValidationError(f'Invalid {field_label}. Expected YYYY-MM-DD.') from exc
+
+
+def build_protected_document_response(user, kind, pk, field, is_download=False):
+    """Validate access and return an HttpResponse for a protected file field."""
+    obj, owner_person = _get_protected_doc_spec_and_object(user, kind, pk, field)
 
     file_field = getattr(obj, field, None)
     if not file_field or not file_field.name or file_field.name == 'default.jpg':
@@ -306,3 +337,199 @@ def build_protected_document_response(user, kind, pk, field, is_download=False):
     response = HttpResponse(data, content_type=content_type or 'application/pdf')
     response['Content-Disposition'] = disposition
     return response
+
+
+DEFAULT_DOC_FIELDS = {
+    'person': 'image',
+    'identy': 'idcard',
+    'jharsewa': 'document',
+    'education': 'marksheet',
+    'special': 'marksheet',
+}
+
+
+def move_uploaded_document(
+    user,
+    *,
+    source_kind,
+    source_pk,
+    source_field,
+    target_person=None,
+    target_kind=None,
+    target_field=None,
+    target_record_id=None,
+    metadata=None,
+    delete_source=False,
+):
+    """Move an uploaded file to another family member and/or document category/slot."""
+    source_obj, source_owner = _get_protected_doc_spec_and_object(user, source_kind, source_pk, source_field)
+    src_file = getattr(source_obj, source_field, None)
+    if not src_file or not src_file.name or src_file.name == 'default.jpg':
+        raise ValidationError('No uploaded file found on the source record.')
+
+    dest_person = target_person or source_owner
+    if not user_can_access_person(user, dest_person):
+        raise ValidationError('You do not have access to the destination family member.')
+
+    dest_kind = (target_kind or source_kind).strip()
+    dest_spec = PROTECTED_DOC_MODELS.get(dest_kind)
+    if not dest_spec:
+        raise ValidationError('Invalid destination document category.')
+    dest_model, dest_allowed_fields, dest_owner_getter = dest_spec
+
+    dest_field = (target_field or DEFAULT_DOC_FIELDS.get(dest_kind, '')).strip()
+    if dest_field not in dest_allowed_fields:
+        raise ValidationError(f'Invalid destination file slot "{dest_field}" for {dest_kind}.')
+
+    meta = dict(metadata or {})
+    filename = os.path.basename(src_file.name)
+    try:
+        with src_file.open('rb') as doc_file:
+            file_bytes = doc_file.read()
+    except FileNotFoundError as exc:
+        raise ValidationError('Source document file is missing on storage.') from exc
+
+    content_file = ContentFile(file_bytes, name=filename)
+    if dest_kind == 'person':
+        validate_image_file(content_file)
+    else:
+        validate_document_file(content_file)
+
+    with transaction.atomic():
+        # Fast-path for moving/reclassifying a single-file record in place when delete_source=True.
+        if (
+            target_record_id is None
+            and delete_source
+            and dest_kind == source_kind
+            and dest_kind in {'identy', 'jharsewa'}
+            and dest_field == source_field
+        ):
+            target_obj = source_obj
+            target_obj.person = dest_person
+            if dest_kind == 'identy':
+                if meta.get('id_type'):
+                    target_obj.id_type = meta['id_type']
+                if meta.get('cert_no') is not None and str(meta['cert_no']).strip():
+                    target_obj.cert_no = str(meta['cert_no']).strip()
+                if 'expiry_date' in meta:
+                    target_obj.expiry_date = _parse_optional_date(meta.get('expiry_date'), 'expiry date')
+                if 'remark' in meta:
+                    target_obj.remark = str(meta.get('remark') or '').strip()
+                target_obj.clean()
+            else:
+                if meta.get('type'):
+                    target_obj.type = meta['type']
+                if meta.get('cert_no') is not None and str(meta['cert_no']).strip():
+                    target_obj.cert_no = str(meta['cert_no']).strip()
+                if 'token_no' in meta and meta.get('token_no') is not None:
+                    target_obj.token_no = str(meta['token_no']).strip()
+                if meta.get('date_of_issue'):
+                    target_obj.date_of_issue = _parse_optional_date(meta.get('date_of_issue'), 'date of issue')
+                if 'expiry_date' in meta:
+                    target_obj.expiry_date = _parse_optional_date(meta.get('expiry_date'), 'expiry date')
+            target_obj.save()
+            log_activity(
+                user,
+                dest_person,
+                'move',
+                f'Moved {source_kind} ({filename}) to {dest_person.name or dest_person.pk} [{dest_kind}:{dest_field}]',
+            )
+            return {
+                'target_kind': dest_kind,
+                'target_id': target_obj.pk,
+                'target_field': dest_field,
+                'target_person_id': dest_person.pk,
+            }
+
+        if dest_kind == 'person':
+            target_obj = dest_person
+        elif target_record_id is not None:
+            target_obj = get_object_or_404(dest_model, pk=target_record_id)
+            if not user_can_access_person(user, dest_owner_getter(target_obj)):
+                raise ValidationError('You do not have access to the destination record.')
+            if (
+                dest_kind == source_kind
+                and target_obj.pk == source_obj.pk
+                and dest_field == source_field
+            ):
+                raise ValidationError('Source and destination file slot are identical.')
+        else:
+            fallback_ref = (getattr(source_obj, 'cert_no', None) or os.path.splitext(filename)[0] or 'DOC')[:50]
+            if dest_kind == 'identy':
+                target_obj = Identy(
+                    person=dest_person,
+                    id_type=meta.get('id_type') or 'other',
+                    cert_no=(meta.get('cert_no') or fallback_ref).strip(),
+                    expiry_date=_parse_optional_date(meta.get('expiry_date'), 'expiry date'),
+                    remark=(meta.get('remark') or getattr(source_obj, 'remark', '') or '').strip(),
+                )
+                target_obj.clean()
+            elif dest_kind == 'jharsewa':
+                target_obj = Jharsewa(
+                    person=dest_person,
+                    type=meta.get('type') or 'resident',
+                    cert_no=(meta.get('cert_no') or fallback_ref).strip(),
+                    token_no=(meta.get('token_no') or getattr(source_obj, 'token_no', '') or '').strip(),
+                    date_of_issue=_parse_optional_date(
+                        meta.get('date_of_issue'),
+                        'date of issue',
+                        default_value=getattr(source_obj, 'date_of_issue', None) or timezone.localdate(),
+                    ),
+                    expiry_date=_parse_optional_date(
+                        meta.get('expiry_date'),
+                        'expiry date',
+                        default_value=getattr(source_obj, 'expiry_date', None),
+                    ),
+                )
+            elif dest_kind == 'education':
+                target_obj = Education(
+                    person=dest_person,
+                    exam_passed=meta.get('exam_passed') or '10',
+                    board=meta.get('board') or 'cbse',
+                    year_of_pass=_parse_optional_date(
+                        meta.get('year_of_pass'),
+                        'year of passing',
+                        default_value=getattr(source_obj, 'year_of_pass', None) or timezone.localdate(),
+                    ),
+                    roll_no=(meta.get('roll_no') or getattr(source_obj, 'roll_no', '') or '').strip(),
+                    cgpa_perc=meta.get('cgpa_perc') or 'percentage',
+                    scored=(meta.get('scored') or getattr(source_obj, 'scored', '') or '').strip(),
+                )
+            else:  # special
+                target_obj = Special(
+                    person=dest_person,
+                    exam_passed=meta.get('exam_passed') or 'sem1',
+                    specialisation=(meta.get('specialisation') or getattr(source_obj, 'specialisation', '') or 'General').strip(),
+                    year_of_pass=_parse_optional_date(
+                        meta.get('year_of_pass'),
+                        'year of passing',
+                        default_value=getattr(source_obj, 'year_of_pass', None) or timezone.localdate(),
+                    ),
+                    cgpa_perc=meta.get('cgpa_perc') or 'CGPA',
+                    scored=(meta.get('scored') or getattr(source_obj, 'scored', '') or '').strip(),
+                )
+
+        # Save copied file into target field
+        getattr(target_obj, dest_field).save(filename, ContentFile(file_bytes), save=False)
+        target_obj.save()
+
+        # Clear or delete source unless moving within the same object's other slot
+        same_record = (dest_kind == source_kind and target_obj.pk == source_obj.pk)
+        if delete_source and source_kind != 'person' and not same_record:
+            source_obj.delete()
+        else:
+            setattr(source_obj, source_field, '')
+            source_obj.save(update_fields=[source_field])
+
+        log_activity(
+            user,
+            dest_person,
+            'move',
+            f'Moved {source_kind}:{source_field} ({filename}) -> {dest_person.name or dest_person.pk} [{dest_kind}:{dest_field}]',
+        )
+        return {
+            'target_kind': dest_kind,
+            'target_id': target_obj.pk,
+            'target_field': dest_field,
+            'target_person_id': dest_person.pk,
+        }

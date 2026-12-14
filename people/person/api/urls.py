@@ -12,6 +12,7 @@ from .views import (
     IdentyViewSet,
     JharsewaViewSet,
     MeAPIView,
+    MoveDocumentAPIView,
     PersonDashboardAPIView,
     PersonExportZipAPIView,
     PersonViewSet,
@@ -43,6 +44,7 @@ urlpatterns = [
     path('family-tree/', FamilyTreeAPIView.as_view(), name='api_family_tree'),
 
     # Documents, Alerts & Activity
+    path('documents/<str:kind>/<int:pk>/<str:field>/move/', MoveDocumentAPIView.as_view(), name='api_move_document'),
     path('documents/<str:kind>/<int:pk>/<str:field>/', ProtectedDocumentAPIView.as_view(), name='api_protected_document'),
     path('alerts/expiring/', ExpiringAlertsAPIView.as_view(), name='api_expiring_alerts'),
     path('activity/', ActivityLogAPIView.as_view(), name='api_activity_log'),

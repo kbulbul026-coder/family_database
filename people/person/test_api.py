@@ -267,3 +267,99 @@ class FamilyDigilockerApiTests(APITestCase):
         self.assertEqual(len(dash.data['educations']), 1)
         self.assertEqual(len(dash.data['specials']), 1)
         self.assertEqual(dash.data['checklist_total'], 5)
+
+    def test_move_records_and_files_between_family_members_and_categories(self):
+        self._auth_as('api_alice')
+        child = Person.objects.create(name='Child Two', managed_by=self.user1)
+
+        # Create an Identity card under Alice
+        ident = Identy.objects.create(
+            person=self.person1,
+            id_type='other',
+            cert_no='TMP-999',
+            remark='Actually caste cert',
+            idcard=SimpleUploadedFile('caste_scan.pdf', b'%PDF-1.4 caste scan', content_type='application/pdf'),
+        )
+
+        # 1. Move Identy to managed child & change id_type via PATCH
+        patch_res = self.client.patch(
+            reverse('api-identies-detail', args=[ident.pk]),
+            {'person': child.pk, 'id_type': 'voter_id', 'cert_no': 'VOTER12345'},
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        ident.refresh_from_db()
+        self.assertEqual(ident.person_id, child.pk)
+        self.assertEqual(ident.id_type, 'voter_id')
+
+        # Unauthorized PATCH reassignment to Bob must be rejected
+        forbidden_patch = self.client.patch(
+            reverse('api-identies-detail', args=[ident.pk]),
+            {'person': self.person2.pk},
+            format='json',
+        )
+        self.assertEqual(forbidden_patch.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 2. Move uploaded file from Identy (child) -> Jharsewa (Alice) and delete source
+        move_res = self.client.post(
+            reverse('api_move_document', args=['identy', ident.pk, 'idcard']),
+            {
+                'target_person': self.person1.pk,
+                'target_kind': 'jharsewa',
+                'target_field': 'document',
+                'type': 'cast',
+                'cert_no': 'JHCC/2026/77',
+                'token_no': 'TOK77',
+                'date_of_issue': '2026-01-15',
+                'delete_source': True,
+            },
+            format='json',
+        )
+        self.assertEqual(move_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(move_res.data['target_kind'], 'jharsewa')
+        self.assertEqual(move_res.data['target_person_id'], self.person1.pk)
+        self.assertFalse(Identy.objects.filter(pk=ident.pk).exists())
+
+        new_jhar = Jharsewa.objects.get(pk=move_res.data['target_id'])
+        self.assertEqual(new_jhar.person_id, self.person1.pk)
+        self.assertEqual(new_jhar.type, 'cast')
+        with new_jhar.document.open('rb') as f:
+            self.assertEqual(f.read(), b'%PDF-1.4 caste scan')
+
+        # 3. Move Education admit -> marksheet on the same record
+        edu = Education.objects.create(
+            person=self.person1,
+            year_of_pass=date(2020, 5, 1),
+            board='cbse',
+            exam_passed='10',
+            roll_no='8877',
+            cgpa_perc='percentage',
+            scored='91',
+            admit=SimpleUploadedFile('wrong_slot.pdf', b'%PDF-1.4 marksheet bytes', content_type='application/pdf'),
+        )
+        slot_move = self.client.post(
+            reverse('api_move_document', args=['education', edu.pk, 'admit']),
+            {
+                'target_person': self.person1.pk,
+                'target_kind': 'education',
+                'target_field': 'marksheet',
+                'target_record_id': edu.pk,
+            },
+            format='json',
+        )
+        self.assertEqual(slot_move.status_code, status.HTTP_200_OK)
+        edu.refresh_from_db()
+        self.assertFalse(bool(edu.admit.name))
+        with edu.marksheet.open('rb') as f:
+            self.assertEqual(f.read(), b'%PDF-1.4 marksheet bytes')
+
+        # 4. IDOR: Bob cannot move Alice's Jharsewa file, nor move to Bob
+        self._auth_as('api_bob')
+        self.assertEqual(
+            self.client.post(
+                reverse('api_move_document', args=['jharsewa', new_jhar.pk, 'document']),
+                {'target_person': self.person2.pk, 'target_kind': 'jharsewa'},
+                format='json',
+            ).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
