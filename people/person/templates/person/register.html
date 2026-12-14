@@ -9,5 +9,10 @@
   {{ form|crispy }}
   <button type="submit" class="btn btn-primary my-2">Register</button>
   <a href="{% url 'login' %}" class="btn btn-link my-2">Back to login</a>
+  {% if tutorial_video_url %}
+    <a href="{{ tutorial_video_url }}" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm my-2">
+      <i class="fa fa-youtube-play"></i> Watch Guide Video (Hindi)
+    </a>
+  {% endif %}
 </form>
 {% endblock %}

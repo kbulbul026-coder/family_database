@@ -97,6 +97,7 @@ void main() {
     expect(find.text('Family Digilocker'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Login'), findsOneWidget);
+    expect(find.text('Watch Guide Video (Hindi)'), findsOneWidget);
   });
 
   test('MemberDashboard parses JSON and supports offline cache flag', () {

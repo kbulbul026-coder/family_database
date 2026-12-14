@@ -3,6 +3,7 @@
 *.pdf
 *.jpg
 *.png
+*.mp4
 # Python
 *.pyc/
 *.pyc

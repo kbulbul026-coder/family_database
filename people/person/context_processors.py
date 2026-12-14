@@ -1,11 +1,35 @@
+from urllib.parse import parse_qs, urlparse
+
 from django.conf import settings
 
 
+def _youtube_embed_url(raw_url):
+    url = (raw_url or '').strip()
+    if not url:
+        return ''
+    parsed = urlparse(url)
+    host = parsed.netloc.lower()
+    video_id = ''
+    if 'youtu.be' in host:
+        video_id = parsed.path.lstrip('/').split('/')[0]
+    elif 'youtube.com' in host:
+        if parsed.path.startswith('/embed/'):
+            video_id = parsed.path.split('/embed/', 1)[1].split('/')[0]
+        else:
+            video_id = parse_qs(parsed.query).get('v', [''])[0]
+    if video_id:
+        return f'https://www.youtube.com/embed/{video_id}'
+    return ''
+
+
 def app_links(request):
-    """Expose public Android APK download URL and release metadata to templates."""
+    """Expose public Android APK download URL, video guide URL, and release metadata to templates."""
+    video_url = getattr(settings, 'TUTORIAL_VIDEO_URL', '')
     return {
         'flutter_apk_url': getattr(settings, 'FLUTTER_APK_URL', ''),
         'flutter_app_version': getattr(settings, 'FLUTTER_APP_VERSION', ''),
         'flutter_app_updated_date': getattr(settings, 'FLUTTER_APP_UPDATED_DATE', ''),
         'flutter_app_features': getattr(settings, 'FLUTTER_APP_FEATURES', []),
+        'tutorial_video_url': video_url,
+        'tutorial_video_embed_url': _youtube_embed_url(video_url),
     }

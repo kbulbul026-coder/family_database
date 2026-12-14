@@ -2,6 +2,8 @@
 
 A full-stack **Family Document & Identity Vault** built with **Django**, **Django REST Framework + JWT**, **Neon PostgreSQL** (deployed on **Render**), and an offline-capable **Flutter Android App** with **Biometric Lock** and **Document Expiry Notifications**.
 
+📺 **Video Guide (Hindi — What It Is, Why Use It & How to Use):** https://youtu.be/ws_rcdSIyjA
+
 ---
 
 ## Key Features

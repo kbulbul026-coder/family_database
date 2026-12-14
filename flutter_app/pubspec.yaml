@@ -1,7 +1,7 @@
 name: family_digilocker
 description: Family Digilocker — Offline-capable Flutter client for Family Database Django REST API with Biometric Lock & Expiry Notifications.
 publish_to: 'none'
-version: 1.0.4+5
+version: 1.0.5+6
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -23,6 +23,7 @@ dependencies:
   share_plus: ^13.3.1
   shared_preferences: ^2.3.2
   timezone: ^0.10.0
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:

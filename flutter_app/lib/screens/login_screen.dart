@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/family_models.dart';
 import '../services/api_client.dart';
+import '../widgets/video_guide_helper.dart';
 
 class LoginScreen extends StatefulWidget {
   final ApiClient apiClient;
@@ -114,6 +115,11 @@ class _LoginScreenState extends State<LoginScreen> {
         title: const Text('Family Digilocker'),
         actions: [
           IconButton(
+            icon: const Icon(Icons.ondemand_video_outlined),
+            tooltip: 'Watch Guide Video',
+            onPressed: () => openGuideVideo(context),
+          ),
+          IconButton(
             icon: const Icon(Icons.dns_outlined),
             tooltip: 'Server URL',
             onPressed: _configureServerUrl,
@@ -208,6 +214,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Text(
                         _isRegister ? 'Already have an account? Login' : 'New user? Create account',
                       ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _loading ? null : () => openGuideVideo(context),
+                      icon: const Icon(Icons.play_circle_outline),
+                      label: const Text('Watch Guide Video (Hindi)'),
                     ),
                   ],
                 ),

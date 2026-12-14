@@ -4,6 +4,7 @@ import '../models/family_models.dart';
 import '../services/biometric_service.dart';
 import '../services/family_service.dart';
 import '../services/notification_service.dart';
+import '../widgets/video_guide_helper.dart';
 import 'activity_settings_screen.dart';
 import 'family_members_screen.dart';
 import 'family_tree_screen.dart';
@@ -47,6 +48,13 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       appBar: AppBar(
         title: Text(titles[_tab]),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.ondemand_video_outlined),
+            tooltip: 'Watch Guide Video',
+            onPressed: () => openGuideVideo(context),
+          ),
+        ],
       ),
       body: IndexedStack(
         index: _tab,

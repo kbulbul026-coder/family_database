@@ -43,9 +43,16 @@
                 <span class="badge bg-info text-dark ms-1">Updated {{ flutter_app_updated_date }}</span>
               {% endif %}
             </div>
-            <a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success btn-sm">
-              <i class="fa fa-android"></i> Download APK
-            </a>
+            <div class="d-flex flex-wrap gap-2">
+              {% if tutorial_video_url %}
+                <a href="{{ tutorial_video_url }}" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm">
+                  <i class="fa fa-youtube-play"></i> Watch Video Guide
+                </a>
+              {% endif %}
+              <a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success btn-sm">
+                <i class="fa fa-android"></i> Download APK
+              </a>
+            </div>
           </div>
           {% if flutter_app_features %}
             <ul class="small text-muted mb-0 ps-3">

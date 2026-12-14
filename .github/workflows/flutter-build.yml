@@ -65,6 +65,10 @@ jobs:
               '            <action android:name="android.intent.action.VIEW" />\n'
               '            <data android:mimeType="image/*" />\n'
               "        </intent>\n"
+              "        <intent>\n"
+              '            <action android:name="android.intent.action.VIEW" />\n'
+              '            <data android:scheme="https" />\n'
+              "        </intent>\n"
               "    </queries>"
           )
           inject = "\n".join(part for part in [missing, queries_block if "<queries>" not in text else ""] if part)

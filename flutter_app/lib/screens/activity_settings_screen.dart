@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../config/app_config.dart';
 import '../models/family_models.dart';
 import '../services/biometric_service.dart';
 import '../services/family_service.dart';
 import '../services/notification_service.dart';
+import '../widgets/video_guide_helper.dart';
 
 class ActivitySettingsScreen extends StatefulWidget {
   final FamilyService service;
@@ -112,6 +114,17 @@ class _ActivitySettingsScreenState extends State<ActivitySettingsScreen> {
                       );
                     }
                   },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.ondemand_video_outlined, color: Colors.red),
+                  title: const Text('Watch Guide Video (Hindi)'),
+                  subtitle: const Text('What is in the app, benefits & how to use'),
+                  onTap: () => openGuideVideo(context),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('App Version'),
+                  subtitle: const Text('Family Digilocker v${AppConfig.appVersion}'),
                 ),
                 ListTile(
                   leading: const Icon(Icons.logout, color: Colors.red),

@@ -540,27 +540,35 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
     def test_flutter_apk_download_link_rendered_when_configured(self):
         with override_settings(
             FLUTTER_APK_URL='https://example.com/family-digilocker.apk',
-            FLUTTER_APP_VERSION='1.0.4',
-            FLUTTER_APP_UPDATED_DATE='14 Dec 2026',
+            FLUTTER_APP_VERSION='1.0.5',
+            FLUTTER_APP_UPDATED_DATE='15 Dec 2026',
+            TUTORIAL_VIDEO_URL='https://youtu.be/ws_rcdSIyjA',
         ):
             index_resp = self.client.get(reverse('index'))
             self.assertEqual(index_resp.status_code, 200)
-            self.assertContains(index_resp, 'v1.0.4')
-            self.assertContains(index_resp, '14 Dec 2026')
+            self.assertContains(index_resp, 'v1.0.5')
+            self.assertContains(index_resp, '15 Dec 2026')
             self.assertContains(index_resp, 'Manual image crop')
             self.assertContains(index_resp, 'https://example.com/family-digilocker.apk')
+            self.assertContains(index_resp, 'https://youtu.be/ws_rcdSIyjA')
+            self.assertContains(index_resp, 'https://www.youtube.com/embed/ws_rcdSIyjA')
 
             login_resp = self.client.get(reverse('login'))
             self.assertContains(login_resp, 'https://example.com/family-digilocker.apk')
             self.assertContains(login_resp, 'Download APK')
-            self.assertContains(login_resp, 'v1.0.4')
-            self.assertContains(login_resp, '14 Dec 2026')
+            self.assertContains(login_resp, 'v1.0.5')
+            self.assertContains(login_resp, '15 Dec 2026')
+            self.assertContains(login_resp, 'https://youtu.be/ws_rcdSIyjA')
+
+            register_resp = self.client.get(reverse('register'))
+            self.assertContains(register_resp, 'https://youtu.be/ws_rcdSIyjA')
 
             self.client.force_login(self.user1)
             home_resp = self.client.get(reverse('home'))
             self.assertContains(home_resp, 'https://example.com/family-digilocker.apk')
             self.assertContains(home_resp, 'Download App (APK)')
-            self.assertContains(home_resp, 'Updated: 14 Dec 2026')
+            self.assertContains(home_resp, 'Updated: 15 Dec 2026')
+            self.assertContains(home_resp, 'https://youtu.be/ws_rcdSIyjA')
 
     def test_web_reassign_owner_and_move_document_category(self):
         child = Person.objects.create(name='Aarav', managed_by=self.user1)

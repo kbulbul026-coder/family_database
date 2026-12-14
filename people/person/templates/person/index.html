@@ -30,10 +30,30 @@
         {% endfor %}
         <li>Web Dashboard: Move uploaded files across family members &amp; change file category/type, plus instant ZIP exports &amp; Family Tree</li>
       </ul>
-      {% if flutter_apk_url %}
-        <a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success">
-          <i class="fa fa-android"></i> Download Android APK (v{{ flutter_app_version }})
-        </a>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        {% if flutter_apk_url %}
+          <a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success">
+            <i class="fa fa-android"></i> Download Android APK (v{{ flutter_app_version }})
+          </a>
+        {% endif %}
+        {% if tutorial_video_url %}
+          <a href="{{ tutorial_video_url }}" target="_blank" rel="noopener" class="btn btn-outline-danger">
+            <i class="fa fa-youtube-play"></i> Watch Video Guide (Hindi)
+          </a>
+        {% endif %}
+      </div>
+      {% if tutorial_video_embed_url %}
+        <div class="mt-3" style="max-width:720px;">
+          <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:8px;">
+            <iframe
+              src="{{ tutorial_video_embed_url }}"
+              title="Family Digilocker Hindi Video Guide"
+              style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowfullscreen>
+            </iframe>
+          </div>
+        </div>
       {% endif %}
     </div>
   </div>
