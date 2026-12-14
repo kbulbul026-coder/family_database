@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:family_digilocker/services/api_client.dart';
 import 'package:family_digilocker/services/biometric_service.dart';
 import 'package:family_digilocker/services/notification_service.dart';
 import 'package:family_digilocker/services/offline_cache_service.dart';
+import 'package:family_digilocker/widgets/manual_crop_screen.dart';
 
 class _MemorySecureStorage extends FlutterSecureStorage {
   final Map<String, String> _store = {};
@@ -155,5 +157,85 @@ void main() {
       OfflineCacheService.detectExtension(pdfBytes, filename: 'id_3'),
       '.pdf',
     );
+  });
+
+  test('CropMath computes display rect, aspect ratio, hit test, and drag bounds', () {
+    final imgRect = CropMath.imageDisplayRect(const Size(400, 400), 1000, 500);
+    expect(imgRect, const Rect.fromLTWH(0, 100, 400, 200));
+
+    final squareCrop = CropMath.applyAspectRatio(
+      const Rect.fromLTRB(0.1, 0.1, 0.9, 0.9),
+      1.0,
+      1000,
+      500,
+    );
+    final pixelSquare = CropMath.toPixelRect(squareCrop, 1000, 500);
+    expect((pixelSquare.width - pixelSquare.height).abs() <= 2, isTrue);
+
+    final screenCrop = CropMath.toScreenRect(const Rect.fromLTRB(0.25, 0.25, 0.75, 0.75), imgRect);
+    expect(
+      CropMath.hitTestHandle(screenCrop.topLeft, screenCrop),
+      CropHandle.topLeft,
+    );
+    expect(
+      CropMath.hitTestHandle(screenCrop.center, screenCrop),
+      CropHandle.move,
+    );
+    expect(
+      CropMath.hitTestHandle(const Offset(10, 10), screenCrop),
+      isNull,
+    );
+
+    final moved = CropMath.dragCropRect(
+      current: const Rect.fromLTRB(0.2, 0.2, 0.6, 0.6),
+      handle: CropHandle.move,
+      normalizedDelta: const Offset(0.8, 0.8),
+      pixelAspectRatio: null,
+      imageWidth: 1000,
+      imageHeight: 500,
+    );
+    expect(moved.right, closeTo(1.0, 1e-6));
+    expect(moved.bottom, closeTo(1.0, 1e-6));
+    expect(moved.width, closeTo(0.4, 1e-6));
+  });
+
+  testWidgets('ManualImageCropScreen renders controls and supports Use Original', (WidgetTester tester) async {
+    final tempFile = File('${Directory.systemTemp.path}/crop_test_dummy.png');
+    File? result;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () async {
+                  result = await showManualImageCropper(context, imageFile: tempFile);
+                },
+                child: const Text('Open Cropper'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Cropper'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Crop & Rotate'), findsOneWidget);
+    expect(find.text('Use Original'), findsOneWidget);
+    expect(find.text('Apply'), findsOneWidget);
+    expect(find.text('Free'), findsOneWidget);
+    expect(find.text('1:1'), findsOneWidget);
+    expect(find.text('Rotate Left'), findsOneWidget);
+    expect(find.text('Rotate Right'), findsOneWidget);
+
+    await tester.tap(find.text('Use Original'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(result?.path, tempFile.path);
   });
 }

@@ -17,7 +17,7 @@ A full-stack **Family Document & Identity Vault** built with **Django**, **Djang
 - **Offline-First Cache:** Caches member dashboards, family lists, dropdown choices, and downloaded PDFs/images locally so saved documents open without internet.
 - **Biometric Security:** Encrypted JWT storage (`flutter_secure_storage`) + optional Fingerprint / Face ID app lock (`local_auth`) + tap-to-reveal masked Aadhaar numbers.
 - **Expiry Notifications:** Schedules local reminders (`flutter_local_notifications`) 30 days, 7 days, 1 day, and on the day an ID or Jharsewa certificate expires.
-- **Camera & Smart Document Scanner:** Scan documents with automatic edge detection, perspective auto-crop, shadow/lighting enhancement, and multi-page PDF export (plus gallery import, raw camera, and PDF picker), alongside 1-tap share for documents and ZIP exports.
+- **Camera, Smart Scanner & Manual Crop:** Scan documents with automatic edge detection, perspective auto-crop, shadow/lighting enhancement, and multi-page PDF export, or capture/pick images and manually crop, rotate (90°), and frame (`Free`, `1:1`, `ID Card`, `A4 Doc`) before uploading—alongside PDF picking and 1-tap share for documents and ZIP exports.
 
 ---
 
@@ -48,7 +48,7 @@ family_database/
     │   ├── models/family_models.dart
     │   ├── services/                  # ApiClient, FamilyService, OfflineCache, Biometric, Notifications
     │   ├── screens/                   # Login, BiometricGate, Locker, Members, FamilyTree, Settings
-    │   └── widgets/                   # Forms & offline document viewer
+    │   └── widgets/                   # Forms, manual crop & rotate editor, and offline document viewer
     └── test/widget_test.dart
 ```
 

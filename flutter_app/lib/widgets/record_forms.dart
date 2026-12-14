@@ -8,6 +8,15 @@ import 'package:image_picker/image_picker.dart';
 
 import '../models/family_models.dart';
 import '../services/family_service.dart';
+import 'manual_crop_screen.dart';
+
+bool _isImageFilePath(String path) {
+  final lower = path.toLowerCase();
+  return lower.endsWith('.jpg') ||
+      lower.endsWith('.jpeg') ||
+      lower.endsWith('.png') ||
+      lower.endsWith('.webp');
+}
 
 File _fileFromUriOrPath(String uriOrPath) {
   final path = uriOrPath.startsWith('file://')
@@ -80,12 +89,14 @@ Future<File?> _pickDocumentOrImage(BuildContext context, {bool imagesOnly = fals
           ],
           ListTile(
             leading: const Icon(Icons.camera_alt),
-            title: const Text('Take Raw Photo (Camera)'),
+            title: const Text('Take Photo & Manual Crop (Camera)'),
+            subtitle: const Text('Capture raw photo then crop & rotate manually'),
             onTap: () => Navigator.pop(ctx, 'camera'),
           ),
           ListTile(
             leading: const Icon(Icons.photo_library),
-            title: const Text('Choose Image from Gallery'),
+            title: const Text('Choose Image & Manual Crop (Gallery)'),
+            subtitle: const Text('Pick a photo then crop & rotate manually'),
             onTap: () => Navigator.pop(ctx, 'gallery'),
           ),
           if (!imagesOnly)
@@ -109,14 +120,30 @@ Future<File?> _pickDocumentOrImage(BuildContext context, {bool imagesOnly = fals
       source: source == 'camera' ? ImageSource.camera : ImageSource.gallery,
       imageQuality: 85,
     );
-    return picked != null ? File(picked.path) : null;
+    if (picked == null) return null;
+    final pickedFile = File(picked.path);
+    if (!context.mounted) return pickedFile;
+    return showManualImageCropper(
+      context,
+      imageFile: pickedFile,
+      squareByDefault: imagesOnly,
+    );
   }
   final pickedFile = await FilePicker.pickFile(
     type: FileType.custom,
     allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
   );
   final path = pickedFile?.path;
-  return path != null ? File(path) : null;
+  if (path == null) return null;
+  final selectedFile = File(path);
+  if (_isImageFilePath(path) && context.mounted) {
+    return showManualImageCropper(
+      context,
+      imageFile: selectedFile,
+      squareByDefault: imagesOnly,
+    );
+  }
+  return selectedFile;
 }
 
 Future<String?> _pickDateString(BuildContext context, String initial) async {
@@ -188,16 +215,35 @@ Widget _dateField(BuildContext context, String label, TextEditingController ctrl
 }
 
 Widget _fileTile(BuildContext context, String label, File? file, ValueChanged<File?> onPicked, {bool imagesOnly = false}) {
+  final canCrop = file != null && _isImageFilePath(file.path);
   return ListTile(
     contentPadding: EdgeInsets.zero,
     leading: Icon(file != null ? Icons.check_circle : Icons.attach_file, color: file != null ? Colors.green : null),
     title: Text(file != null ? '$label: ${file.path.split('/').last}' : 'Attach $label (optional)'),
-    trailing: TextButton(
-      onPressed: () async {
-        final f = await _pickDocumentOrImage(context, imagesOnly: imagesOnly);
-        if (f != null) onPicked(f);
-      },
-      child: Text(file != null ? 'Change' : 'Choose'),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (canCrop)
+          IconButton(
+            tooltip: 'Crop manually',
+            icon: const Icon(Icons.crop),
+            onPressed: () async {
+              final cropped = await showManualImageCropper(
+                context,
+                imageFile: file,
+                squareByDefault: imagesOnly,
+              );
+              if (context.mounted && cropped != null) onPicked(cropped);
+            },
+          ),
+        TextButton(
+          onPressed: () async {
+            final f = await _pickDocumentOrImage(context, imagesOnly: imagesOnly);
+            if (context.mounted && f != null) onPicked(f);
+          },
+          child: Text(file != null ? 'Change' : 'Choose'),
+        ),
+      ],
     ),
   );
 }
