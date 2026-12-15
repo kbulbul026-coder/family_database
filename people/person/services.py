@@ -506,9 +506,6 @@ def sync_person_relationships(user, person, *, previous_spouse_id=None):
         if father_parent and person.father_id != father_parent.pk:
             person.father = father_parent
             fields_to_save.append('father')
-        if not person.father_person.gender and user_can_access_person(user, person.father_person):
-            person.father_person.gender = 'male'
-            person.father_person.save(update_fields=['gender'])
     elif person.father_id and person.father and person.father.person_id:
         if user_can_link_person(user, person.father.person) and person.father_person_id != person.father.person_id:
             person.father_person = person.father.person
@@ -519,9 +516,6 @@ def sync_person_relationships(user, person, *, previous_spouse_id=None):
         if mother_parent and person.mother_id != mother_parent.pk:
             person.mother = mother_parent
             fields_to_save.append('mother')
-        if not person.mother_person.gender and user_can_access_person(user, person.mother_person):
-            person.mother_person.gender = 'female'
-            person.mother_person.save(update_fields=['gender'])
     elif person.mother_id and person.mother and person.mother.person_id:
         if user_can_link_person(user, person.mother.person) and person.mother_person_id != person.mother.person_id:
             person.mother_person = person.mother.person
@@ -724,6 +718,7 @@ def get_family_tree_data(user, person):
         'maternal_grandmother': _resolve_parent_person_for_tree(visible, mother_person, 'mother') if mother_person else None,
     }
     viewable_doc_ids = set(doc_viewable_people_qs(user).values_list('pk', flat=True))
+    editable_ids = set(accessible_people_qs(user).values_list('pk', flat=True))
     relation_overrides = {
         pid: meta['relation_display']
         for pid, meta in tree_conn_map.items()
@@ -753,6 +748,7 @@ def get_family_tree_data(user, person):
         'connection_map': tree_conn_map,
         'connected_owner_usernames': connected_owner_usernames,
         'viewable_doc_ids': viewable_doc_ids,
+        'editable_ids': editable_ids,
         'relation_overrides': relation_overrides,
     }
 

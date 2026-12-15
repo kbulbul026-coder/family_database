@@ -428,7 +428,8 @@
           {% csrf_token %}
           <div class="mb-2">
             <label class="form-label small mb-1" for="id_parent_role">Role as Parent</label>
-            <select class="form-select form-select-sm" name="role" id="id_parent_role">
+            <select class="form-select form-select-sm" name="role" id="id_parent_role" required>
+              <option value="">-- Select Father or Mother --</option>
               <option value="father" {% if person.relation == 'father' or person.gender == 'male' %}selected{% endif %}>Father</option>
               <option value="mother" {% if person.relation == 'mother' or person.relation == 'wife' or person.gender == 'female' %}selected{% endif %}>Mother</option>
             </select>

@@ -38,5 +38,8 @@
     {% else %}
       <span class="badge bg-light text-muted border">Tree Only</span>
     {% endif %}
+    {% if node.id in editable_ids %}
+      <a href="{% url 'family-member-edit' node.id %}" class="btn btn-xs btn-outline-secondary">Edit</a>
+    {% endif %}
   </div>
 </div>

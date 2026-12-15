@@ -71,7 +71,12 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
   Future<void> _showConvertPersonToParentDialog(FamilyTreeData tree) async {
     final p = tree.person;
     final candidates = tree.accessiblePeople.where((m) => m.id != p.id && m.canEdit).toList();
-    var role = (p.relation == 'mother' || p.relation == 'wife' || p.gender == 'female') ? 'mother' : 'father';
+    String? role;
+    if (p.gender == 'female' || p.relation == 'mother' || p.relation == 'wife' || p.relation == 'daughter' || p.relation == 'sister') {
+      role = 'mother';
+    } else if (p.gender == 'male' || p.relation == 'father' || p.relation == 'husband' || p.relation == 'son' || p.relation == 'brother') {
+      role = 'father';
+    }
     final selectedChildren = <int>{
       for (final c in tree.children) c.id,
     };
@@ -89,15 +94,16 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
               children: [
                 DropdownButtonFormField<String>(
                   value: role,
+                  hint: const Text('Select Father or Mother'),
                   decoration: const InputDecoration(
-                    labelText: 'Role as Parent',
+                    labelText: 'Role as Parent *',
                     border: OutlineInputBorder(),
                   ),
                   items: const [
-                    DropdownMenuItem(value: 'father', child: Text('Father')),
-                    DropdownMenuItem(value: 'mother', child: Text('Mother')),
+                    DropdownMenuItem(value: 'father', child: Text('Father (Male)')),
+                    DropdownMenuItem(value: 'mother', child: Text('Mother (Female)')),
                   ],
-                  onChanged: saving ? null : (v) => setDlgState(() => role = v ?? 'father'),
+                  onChanged: saving ? null : (v) => setDlgState(() => role = v),
                 ),
                 const SizedBox(height: 12),
                 const Text('Link Related Children:', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -137,14 +143,14 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: saving
+              onPressed: (saving || role == null)
                   ? null
                   : () async {
                       setDlgState(() => saving = true);
                       try {
                         await widget.service.convertPersonToParent(
                           p.id,
-                          role: role,
+                          role: role!,
                           childIds: selectedChildren.toList(),
                         );
                         if (ctx.mounted) Navigator.pop(ctx, true);
