@@ -266,6 +266,8 @@ class FamilyTreeAPIView(APIView):
                 'spouse': PersonSerializer(data['spouse'], context=ser_ctx).data if data['spouse'] else None,
                 'father_person': PersonSerializer(data['father_person'], context=ser_ctx).data if data['father_person'] else None,
                 'mother_person': PersonSerializer(data['mother_person'], context=ser_ctx).data if data['mother_person'] else None,
+                'spouse_father_person': PersonSerializer(data['spouse_father_person'], context=ser_ctx).data if data['spouse_father_person'] else None,
+                'spouse_mother_person': PersonSerializer(data['spouse_mother_person'], context=ser_ctx).data if data['spouse_mother_person'] else None,
                 'father_parent': {'id': father_parent.id, 'name': father_parent.name or ''} if father_parent else None,
                 'mother_parent': {'id': mother_parent.id, 'name': mother_parent.name or ''} if mother_parent else None,
                 'grandparents': {
@@ -682,12 +684,14 @@ class FamilyConnectionListCreateAPIView(APIView):
         target_username = str(request.data.get('username') or request.data.get('target_username') or '').strip()
         relation = str(request.data.get('relation') or '').strip()
         share_docs = _parse_bool_flag(request.data.get('share_docs'), default=False)
+        share_tree = _parse_bool_flag(request.data.get('share_tree'), default=True)
         try:
             conn = create_family_connection_request(
                 request.user,
                 target_username=target_username,
                 relation=relation,
                 share_docs=share_docs,
+                share_tree=share_tree,
             )
         except DjangoValidationError as exc:
             raise ValidationError({'detail': exc.messages}) from exc
@@ -705,6 +709,7 @@ class FamilyConnectionRespondAPIView(APIView):
         action = str(request.data.get('action') or 'accept').strip()
         relation = str(request.data.get('relation') or '').strip()
         share_docs = _parse_bool_flag(request.data.get('share_docs'), default=False)
+        share_tree = _parse_bool_flag(request.data.get('share_tree'), default=True)
         try:
             updated = respond_family_connection(
                 request.user,
@@ -712,6 +717,7 @@ class FamilyConnectionRespondAPIView(APIView):
                 action=action,
                 relation=relation,
                 share_docs=share_docs,
+                share_tree=share_tree,
             )
         except DjangoValidationError as exc:
             raise ValidationError({'detail': exc.messages}) from exc
@@ -724,12 +730,14 @@ class FamilyConnectionDetailAPIView(APIView):
     def patch(self, request, pk):
         conn = get_object_or_404(FamilyConnection, pk=pk)
         share_docs = _parse_bool_flag(request.data.get('share_docs')) if 'share_docs' in request.data else None
+        share_tree = _parse_bool_flag(request.data.get('share_tree')) if 'share_tree' in request.data else None
         relation = request.data.get('relation') if 'relation' in request.data else None
         try:
             updated = update_family_connection(
                 request.user,
                 conn,
                 share_docs=share_docs,
+                share_tree=share_tree,
                 relation=relation,
             )
         except DjangoValidationError as exc:

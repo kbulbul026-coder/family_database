@@ -770,12 +770,14 @@ def connection_request(request):
         target_username = request.POST.get('target_username', '')
         relation = request.POST.get('relation', '')
         share_docs = request.POST.get('share_docs') == '1'
+        share_tree = True if 'has_share_tree' not in request.POST else (request.POST.get('share_tree') == '1')
         try:
             conn = create_family_connection_request(
                 request.user,
                 target_username=target_username,
                 relation=relation,
                 share_docs=share_docs,
+                share_tree=share_tree,
             )
             if conn.status == 'accepted':
                 messages.success(request, f'Connected with {target_username}!')
@@ -793,8 +795,16 @@ def connection_respond(request, pk):
         action = request.POST.get('action', 'accept')
         relation = request.POST.get('relation', '')
         share_docs = request.POST.get('share_docs') == '1'
+        share_tree = True if 'has_share_tree' not in request.POST else (request.POST.get('share_tree') == '1')
         try:
-            respond_family_connection(request.user, conn, action=action, relation=relation, share_docs=share_docs)
+            respond_family_connection(
+                request.user,
+                conn,
+                action=action,
+                relation=relation,
+                share_docs=share_docs,
+                share_tree=share_tree,
+            )
             messages.success(request, 'Family connection updated.')
         except ValidationError as exc:
             messages.error(request, '; '.join(exc.messages))
@@ -806,12 +816,14 @@ def connection_toggle_docs(request, pk):
     if request.method == 'POST':
         conn = get_object_or_404(FamilyConnection, pk=pk)
         share_docs = request.POST.get('share_docs') == '1'
+        share_tree = (request.POST.get('share_tree') == '1') if 'has_share_tree' in request.POST else None
         relation = request.POST.get('relation')
         try:
             update_family_connection(
                 request.user,
                 conn,
                 share_docs=share_docs,
+                share_tree=share_tree,
                 relation=relation,
             )
             messages.success(request, 'Connection settings updated.')

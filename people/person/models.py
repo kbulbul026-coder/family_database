@@ -538,6 +538,8 @@ class FamilyConnection(models.Model):
     )
     share_docs_from = models.BooleanField(default=False)
     share_docs_to = models.BooleanField(default=False)
+    share_tree_from = models.BooleanField(default=True)
+    share_tree_to = models.BooleanField(default=True)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default='pending')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

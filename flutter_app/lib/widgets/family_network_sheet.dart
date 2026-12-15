@@ -207,6 +207,7 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
   final _connectUserCtrl = TextEditingController();
   String _connectRelation = '';
   bool _connectShareDocs = false;
+  bool _connectShareTree = true;
 
   @override
   void initState() {
@@ -334,13 +335,14 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
                       ..._connections.incomingPending.map((c) => _IncomingConnectionCard(
                             connection: c,
                             relations: _relationOptions,
-                            onRespond: (action, rel, shareDocs) async {
+                            onRespond: (action, rel, shareDocs, shareTree) async {
                               try {
                                 await widget.service.respondConnection(
                                   c.id,
                                   action: action,
                                   relation: rel,
                                   shareDocs: shareDocs,
+                                  shareTree: shareTree,
                                 );
                                 widget.onChanged();
                                 _snack(action == 'accept' ? 'Connected with @${c.otherUsername}!' : 'Request declined.');
@@ -383,6 +385,13 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
                             ),
                             CheckboxListTile(
                               contentPadding: EdgeInsets.zero,
+                              value: _connectShareTree,
+                              title: const Text('Connect whole family tree'),
+                              subtitle: const Text('Share your managed family members in their tree'),
+                              onChanged: (v) => setState(() => _connectShareTree = v ?? true),
+                            ),
+                            CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
                               value: _connectShareDocs,
                               title: const Text('Also share my documents (read-only)'),
                               onChanged: (v) => setState(() => _connectShareDocs = v ?? false),
@@ -400,6 +409,7 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
                                     username: _connectUserCtrl.text,
                                     relation: _connectRelation,
                                     shareDocs: _connectShareDocs,
+                                    shareTree: _connectShareTree,
                                   );
                                   _connectUserCtrl.clear();
                                   widget.onChanged();
@@ -519,6 +529,22 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
                                           child: const Text('Docs'),
                                         ),
                                     ],
+                                  ),
+                                  SwitchListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    title: const Text('Share my whole family tree'),
+                                    subtitle: Text(c.theyShareTree ? 'Their whole family tree is connected' : 'Only their own profile is visible'),
+                                    value: c.iShareTree,
+                                    onChanged: (v) async {
+                                      try {
+                                        await widget.service.updateConnection(c.id, shareTree: v);
+                                        widget.onChanged();
+                                        await _load();
+                                      } catch (e) {
+                                        _snack(e.toString());
+                                      }
+                                    },
                                   ),
                                   SwitchListTile(
                                     dense: true,
@@ -671,7 +697,7 @@ class _IncomingHandoverCardState extends State<_IncomingHandoverCard> {
 class _IncomingConnectionCard extends StatefulWidget {
   final FamilyConnectionItem connection;
   final List<ChoiceOption> relations;
-  final Future<void> Function(String action, String relation, bool shareDocs) onRespond;
+  final Future<void> Function(String action, String relation, bool shareDocs, bool shareTree) onRespond;
 
   const _IncomingConnectionCard({
     required this.connection,
@@ -686,6 +712,7 @@ class _IncomingConnectionCard extends StatefulWidget {
 class _IncomingConnectionCardState extends State<_IncomingConnectionCard> {
   late String _relation;
   bool _shareDocs = false;
+  bool _shareTree = true;
 
   @override
   void initState() {
@@ -721,6 +748,12 @@ class _IncomingConnectionCardState extends State<_IncomingConnectionCard> {
             ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
+              value: _shareTree,
+              title: const Text('Connect whole family tree'),
+              onChanged: (v) => setState(() => _shareTree = v ?? true),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
               value: _shareDocs,
               title: const Text('Share my docs (read-only)'),
               onChanged: (v) => setState(() => _shareDocs = v ?? false),
@@ -729,12 +762,12 @@ class _IncomingConnectionCardState extends State<_IncomingConnectionCard> {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton(
-                  onPressed: () => widget.onRespond('decline', _relation, _shareDocs),
+                  onPressed: () => widget.onRespond('decline', _relation, _shareDocs, _shareTree),
                   child: const Text('Decline'),
                 ),
                 const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: () => widget.onRespond('accept', _relation, _shareDocs),
+                  onPressed: () => widget.onRespond('accept', _relation, _shareDocs, _shareTree),
                   child: const Text('Accept'),
                 ),
               ],

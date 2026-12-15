@@ -590,6 +590,8 @@ class FamilyTreeData {
   final PersonModel? spouse;
   final PersonModel? fatherPerson;
   final PersonModel? motherPerson;
+  final PersonModel? spouseFatherPerson;
+  final PersonModel? spouseMotherPerson;
   final ParentRef? fatherParent;
   final ParentRef? motherParent;
   final Map<String, PersonModel?> grandparents;
@@ -604,6 +606,8 @@ class FamilyTreeData {
     this.spouse,
     this.fatherPerson,
     this.motherPerson,
+    this.spouseFatherPerson,
+    this.spouseMotherPerson,
     this.fatherParent,
     this.motherParent,
     this.grandparents = const {},
@@ -632,6 +636,12 @@ class FamilyTreeData {
           : null,
       motherPerson: json['mother_person'] is Map<String, dynamic>
           ? PersonModel.fromJson(json['mother_person'] as Map<String, dynamic>)
+          : null,
+      spouseFatherPerson: json['spouse_father_person'] is Map<String, dynamic>
+          ? PersonModel.fromJson(json['spouse_father_person'] as Map<String, dynamic>)
+          : null,
+      spouseMotherPerson: json['spouse_mother_person'] is Map<String, dynamic>
+          ? PersonModel.fromJson(json['spouse_mother_person'] as Map<String, dynamic>)
           : null,
       fatherParent: json['father_parent'] is Map<String, dynamic>
           ? ParentRef.fromJson(json['father_parent'] as Map<String, dynamic>)
@@ -825,6 +835,8 @@ class FamilyConnectionItem {
   final String myRelationDisplay;
   final bool iShareDocs;
   final bool theyShareDocs;
+  final bool iShareTree;
+  final bool theyShareTree;
   final String suggestedRelation;
   final String status;
 
@@ -839,6 +851,8 @@ class FamilyConnectionItem {
     this.myRelationDisplay = '',
     this.iShareDocs = false,
     this.theyShareDocs = false,
+    this.iShareTree = true,
+    this.theyShareTree = true,
     this.suggestedRelation = '',
     required this.status,
   });
@@ -854,6 +868,8 @@ class FamilyConnectionItem {
         myRelationDisplay: _asStr(json['my_relation_display']),
         iShareDocs: _asBool(json['i_share_docs']),
         theyShareDocs: _asBool(json['they_share_docs']),
+        iShareTree: _asBool(json['i_share_tree'], true),
+        theyShareTree: _asBool(json['they_share_tree'], true),
         suggestedRelation: _asStr(json['suggested_relation']),
         status: _asStr(json['status']),
       );

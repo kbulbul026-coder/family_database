@@ -71,7 +71,7 @@ def accepted_connections_for_user(user):
 
 
 def get_connection_metadata_map(user):
-    """Map connected Person.pk -> connection metadata from `user`'s perspective."""
+    """Map connected login's primary Person.pk -> connection metadata from `user`'s perspective."""
     if not user or not getattr(user, 'is_authenticated', False):
         return {}
     conns = list(accepted_connections_for_user(user))
@@ -94,11 +94,15 @@ def get_connection_metadata_map(user):
             my_rel = conn.from_relation
             can_view_docs = conn.share_docs_to
             i_share_docs = conn.share_docs_from
+            can_view_tree = conn.share_tree_to
+            i_share_tree = conn.share_tree_from
         else:
             other_user = conn.from_user
             my_rel = conn.to_relation
             can_view_docs = conn.share_docs_from
             i_share_docs = conn.share_docs_to
+            can_view_tree = conn.share_tree_from
+            i_share_tree = conn.share_tree_to
         other_person = people_by_uid.get(other_user.id)
         if not other_person:
             continue
@@ -110,18 +114,45 @@ def get_connection_metadata_map(user):
             'relation_display': rel_labels.get(my_rel, ''),
             'can_view_docs': can_view_docs,
             'i_share_docs': i_share_docs,
+            'can_view_tree': can_view_tree,
+            'i_share_tree': i_share_tree,
         }
     return result
 
 
+def get_connected_tree_owner_map(user):
+    """Map every connected Person.pk (primary login + their managed tree members if share_tree=True) -> connection metadata."""
+    conn_map = get_connection_metadata_map(user)
+    if not conn_map:
+        return {}
+    expanded = dict(conn_map)
+    tree_shared_by_uid = {
+        meta['other_user'].id: meta
+        for meta in conn_map.values()
+        if meta['can_view_tree']
+    }
+    if tree_shared_by_uid:
+        for member in Person.objects.filter(managed_by_id__in=tree_shared_by_uid.keys()):
+            if member.pk not in expanded:
+                parent_meta = tree_shared_by_uid[member.managed_by_id]
+                expanded[member.pk] = {
+                    **parent_meta,
+                    'person': member,
+                    'is_managed_tree_member': True,
+                    'relation': member.relation,
+                    'relation_display': member.get_relation_display() if member.relation else '',
+                }
+    return expanded
+
+
 def connected_person_ids(user):
-    """Return list of Person IDs connected to `user` via accepted FamilyConnection."""
-    return list(get_connection_metadata_map(user).keys())
+    """Return list of Person IDs visible via accepted FamilyConnection (including whole managed trees when shared)."""
+    return list(get_connected_tree_owner_map(user).keys())
 
 
 def doc_shared_person_ids(user):
     """Return list of connected Person IDs whose documents `user` may view read-only."""
-    return [pid for pid, meta in get_connection_metadata_map(user).items() if meta['can_view_docs']]
+    return [pid for pid, meta in get_connected_tree_owner_map(user).items() if meta['can_view_docs']]
 
 
 def tree_visible_people_qs(user):
@@ -567,6 +598,7 @@ def get_family_tree_data(user, person):
     """Return spouse, parent profiles, convertible parent records, siblings, and related children."""
     visible = tree_visible_people_qs(user)
     conn_map = get_connection_metadata_map(user)
+    tree_conn_map = get_connected_tree_owner_map(user)
     spouse = _resolve_spouse_for_tree(visible, person)
 
     father_person = _resolve_parent_person_for_tree(visible, person, 'father')
@@ -585,6 +617,9 @@ def get_family_tree_data(user, person):
                 father_person = other_p
             elif rel == 'mother' and mother_person is None:
                 mother_person = other_p
+
+    spouse_father_person = _resolve_parent_person_for_tree(visible, spouse, 'father') if spouse else None
+    spouse_mother_person = _resolve_parent_person_for_tree(visible, spouse, 'mother') if spouse else None
 
     siblings_q = Q()
     if person.father_person_id:
@@ -627,7 +662,7 @@ def get_family_tree_data(user, person):
             children_q |= Q(father__name__iexact=spouse.name) | Q(mother__name__iexact=spouse.name)
     if person.django_username_id:
         children_q |= Q(managed_by_id=person.django_username_id, relation__in=['son', 'daughter'])
-    elif spouse and spouse.django_username_id:
+    if spouse and spouse.django_username_id:
         children_q |= Q(managed_by_id=spouse.django_username_id, relation__in=['son', 'daughter'])
 
     children_list = list(visible.filter(children_q).exclude(pk=person.pk).distinct())
@@ -659,12 +694,18 @@ def get_family_tree_data(user, person):
         for pid, meta in conn_map.items()
         if meta.get('relation_display')
     }
+    connected_owner_usernames = {
+        pid: meta['other_user'].username
+        for pid, meta in tree_conn_map.items()
+    }
 
     return {
         'person': person,
         'spouse': spouse,
         'father_person': father_person,
         'mother_person': mother_person,
+        'spouse_father_person': spouse_father_person,
+        'spouse_mother_person': spouse_mother_person,
         'father_parent': person.father if (person.father_id and father_person is None) else None,
         'mother_parent': person.mother if (person.mother_id and mother_person is None) else None,
         'grandparents': grandparents,
@@ -674,7 +715,8 @@ def get_family_tree_data(user, person):
         'siblings': siblings_list,
         'children': children_list,
         'accessible_people': visible.order_by('name', 'id'),
-        'connection_map': conn_map,
+        'connection_map': tree_conn_map,
+        'connected_owner_usernames': connected_owner_usernames,
         'viewable_doc_ids': viewable_doc_ids,
         'relation_overrides': relation_overrides,
     }
@@ -1294,6 +1336,9 @@ def accept_profile_handover(user, handover, *, add_sender_as_relation='', share_
                 )
             else:
                 connection.status = 'accepted'
+                if handover.keep_connected:
+                    connection.share_tree_from = True
+                    connection.share_tree_to = True
                 if connection.from_user_id == handover.from_user_id:
                     if handover.source_relation and not connection.from_relation:
                         connection.from_relation = handover.source_relation
@@ -1365,7 +1410,7 @@ def cancel_profile_handover(user, handover):
     return handover
 
 
-def create_family_connection_request(user, *, target_username, relation='', share_docs=False):
+def create_family_connection_request(user, *, target_username, relation='', share_docs=False, share_tree=True):
     """Send a mutual family link request to another registered user account."""
     clean_username = (target_username or '').strip()
     if not clean_username:
@@ -1394,6 +1439,7 @@ def create_family_connection_request(user, *, target_username, relation='', shar
                     action='accept',
                     relation=clean_rel,
                     share_docs=share_docs,
+                    share_tree=share_tree,
                 )
             raise ValidationError(f'A connection request to {target_user.username} is already pending.')
         # Previously declined: allow re-sending cleanly.
@@ -1403,6 +1449,8 @@ def create_family_connection_request(user, *, target_username, relation='', shar
         existing.to_relation = ''
         existing.share_docs_from = bool(share_docs)
         existing.share_docs_to = False
+        existing.share_tree_from = bool(share_tree)
+        existing.share_tree_to = True
         existing.status = 'pending'
         existing.save()
         conn = existing
@@ -1412,6 +1460,7 @@ def create_family_connection_request(user, *, target_username, relation='', shar
             to_user=target_user,
             from_relation=clean_rel,
             share_docs_from=bool(share_docs),
+            share_tree_from=bool(share_tree),
             status='pending',
         )
 
@@ -1419,7 +1468,7 @@ def create_family_connection_request(user, *, target_username, relation='', shar
     return conn
 
 
-def respond_family_connection(user, connection, *, action, relation='', share_docs=False):
+def respond_family_connection(user, connection, *, action, relation='', share_docs=False, share_tree=True):
     """Accept or decline a pending incoming FamilyConnection request."""
     if connection.status != 'pending':
         raise ValidationError('This connection request is no longer pending.')
@@ -1448,7 +1497,8 @@ def respond_family_connection(user, connection, *, action, relation='', share_do
         connection.status = 'accepted'
         connection.to_relation = clean_rel
         connection.share_docs_to = bool(share_docs)
-        connection.save(update_fields=['status', 'to_relation', 'share_docs_to', 'updated_at'])
+        connection.share_tree_to = bool(share_tree)
+        connection.save(update_fields=['status', 'to_relation', 'share_docs_to', 'share_tree_to', 'updated_at'])
 
         _apply_connection_tree_links(user, connection.from_user, clean_rel)
         _apply_connection_tree_links(connection.from_user, user, connection.from_relation)
@@ -1457,8 +1507,8 @@ def respond_family_connection(user, connection, *, action, relation='', share_do
     return connection
 
 
-def update_family_connection(user, connection, *, share_docs=None, relation=None):
-    """Allow either connected user to update their relation label or document sharing toggle."""
+def update_family_connection(user, connection, *, share_docs=None, share_tree=None, relation=None):
+    """Allow either connected user to update their relation label, tree sharing, or document sharing toggle."""
     if connection.status != 'accepted':
         raise ValidationError('Only accepted connections can be updated.')
     if user.id not in (connection.from_user_id, connection.to_user_id):
@@ -1473,6 +1523,14 @@ def update_family_connection(user, connection, *, share_docs=None, relation=None
         else:
             connection.share_docs_to = bool(share_docs)
             fields.append('share_docs_to')
+
+    if share_tree is not None:
+        if is_sender:
+            connection.share_tree_from = bool(share_tree)
+            fields.append('share_tree_from')
+        else:
+            connection.share_tree_to = bool(share_tree)
+            fields.append('share_tree_to')
 
     if relation is not None:
         clean_rel = str(relation).strip()

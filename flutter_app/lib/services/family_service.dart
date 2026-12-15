@@ -309,6 +309,7 @@ class FamilyService {
     required String username,
     String relation = '',
     bool shareDocs = false,
+    bool shareTree = true,
   }) async {
     await api.requestJson(
       'POST',
@@ -317,6 +318,7 @@ class FamilyService {
         'username': username.trim(),
         'relation': relation,
         'share_docs': shareDocs,
+        'share_tree': shareTree,
       },
     );
   }
@@ -326,6 +328,7 @@ class FamilyService {
     required String action,
     String relation = '',
     bool shareDocs = false,
+    bool shareTree = true,
   }) async {
     await api.requestJson(
       'POST',
@@ -334,6 +337,7 @@ class FamilyService {
         'action': action,
         'relation': relation,
         'share_docs': shareDocs,
+        'share_tree': shareTree,
       },
     );
   }
@@ -341,10 +345,12 @@ class FamilyService {
   Future<void> updateConnection(
     int connectionId, {
     bool? shareDocs,
+    bool? shareTree,
     String? relation,
   }) async {
     final body = <String, dynamic>{};
     if (shareDocs != null) body['share_docs'] = shareDocs;
+    if (shareTree != null) body['share_tree'] = shareTree;
     if (relation != null) body['relation'] = relation;
     await api.requestJson('PATCH', '/api/connections/$connectionId/', body: body);
   }

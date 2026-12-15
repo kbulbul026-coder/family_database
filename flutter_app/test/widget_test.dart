@@ -457,6 +457,8 @@ void main() {
           'my_relation_display': 'Husband',
           'i_share_docs': true,
           'they_share_docs': false,
+          'i_share_tree': true,
+          'they_share_tree': true,
           'status': 'accepted',
         }
       ],
@@ -466,5 +468,7 @@ void main() {
     expect(conns.accepted.first.otherGender, 'male');
     expect(conns.accepted.first.iShareDocs, isTrue);
     expect(conns.accepted.first.theyShareDocs, isFalse);
+    expect(conns.accepted.first.iShareTree, isTrue);
+    expect(conns.accepted.first.theyShareTree, isTrue);
   });
 }

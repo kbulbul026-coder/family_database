@@ -612,3 +612,62 @@ class FamilyDigilockerApiTests(APITestCase):
         self.person2.refresh_from_db()
         self.assertIsNone(self.person2.father_person_id)
 
+    def test_api_whole_family_tree_shared_between_two_logins(self):
+        # Alice has daughter Maya & dad Suresh; Bob has son Aarav & mom Kamla
+        suresh = Person.objects.create(name='Suresh', managed_by=self.user1, relation='father', gender='male')
+        self.person1.father_person = suresh
+        self.person1.gender = 'female'
+        self.person1.save()
+        maya = Person.objects.create(name='Maya', managed_by=self.user1, relation='daughter', gender='female', mother_person=self.person1)
+
+        kamla = Person.objects.create(name='Kamla', managed_by=self.user2, relation='mother', gender='female')
+        self.person2.mother_person = kamla
+        self.person2.gender = 'male'
+        self.person2.save()
+        aarav = Person.objects.create(name='Aarav', managed_by=self.user2, relation='son', gender='male', father_person=self.person2)
+
+        # Alice requests connection with Bob (share_tree=True by default)
+        self._auth_as('api_alice')
+        req = self.client.post(
+            reverse('api_connections'),
+            {'username': 'api_bob', 'relation': 'husband', 'share_docs': False, 'share_tree': True},
+            format='json',
+        )
+        self.assertEqual(req.status_code, status.HTTP_201_CREATED)
+        conn_id = req.data['id']
+
+        self._auth_as('api_bob')
+        acc = self.client.post(
+            reverse('api_connection_respond', args=[conn_id]),
+            {'action': 'accept', 'relation': 'wife', 'share_docs': False, 'share_tree': True},
+            format='json',
+        )
+        self.assertEqual(acc.status_code, status.HTTP_200_OK)
+        self.assertTrue(acc.data['i_share_tree'])
+        self.assertTrue(acc.data['they_share_tree'])
+
+        # Bob's tree includes Alice, Alice's father (spouse_father_person), and Alice's daughter Maya alongside Aarav
+        bob_tree = self.client.get(reverse('api_family_tree'))
+        self.assertEqual(bob_tree.status_code, status.HTTP_200_OK)
+        self.assertEqual(bob_tree.data['spouse']['id'], self.person1.pk)
+        self.assertEqual(bob_tree.data['spouse_father_person']['id'], suresh.pk)
+        bob_child_ids = {c['id'] for c in bob_tree.data['children']}
+        self.assertEqual(bob_child_ids, {aarav.pk, maya.pk})
+
+        # Alice's tree includes Bob, Bob's mother (spouse_mother_person), and Aarav alongside Maya
+        self._auth_as('api_alice')
+        alice_tree = self.client.get(reverse('api_family_tree'))
+        self.assertEqual(alice_tree.data['spouse']['id'], self.person2.pk)
+        self.assertEqual(alice_tree.data['spouse_mother_person']['id'], kamla.pk)
+        alice_child_ids = {c['id'] for c in alice_tree.data['children']}
+        self.assertEqual(alice_child_ids, {aarav.pk, maya.pk})
+
+        # Turning off share_tree on Bob's side hides Bob's managed members from Alice while keeping Bob connected
+        self._auth_as('api_bob')
+        self.client.patch(reverse('api_connection_detail', args=[conn_id]), {'share_tree': False}, format='json')
+        self._auth_as('api_alice')
+        alice_tree_limited = self.client.get(reverse('api_family_tree'))
+        self.assertIsNone(alice_tree_limited.data['spouse_mother_person'])
+        self.assertEqual({c['id'] for c in alice_tree_limited.data['children']}, {maya.pk})
+
+

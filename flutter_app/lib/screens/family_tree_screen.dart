@@ -598,7 +598,11 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                     ),
                     _verticalStem(),
                   ],
-                  _tierHeader('Parents'),
+                  _tierHeader(
+                    (tree.spouseFatherPerson != null || tree.spouseMotherPerson != null)
+                        ? "Parents & Spouse's Parents"
+                        : 'Parents',
+                  ),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -623,6 +627,15 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                           convertibleParent: tree.motherParent,
                           convertRelation: 'mother',
                         ),
+                      if (tree.spouseFatherPerson != null || tree.spouseMotherPerson != null) ...[
+                        const SizedBox(width: 22),
+                        if (tree.spouseFatherPerson != null)
+                          _personTreeNode(tree.spouseFatherPerson!, roleLabel: 'Spouse Father'),
+                        if (tree.spouseFatherPerson != null && tree.spouseMotherPerson != null)
+                          _marriageBridge(),
+                        if (tree.spouseMotherPerson != null)
+                          _personTreeNode(tree.spouseMotherPerson!, roleLabel: 'Spouse Mother'),
+                      ],
                     ],
                   ),
                   _verticalStem(),

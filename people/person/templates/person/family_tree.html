@@ -290,63 +290,79 @@
       <div class="ft-stem-down"></div>
     {% endif %}
 
-    <div class="ft-tier-label">Parents</div>
-    <div class="ft-couple">
-      {% if father_person %}
-        {% include "person/_tree_node.html" with node=father_person role_label="Father" is_focus=False %}
-      {% elif father_parent %}
-        <div class="ft-node ft-male ft-placeholder">
-          <div class="ft-node-header">
-            <span class="ft-gender-pill">&#9794; Male</span>
-            <span class="ft-role-pill">Father</span>
+    <div class="ft-tier-label">Parents{% if spouse_father_person or spouse_mother_person %} &amp; Spouse's Parents{% endif %}</div>
+    <div class="ft-row">
+      <div class="ft-couple">
+        {% if father_person %}
+          {% include "person/_tree_node.html" with node=father_person role_label="Father" is_focus=False %}
+        {% elif father_parent %}
+          <div class="ft-node ft-male ft-placeholder">
+            <div class="ft-node-header">
+              <span class="ft-gender-pill">&#9794; Male</span>
+              <span class="ft-role-pill">Father</span>
+            </div>
+            <div class="ft-node-name">{{ father_parent.name }}</div>
+            <div class="ft-node-meta">Parent Name Only</div>
+            <form method="post" action="{% url 'convert-parent-to-person' father_parent.id %}">
+              {% csrf_token %}
+              <input type="hidden" name="relation" value="father">
+              <input type="hidden" name="next" value="{% url 'family-tree-person' person.id %}">
+              <button type="submit" class="btn btn-xs btn-outline-success">Convert &rarr; Profile</button>
+            </form>
           </div>
-          <div class="ft-node-name">{{ father_parent.name }}</div>
-          <div class="ft-node-meta">Parent Name Only</div>
-          <form method="post" action="{% url 'convert-parent-to-person' father_parent.id %}">
-            {% csrf_token %}
-            <input type="hidden" name="relation" value="father">
-            <input type="hidden" name="next" value="{% url 'family-tree-person' person.id %}">
-            <button type="submit" class="btn btn-xs btn-outline-success">Convert &rarr; Profile</button>
-          </form>
-        </div>
-      {% else %}
-        <div class="ft-node ft-male ft-placeholder">
-          <div class="ft-node-header">
-            <span class="ft-gender-pill">&#9794; Male</span>
-            <span class="ft-role-pill">Father</span>
+        {% else %}
+          <div class="ft-node ft-male ft-placeholder">
+            <div class="ft-node-header">
+              <span class="ft-gender-pill">&#9794; Male</span>
+              <span class="ft-role-pill">Father</span>
+            </div>
+            <div class="ft-node-name text-muted">{{ person.father|default:"Not set" }}</div>
+            <a href="{% url 'family-member-add' %}?relation=father" class="btn btn-xs btn-outline-primary mt-1">+ Add Father</a>
           </div>
-          <div class="ft-node-name text-muted">{{ person.father|default:"Not set" }}</div>
-          <a href="{% url 'family-member-add' %}?relation=father" class="btn btn-xs btn-outline-primary mt-1">+ Add Father</a>
-        </div>
-      {% endif %}
+        {% endif %}
 
-      <div class="ft-marriage-link"><span>&hearts;</span></div>
+        <div class="ft-marriage-link"><span>&hearts;</span></div>
 
-      {% if mother_person %}
-        {% include "person/_tree_node.html" with node=mother_person role_label="Mother" is_focus=False %}
-      {% elif mother_parent %}
-        <div class="ft-node ft-female ft-placeholder">
-          <div class="ft-node-header">
-            <span class="ft-gender-pill">&#9792; Female</span>
-            <span class="ft-role-pill">Mother</span>
+        {% if mother_person %}
+          {% include "person/_tree_node.html" with node=mother_person role_label="Mother" is_focus=False %}
+        {% elif mother_parent %}
+          <div class="ft-node ft-female ft-placeholder">
+            <div class="ft-node-header">
+              <span class="ft-gender-pill">&#9792; Female</span>
+              <span class="ft-role-pill">Mother</span>
+            </div>
+            <div class="ft-node-name">{{ mother_parent.name }}</div>
+            <div class="ft-node-meta">Parent Name Only</div>
+            <form method="post" action="{% url 'convert-parent-to-person' mother_parent.id %}">
+              {% csrf_token %}
+              <input type="hidden" name="relation" value="mother">
+              <input type="hidden" name="next" value="{% url 'family-tree-person' person.id %}">
+              <button type="submit" class="btn btn-xs btn-outline-success">Convert &rarr; Profile</button>
+            </form>
           </div>
-          <div class="ft-node-name">{{ mother_parent.name }}</div>
-          <div class="ft-node-meta">Parent Name Only</div>
-          <form method="post" action="{% url 'convert-parent-to-person' mother_parent.id %}">
-            {% csrf_token %}
-            <input type="hidden" name="relation" value="mother">
-            <input type="hidden" name="next" value="{% url 'family-tree-person' person.id %}">
-            <button type="submit" class="btn btn-xs btn-outline-success">Convert &rarr; Profile</button>
-          </form>
-        </div>
-      {% else %}
-        <div class="ft-node ft-female ft-placeholder">
-          <div class="ft-node-header">
-            <span class="ft-gender-pill">&#9792; Female</span>
-            <span class="ft-role-pill">Mother</span>
+        {% else %}
+          <div class="ft-node ft-female ft-placeholder">
+            <div class="ft-node-header">
+              <span class="ft-gender-pill">&#9792; Female</span>
+              <span class="ft-role-pill">Mother</span>
+            </div>
+            <div class="ft-node-name text-muted">{{ person.mother|default:"Not set" }}</div>
+            <a href="{% url 'family-member-add' %}?relation=mother" class="btn btn-xs btn-outline-primary mt-1">+ Add Mother</a>
           </div>
-          <div class="ft-node-name text-muted">{{ person.mother|default:"Not set" }}</div>
-          <a href="{% url 'family-member-add' %}?relation=mother" class="btn btn-xs btn-outline-primary mt-1">+ Add Mother</a>
+        {% endif %}
+      </div>
+
+      {% if spouse_father_person or spouse_mother_person %}
+        <div class="ft-couple">
+          {% if spouse_father_person %}
+            {% include "person/_tree_node.html" with node=spouse_father_person role_label="Spouse Father" is_focus=False %}
+          {% endif %}
+          {% if spouse_father_person and spouse_mother_person %}
+            <div class="ft-marriage-link"><span>&hearts;</span></div>
+          {% endif %}
+          {% if spouse_mother_person %}
+            {% include "person/_tree_node.html" with node=spouse_mother_person role_label="Spouse Mother" is_focus=False %}
+          {% endif %}
         </div>
       {% endif %}
     </div>

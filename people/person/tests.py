@@ -828,11 +828,34 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         # Both appear in each other's Family Tree
         bob_tree = self.client.get(reverse('family-tree'))
         self.assertContains(bob_tree, 'Alice')
-        self.assertContains(bob_tree, 'Connected Login')
+        self.assertContains(bob_tree, 'Connected @alice')
+
+        # Whole-tree sharing: Bob adds his father, Alice adds their daughter; both appear in each other's visual tree
+        bobs_dad = Person.objects.create(name='Rameshwar', managed_by=self.user2, relation='father', gender='male')
+        self.person2.father_person = bobs_dad
+        self.person2.save()
+        alices_daughter = Person.objects.create(
+            name='Riya',
+            managed_by=self.user1,
+            relation='daughter',
+            gender='female',
+            mother_person=self.person1,
+            father_person=self.person2,
+        )
+
+        bob_tree_full = self.client.get(reverse('family-tree'))
+        self.assertContains(bob_tree_full, 'Rameshwar')
+        self.assertContains(bob_tree_full, 'Riya')
+
+        self.client.force_login(self.user1)
+        alice_tree_full = self.client.get(reverse('family-tree'))
+        self.assertContains(alice_tree_full, 'Rameshwar')
+        self.assertContains(alice_tree_full, 'Riya')
 
         # Privacy: Alice cannot view Bob's transferred PAN when Bob didn't share docs
         self.client.force_login(self.user1)
         self.assertEqual(self.client.get(reverse('person-detail', args=[self.person2.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('person-detail', args=[bobs_dad.pk])).status_code, 404)
         self.assertEqual(self.client.get(reverse('pdf', args=[bob_pan.pk])).status_code, 404)
 
         # When Bob enables doc sharing on the connection, Alice can view read-only but cannot edit/delete

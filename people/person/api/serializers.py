@@ -20,7 +20,7 @@ from person.models import (
 )
 from person.services import (
     ensure_parent_for_person,
-    get_connection_metadata_map,
+    get_connected_tree_owner_map,
     get_user_person,
     resolve_parent,
     suggest_inverse_relation,
@@ -178,7 +178,7 @@ class PersonSerializer(serializers.ModelSerializer):
             return None
         cache = self.context.get('_conn_map_cache')
         if cache is None:
-            cache = get_connection_metadata_map(request.user)
+            cache = get_connected_tree_owner_map(request.user)
             self.context['_conn_map_cache'] = cache
         return cache.get(obj.pk)
 
@@ -523,6 +523,8 @@ class FamilyConnectionSerializer(serializers.ModelSerializer):
     their_relation = serializers.SerializerMethodField()
     i_share_docs = serializers.SerializerMethodField()
     they_share_docs = serializers.SerializerMethodField()
+    i_share_tree = serializers.SerializerMethodField()
+    they_share_tree = serializers.SerializerMethodField()
     suggested_relation = serializers.SerializerMethodField()
 
     class Meta:
@@ -544,6 +546,8 @@ class FamilyConnectionSerializer(serializers.ModelSerializer):
             'their_relation',
             'i_share_docs',
             'they_share_docs',
+            'i_share_tree',
+            'they_share_tree',
             'suggested_relation',
             'status',
             'created_at',
@@ -596,6 +600,14 @@ class FamilyConnectionSerializer(serializers.ModelSerializer):
     def get_they_share_docs(self, obj):
         _, is_sender = self._other_user(obj)
         return obj.share_docs_to if is_sender else obj.share_docs_from
+
+    def get_i_share_tree(self, obj):
+        _, is_sender = self._other_user(obj)
+        return obj.share_tree_from if is_sender else obj.share_tree_to
+
+    def get_they_share_tree(self, obj):
+        _, is_sender = self._other_user(obj)
+        return obj.share_tree_to if is_sender else obj.share_tree_from
 
     def get_suggested_relation(self, obj):
         _, is_sender = self._other_user(obj)

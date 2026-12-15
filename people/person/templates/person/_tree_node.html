@@ -25,7 +25,9 @@
     {% if node.dob %}DOB: {{ node.dob }}{% elif node.phone %}{{ node.phone }}{% else %}ID #{{ node.id }}{% endif %}
   </div>
   {% if node.id in connection_map %}
-    <div class="ft-connected-badge">&#128279; Connected Login</div>
+    <div class="ft-connected-badge">
+      &#128279; {% if node.django_username %}Connected @{{ node.django_username.username }}{% elif node.managed_by %}From @{{ node.managed_by.username }}'s Tree{% else %}Connected Login{% endif %}
+    </div>
   {% endif %}
   <div class="ft-node-actions">
     {% if not is_focus %}
