@@ -15,11 +15,16 @@ def _validate_upload(file_obj, allowed_extensions, label):
     """Validate file extension and size for uploaded files."""
     if not file_obj or getattr(file_obj, 'name', '') == 'default.jpg':
         return
+    if getattr(file_obj, '_committed', False) and getattr(file_obj, '_file', None) is None:
+        return
     ext = os.path.splitext(file_obj.name)[1].lower()
     if ext not in allowed_extensions:
         allowed_list = ', '.join(sorted(allowed_extensions))
         raise ValidationError(f'Unsupported {label} format ({ext or "unknown"}). Allowed: {allowed_list}.')
-    size = getattr(file_obj, 'size', None)
+    try:
+        size = getattr(file_obj, 'size', None)
+    except (FileNotFoundError, OSError):
+        return
     if size is not None and size > MAX_UPLOAD_SIZE_BYTES:
         raise ValidationError(f'File size must be under {MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)} MB.')
 

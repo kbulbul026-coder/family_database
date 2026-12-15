@@ -939,6 +939,33 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         self.client.post(reverse('family-member-import-remove', args=[link.pk]))
         self.assertFalse(FamilyMemberLink.objects.filter(pk=link.pk).exists())
 
+    def test_edit_profile_succeeds_when_existing_image_missing_on_disk(self):
+        self.person1.image = 'profile_images/missing_ephemeral_file.png'
+        self.person1.save(update_fields=['image'])
+
+        self.client.force_login(self.user1)
+        resp = self.client.post(
+            reverse('profile'),
+            {
+                'username': self.user1.username,
+                'email': 'alice@example.com',
+                'name': 'Alice',
+                'gender': 'female',
+                'vaccine': 'unknown',
+            },
+        )
+        self.assertRedirects(resp, reverse('home'))
+        self.person1.refresh_from_db()
+        self.assertEqual(self.person1.gender, 'female')
+
+        edit_resp = self.client.post(
+            reverse('family-member-edit', args=[self.person1.pk]),
+            {'name': 'Alice Updated', 'gender': 'female', 'vaccine': 'unknown'},
+        )
+        self.assertRedirects(edit_resp, reverse('home'))
+        self.person1.refresh_from_db()
+        self.assertEqual(self.person1.name, 'Alice Updated')
+
 
 
 
