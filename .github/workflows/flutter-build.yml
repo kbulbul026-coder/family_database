@@ -123,7 +123,10 @@ jobs:
         run: flutter test
 
       - name: Build Release APK
-        run: flutter build apk --release
+        run: |
+          APP_UPDATED_AT="$(TZ=Asia/Kolkata date '+%d %b %Y, %I:%M %p IST')"
+          echo "APP_UPDATED_AT=$APP_UPDATED_AT" >> "$GITHUB_ENV"
+          flutter build apk --release --dart-define=APP_UPDATED_AT="$APP_UPDATED_AT"
 
       - name: Upload Flutter APK artifact
         uses: actions/upload-artifact@v4
@@ -138,8 +141,9 @@ jobs:
           TAG: ${{ inputs.release_tag }}
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk "/tmp/family-digilocker-${TAG}.apk"
+          NOTES="Native Flutter Android APK connected to Family Database Django REST API. Built: ${APP_UPDATED_AT}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "/tmp/family-digilocker-${TAG}.apk" --clobber
           else
-            gh release create "$TAG" "/tmp/family-digilocker-${TAG}.apk" --title "Family Digilocker Flutter (${TAG})" --notes "Native Flutter Android APK connected to Family Database Django REST API."
+            gh release create "$TAG" "/tmp/family-digilocker-${TAG}.apk" --title "Family Digilocker Flutter (${TAG})" --notes "$NOTES"
           fi

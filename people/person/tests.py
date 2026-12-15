@@ -542,12 +542,13 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
             FLUTTER_APK_URL='https://example.com/family-digilocker.apk',
             FLUTTER_APP_VERSION='1.0.5',
             FLUTTER_APP_UPDATED_DATE='15 Dec 2026',
+            FLUTTER_APP_UPDATED_TIME='03:03 PM IST',
             TUTORIAL_VIDEO_URL='https://youtu.be/ws_rcdSIyjA',
         ):
             index_resp = self.client.get(reverse('index'))
             self.assertEqual(index_resp.status_code, 200)
             self.assertContains(index_resp, 'v1.0.5')
-            self.assertContains(index_resp, '15 Dec 2026')
+            self.assertContains(index_resp, '15 Dec 2026, 03:03 PM IST')
             self.assertContains(index_resp, 'Manual image crop')
             self.assertContains(index_resp, 'https://example.com/family-digilocker.apk')
             self.assertContains(index_resp, 'https://youtu.be/ws_rcdSIyjA')
@@ -557,7 +558,7 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
             self.assertContains(login_resp, 'https://example.com/family-digilocker.apk')
             self.assertContains(login_resp, 'Download APK')
             self.assertContains(login_resp, 'v1.0.5')
-            self.assertContains(login_resp, '15 Dec 2026')
+            self.assertContains(login_resp, '15 Dec 2026, 03:03 PM IST')
             self.assertContains(login_resp, 'https://youtu.be/ws_rcdSIyjA')
 
             register_resp = self.client.get(reverse('register'))
@@ -567,7 +568,7 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
             home_resp = self.client.get(reverse('home'))
             self.assertContains(home_resp, 'https://example.com/family-digilocker.apk')
             self.assertContains(home_resp, 'Download App (APK)')
-            self.assertContains(home_resp, 'Updated: 15 Dec 2026')
+            self.assertContains(home_resp, 'Updated: 15 Dec 2026, 03:03 PM IST')
             self.assertContains(home_resp, 'https://youtu.be/ws_rcdSIyjA')
 
     def test_web_reassign_owner_and_move_document_category(self):

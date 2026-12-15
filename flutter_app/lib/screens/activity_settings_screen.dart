@@ -124,7 +124,10 @@ class _ActivitySettingsScreenState extends State<ActivitySettingsScreen> {
                 ListTile(
                   leading: const Icon(Icons.info_outline),
                   title: const Text('App Version'),
-                  subtitle: const Text('Family Digilocker v${AppConfig.appVersion}'),
+                  subtitle: const Text(
+                    'Family Digilocker v${AppConfig.appVersion}\nUpdated: ${AppConfig.appUpdatedAt}',
+                  ),
+                  isThreeLine: true,
                 ),
                 ListTile(
                   leading: const Icon(Icons.logout, color: Colors.red),

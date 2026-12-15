@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/app_config.dart';
 import '../models/family_models.dart';
 import '../services/api_client.dart';
 import '../widgets/video_guide_helper.dart';
@@ -219,6 +220,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: _loading ? null : () => openGuideVideo(context),
                       icon: const Icon(Icons.play_circle_outline),
                       label: const Text('Watch Guide Video (Hindi)'),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'v${AppConfig.appVersion} • Updated: ${AppConfig.appUpdatedAt}',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey.shade600),
                     ),
                   ],
                 ),

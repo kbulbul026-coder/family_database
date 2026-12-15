@@ -25,10 +25,18 @@ def _youtube_embed_url(raw_url):
 def app_links(request):
     """Expose public Android APK download URL, video guide URL, and release metadata to templates."""
     video_url = getattr(settings, 'TUTORIAL_VIDEO_URL', '')
+    updated_date = getattr(settings, 'FLUTTER_APP_UPDATED_DATE', '').strip()
+    updated_time = getattr(settings, 'FLUTTER_APP_UPDATED_TIME', '').strip()
+    if updated_date and updated_time:
+        updated_at = f'{updated_date}, {updated_time}'
+    else:
+        updated_at = updated_date or updated_time
     return {
         'flutter_apk_url': getattr(settings, 'FLUTTER_APK_URL', ''),
         'flutter_app_version': getattr(settings, 'FLUTTER_APP_VERSION', ''),
-        'flutter_app_updated_date': getattr(settings, 'FLUTTER_APP_UPDATED_DATE', ''),
+        'flutter_app_updated_date': updated_date,
+        'flutter_app_updated_time': updated_time,
+        'flutter_app_updated_at': updated_at,
         'flutter_app_features': getattr(settings, 'FLUTTER_APP_FEATURES', []),
         'tutorial_video_url': video_url,
         'tutorial_video_embed_url': _youtube_embed_url(video_url),
