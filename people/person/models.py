@@ -76,6 +76,14 @@ def user_directory_path(instance, filename):
 
 class Parent(models.Model):
     name = models.CharField(max_length=200, null=True, blank=True, verbose_name='Full Name')
+    person = models.OneToOneField(
+        'Person',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='parent_record',
+        verbose_name='Linked Member Profile',
+    )
 
     def __str__(self):
         return self.name or ''
@@ -159,6 +167,22 @@ class Person(models.Model):
         blank=True,
         null=True,
         verbose_name="Mother's Name",
+    )
+    father_person = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        related_name='children_as_father',
+        blank=True,
+        null=True,
+        verbose_name='Father (Member Profile)',
+    )
+    mother_person = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        related_name='children_as_mother',
+        blank=True,
+        null=True,
+        verbose_name='Mother (Member Profile)',
     )
     relation = models.CharField(
         max_length=32,

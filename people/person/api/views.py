@@ -17,6 +17,8 @@ from person.services import (
     build_person_dashboard_context,
     build_person_export_zip_bytes,
     build_protected_document_response,
+    convert_parent_to_person,
+    convert_person_to_parent,
     get_all_expiring_documents_for_user,
     get_family_tree_data,
     get_user_person,
@@ -224,16 +226,72 @@ class FamilyTreeAPIView(APIView):
 
         data = get_family_tree_data(request.user, person)
         ser_ctx = {'request': request}
+        father_parent = data['father_parent']
+        mother_parent = data['mother_parent']
         return Response(
             {
                 'person': PersonSerializer(data['person'], context=ser_ctx).data,
                 'spouse': PersonSerializer(data['spouse'], context=ser_ctx).data if data['spouse'] else None,
                 'father_person': PersonSerializer(data['father_person'], context=ser_ctx).data if data['father_person'] else None,
                 'mother_person': PersonSerializer(data['mother_person'], context=ser_ctx).data if data['mother_person'] else None,
+                'father_parent': {'id': father_parent.id, 'name': father_parent.name or ''} if father_parent else None,
+                'mother_parent': {'id': mother_parent.id, 'name': mother_parent.name or ''} if mother_parent else None,
+                'is_parent': data['is_parent'],
+                'unlinked_parents': [
+                    {'id': p.id, 'name': p.name or ''}
+                    for p in data['unlinked_parents']
+                ],
                 'siblings': PersonSerializer(data['siblings'], many=True, context=ser_ctx).data,
                 'children': PersonSerializer(data['children'], many=True, context=ser_ctx).data,
                 'accessible_people': PersonSerializer(data['accessible_people'], many=True, context=ser_ctx).data,
             }
+        )
+
+
+class ConvertParentToPersonAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        parent = get_object_or_404(Parent, pk=pk)
+        relation = str(request.data.get('relation') or '').strip()
+        member, created = convert_parent_to_person(request.user, parent, relation=relation)
+        return Response(
+            {
+                'created': created,
+                'person': PersonSerializer(member, context={'request': request}).data,
+            },
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class ConvertPersonToParentAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        parent_person = get_object_or_404(accessible_people_qs(request.user), pk=pk)
+        role = str(request.data.get('role') or 'father').strip()
+        raw_child_ids = request.data.get('child_ids') or []
+        if not isinstance(raw_child_ids, list):
+            raise ValidationError({'child_ids': 'Expected a list of child member IDs.'})
+        child_ids = []
+        for cid in raw_child_ids:
+            try:
+                child_ids.append(int(cid))
+            except (TypeError, ValueError) as exc:
+                raise ValidationError({'child_ids': 'Invalid child ID.'}) from exc
+        parent_obj = convert_person_to_parent(
+            request.user,
+            parent_person,
+            role=role,
+            child_ids=child_ids,
+        )
+        return Response(
+            {
+                'detail': 'Member enabled as Parent.',
+                'parent': {'id': parent_obj.id, 'name': parent_obj.name or ''},
+                'person': PersonSerializer(parent_person, context={'request': request}).data,
+            },
+            status=status.HTTP_200_OK,
         )
 
 

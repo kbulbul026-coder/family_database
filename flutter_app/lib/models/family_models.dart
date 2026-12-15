@@ -69,10 +69,13 @@ class PersonModel {
   final String relationDisplay;
   final int? spouseId;
   final String spouseDisplay;
+  final int? fatherPersonId;
   final int? fatherId;
   final String fatherDisplay;
+  final int? motherPersonId;
   final int? motherId;
   final String motherDisplay;
+  final bool isParent;
   final String phone;
   final String? dob;
   final String vaccine;
@@ -87,10 +90,13 @@ class PersonModel {
     this.relationDisplay = '',
     this.spouseId,
     this.spouseDisplay = '',
+    this.fatherPersonId,
     this.fatherId,
     required this.fatherDisplay,
+    this.motherPersonId,
     this.motherId,
     required this.motherDisplay,
+    this.isParent = false,
     required this.phone,
     this.dob,
     required this.vaccine,
@@ -106,10 +112,13 @@ class PersonModel {
         relationDisplay: _asStr(json['relation_display']),
         spouseId: _asNullableInt(json['spouse']),
         spouseDisplay: _asStr(json['spouse_display']),
+        fatherPersonId: _asNullableInt(json['father_person']),
         fatherId: _asNullableInt(json['father']),
         fatherDisplay: _asStr(json['father_display']),
+        motherPersonId: _asNullableInt(json['mother_person']),
         motherId: _asNullableInt(json['mother']),
         motherDisplay: _asStr(json['mother_display']),
+        isParent: _asBool(json['is_parent']),
         phone: _asStr(json['phone']),
         dob: _asNullableStr(json['dob']),
         vaccine: _asStr(json['vaccine']),
@@ -125,10 +134,13 @@ class PersonModel {
         'relation_display': relationDisplay,
         'spouse': spouseId,
         'spouse_display': spouseDisplay,
+        'father_person': fatherPersonId,
         'father': fatherId,
         'father_display': fatherDisplay,
+        'mother_person': motherPersonId,
         'mother': motherId,
         'mother_display': motherDisplay,
+        'is_parent': isParent,
         'phone': phone,
         'dob': dob,
         'vaccine': vaccine,
@@ -513,11 +525,27 @@ class MemberDashboard {
       };
 }
 
+class ParentRef {
+  final int id;
+  final String name;
+
+  const ParentRef({required this.id, required this.name});
+
+  factory ParentRef.fromJson(Map<String, dynamic> json) => ParentRef(
+        id: _asInt(json['id']),
+        name: _asStr(json['name']),
+      );
+}
+
 class FamilyTreeData {
   final PersonModel person;
   final PersonModel? spouse;
   final PersonModel? fatherPerson;
   final PersonModel? motherPerson;
+  final ParentRef? fatherParent;
+  final ParentRef? motherParent;
+  final bool isParent;
+  final List<ParentRef> unlinkedParents;
   final List<PersonModel> siblings;
   final List<PersonModel> children;
   final List<PersonModel> accessiblePeople;
@@ -527,6 +555,10 @@ class FamilyTreeData {
     this.spouse,
     this.fatherPerson,
     this.motherPerson,
+    this.fatherParent,
+    this.motherParent,
+    this.isParent = false,
+    this.unlinkedParents = const [],
     required this.siblings,
     required this.children,
     required this.accessiblePeople,
@@ -543,6 +575,16 @@ class FamilyTreeData {
         motherPerson: json['mother_person'] is Map<String, dynamic>
             ? PersonModel.fromJson(json['mother_person'] as Map<String, dynamic>)
             : null,
+        fatherParent: json['father_parent'] is Map<String, dynamic>
+            ? ParentRef.fromJson(json['father_parent'] as Map<String, dynamic>)
+            : null,
+        motherParent: json['mother_parent'] is Map<String, dynamic>
+            ? ParentRef.fromJson(json['mother_parent'] as Map<String, dynamic>)
+            : null,
+        isParent: _asBool(json['is_parent']),
+        unlinkedParents: (json['unlinked_parents'] as List<dynamic>? ?? [])
+            .map((e) => ParentRef.fromJson(e as Map<String, dynamic>))
+            .toList(),
         siblings: (json['siblings'] as List<dynamic>? ?? [])
             .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
             .toList(),

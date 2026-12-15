@@ -12,7 +12,12 @@ from .models import (
     Special,
     normalize_and_validate_id_number,
 )
-from .services import accessible_people_qs, resolve_parent as _resolve_parent, sync_person_relationships
+from .services import (
+    accessible_people_qs,
+    ensure_parent_for_person,
+    resolve_parent as _resolve_parent,
+    sync_person_relationships,
+)
 
 
 class DateInput(forms.DateInput):
@@ -136,8 +141,10 @@ class ProfileUpdateForm(forms.ModelForm):
             'relation',
             'spouse',
             'image',
+            'father_person',
             'father',
             'father_name',
+            'mother_person',
             'mother',
             'mother_name',
             'phone',
@@ -154,21 +161,33 @@ class ProfileUpdateForm(forms.ModelForm):
         self._previous_spouse_id = self.instance.spouse_id if self.instance and self.instance.pk else None
         if 'relation' in self.fields:
             self.fields['relation'].required = False
-        if 'spouse' in self.fields:
-            if user is not None:
-                qs = accessible_people_qs(user).order_by('name', 'id')
-                if self.instance and self.instance.pk:
-                    qs = qs.exclude(pk=self.instance.pk)
-                self.fields['spouse'].queryset = qs
-            else:
-                self.fields['spouse'].queryset = Person.objects.none()
-            self.fields['spouse'].required = False
-            self.fields['spouse'].empty_label = '--- None ---'
+        if user is not None:
+            qs = accessible_people_qs(user).order_by('name', 'id')
+            if self.instance and self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+        else:
+            qs = Person.objects.none()
+
+        for field_name, empty_label in (
+            ('spouse', '--- None ---'),
+            ('father_person', '--- Select Family Member as Father (optional) ---'),
+            ('mother_person', '--- Select Family Member as Mother (optional) ---'),
+        ):
+            if field_name in self.fields:
+                self.fields[field_name].queryset = qs
+                self.fields[field_name].required = False
+                self.fields[field_name].empty_label = empty_label
 
     def save(self, commit=True):
         person = super().save(commit=False)
-        person.father = _resolve_parent(self.cleaned_data.get('father_name'), self.cleaned_data.get('father'))
-        person.mother = _resolve_parent(self.cleaned_data.get('mother_name'), self.cleaned_data.get('mother'))
+        if person.father_person_id:
+            person.father = ensure_parent_for_person(person.father_person)
+        else:
+            person.father = _resolve_parent(self.cleaned_data.get('father_name'), self.cleaned_data.get('father'))
+        if person.mother_person_id:
+            person.mother = ensure_parent_for_person(person.mother_person)
+        else:
+            person.mother = _resolve_parent(self.cleaned_data.get('mother_name'), self.cleaned_data.get('mother'))
         if commit:
             person.save()
             sync_person_relationships(self.user, person, previous_spouse_id=self._previous_spouse_id)

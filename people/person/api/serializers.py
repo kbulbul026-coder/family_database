@@ -11,11 +11,18 @@ from person.models import (
     Education,
     Identy,
     Jharsewa,
+    Parent,
     Person,
     Special,
     normalize_and_validate_id_number,
 )
-from person.services import get_user_person, resolve_parent, sync_person_relationships, user_can_access_person
+from person.services import (
+    ensure_parent_for_person,
+    get_user_person,
+    resolve_parent,
+    sync_person_relationships,
+    user_can_access_person,
+)
 
 
 def _protected_doc_url(kind, pk, field_name, file_field):
@@ -99,6 +106,7 @@ class PersonSerializer(serializers.ModelSerializer):
     mother_display = serializers.CharField(source='mother.name', read_only=True, default='')
     relation_display = serializers.CharField(source='get_relation_display', read_only=True, default='')
     spouse_display = serializers.SerializerMethodField()
+    is_parent = serializers.SerializerMethodField()
     vaccine_display = serializers.CharField(source='get_vaccine_display', read_only=True, default='')
     image_url = serializers.SerializerMethodField()
     is_own_account = serializers.SerializerMethodField()
@@ -114,12 +122,15 @@ class PersonSerializer(serializers.ModelSerializer):
             'relation_display',
             'spouse',
             'spouse_display',
+            'father_person',
             'father',
             'father_name',
             'father_display',
+            'mother_person',
             'mother',
             'mother_name',
             'mother_display',
+            'is_parent',
             'phone',
             'dob',
             'vaccine',
@@ -135,6 +146,9 @@ class PersonSerializer(serializers.ModelSerializer):
             return obj.spouse.name or str(obj.spouse.django_username or f'Member #{obj.spouse_id}')
         return ''
 
+    def get_is_parent(self, obj):
+        return Parent.objects.filter(person=obj).exists()
+
     def get_image_url(self, obj):
         return _protected_doc_url('person', obj.pk, 'image', obj.image)
 
@@ -142,23 +156,38 @@ class PersonSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         return bool(request and obj.django_username_id == request.user.id)
 
-    def validate_spouse(self, value):
+    def _validate_related_person(self, value, label):
         if value is None:
             return None
         if self.instance and value.pk == self.instance.pk:
-            raise serializers.ValidationError('A member cannot be set as their own spouse.')
+            raise serializers.ValidationError(f'A member cannot be set as their own {label}.')
         request = self.context.get('request')
         if request and not user_can_access_person(request.user, value):
-            raise serializers.ValidationError('You do not have access to the selected spouse profile.')
+            raise serializers.ValidationError(f'You do not have access to the selected {label} profile.')
         return value
+
+    def validate_spouse(self, value):
+        return self._validate_related_person(value, 'spouse')
+
+    def validate_father_person(self, value):
+        return self._validate_related_person(value, 'father')
+
+    def validate_mother_person(self, value):
+        return self._validate_related_person(value, 'mother')
 
     def _apply_parents(self, validated_data, instance=None):
         father_typed = validated_data.pop('father_name', None)
         mother_typed = validated_data.pop('mother_name', None)
-        if father_typed is not None or 'father' in validated_data:
+        father_person = validated_data.get('father_person', instance.father_person if instance else None)
+        mother_person = validated_data.get('mother_person', instance.mother_person if instance else None)
+        if father_person is not None:
+            validated_data['father'] = ensure_parent_for_person(father_person)
+        elif father_typed is not None or 'father' in validated_data:
             selected = validated_data.get('father', instance.father if instance else None)
             validated_data['father'] = resolve_parent(father_typed, selected)
-        if mother_typed is not None or 'mother' in validated_data:
+        if mother_person is not None:
+            validated_data['mother'] = ensure_parent_for_person(mother_person)
+        elif mother_typed is not None or 'mother' in validated_data:
             selected = validated_data.get('mother', instance.mother if instance else None)
             validated_data['mother'] = resolve_parent(mother_typed, selected)
         return validated_data

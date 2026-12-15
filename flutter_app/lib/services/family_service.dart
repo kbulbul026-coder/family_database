@@ -158,6 +158,32 @@ class FamilyService {
     }
   }
 
+  Future<PersonModel> convertParentToPerson(int parentId, {String relation = ''}) async {
+    final data = await api.requestJson(
+      'POST',
+      '/api/parents/$parentId/convert/',
+      body: {
+        if (relation.isNotEmpty) 'relation': relation,
+      },
+    ) as Map<String, dynamic>;
+    return PersonModel.fromJson(data['person'] as Map<String, dynamic>);
+  }
+
+  Future<void> convertPersonToParent(
+    int personId, {
+    String role = 'father',
+    List<int> childIds = const [],
+  }) async {
+    await api.requestJson(
+      'POST',
+      '/api/people/$personId/convert-to-parent/',
+      body: {
+        'role': role,
+        'child_ids': childIds,
+      },
+    );
+  }
+
   Future<List<ExpiringAlert>> fetchAllExpiringAlerts() async {
     try {
       final data = await api.requestJson('GET', '/api/alerts/expiring/?days=30') as Map<String, dynamic>;

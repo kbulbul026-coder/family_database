@@ -5,6 +5,8 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from .views import (
     ActivityLogAPIView,
     ChoicesAPIView,
+    ConvertParentToPersonAPIView,
+    ConvertPersonToParentAPIView,
     CustomTokenObtainPairView,
     EducationViewSet,
     ExpiringAlertsAPIView,
@@ -40,6 +42,8 @@ urlpatterns = [
     path('dashboard/', PersonDashboardAPIView.as_view(), name='api_my_dashboard'),
     path('people/<int:pk>/dashboard/', PersonDashboardAPIView.as_view(), name='api_person_dashboard'),
     path('people/<int:pk>/family-tree/', FamilyTreeAPIView.as_view(), name='api_person_family_tree'),
+    path('people/<int:pk>/convert-to-parent/', ConvertPersonToParentAPIView.as_view(), name='api_convert_person_to_parent'),
+    path('parents/<int:pk>/convert/', ConvertParentToPersonAPIView.as_view(), name='api_convert_parent_to_person'),
     path('people/<int:pk>/export-zip/', PersonExportZipAPIView.as_view(), name='api_person_export_zip'),
     path('family-tree/', FamilyTreeAPIView.as_view(), name='api_family_tree'),
 

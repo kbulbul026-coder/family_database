@@ -178,14 +178,165 @@ def build_person_dashboard_context(user, person):
     }
 
 
+def ensure_parent_for_person(person):
+    """Ensure `person` has a linked Parent record so every Person can act as a Parent."""
+    if not person or not person.pk:
+        return None
+    existing = Parent.objects.filter(person=person).first()
+    if existing:
+        target_name = (person.name or f'Member #{person.pk}').strip()
+        if existing.name != target_name:
+            existing.name = target_name
+            existing.save(update_fields=['name'])
+        return existing
+    return Parent.objects.create(
+        name=(person.name or f'Member #{person.pk}').strip(),
+        person=person,
+    )
+
+
+def convert_parent_to_person(user, parent, *, relation=''):
+    """Convert an unlinked Parent record into a full Person profile and link all accessible children."""
+    accessible = accessible_people_qs(user)
+    if not user.is_superuser and not accessible.filter(Q(father=parent) | Q(mother=parent)).exists():
+        raise Http404('Parent record not found.')
+
+    if parent.person_id and user_can_access_person(user, parent.person):
+        member = parent.person
+        created = False
+    else:
+        clean_name = (parent.name or f'Parent #{parent.pk}').strip()
+        existing_same_name = accessible.filter(name__iexact=clean_name).first() if clean_name else None
+        if existing_same_name is not None:
+            member = existing_same_name
+            created = False
+        else:
+            inferred_relation = (relation or '').strip()
+            if not inferred_relation and user and getattr(user, 'is_authenticated', False):
+                primary = Person.objects.filter(django_username=user).first()
+                if primary:
+                    if primary.father_id == parent.pk:
+                        inferred_relation = 'father'
+                    elif primary.mother_id == parent.pk:
+                        inferred_relation = 'mother'
+            member = Person.objects.create(
+                name=clean_name,
+                managed_by=user if getattr(user, 'is_authenticated', False) else None,
+                relation=inferred_relation if inferred_relation in dict(Person.RELATION_CHOICES) else '',
+            )
+            created = True
+
+    # Attach Parent -> Person safely without leaking across unrelated users.
+    inaccessible_refs = (
+        Person.objects.exclude(pk__in=accessible.values('pk'))
+        .filter(Q(father=parent) | Q(mother=parent))
+        .exists()
+    )
+    if (
+        parent.person_id is None
+        and not inaccessible_refs
+        and not Parent.objects.filter(person=member).exclude(pk=parent.pk).exists()
+    ):
+        parent.person = member
+        if member.name and parent.name != member.name:
+            parent.name = member.name
+            parent.save(update_fields=['person', 'name'])
+        else:
+            parent.save(update_fields=['person'])
+        target_parent = parent
+    else:
+        target_parent = ensure_parent_for_person(member)
+
+    for child in accessible.filter(father=parent).exclude(pk=member.pk):
+        child.father_person = member
+        child.father = target_parent
+        child.save(update_fields=['father_person', 'father'])
+
+    for child in accessible.filter(mother=parent).exclude(pk=member.pk):
+        child.mother_person = member
+        child.mother = target_parent
+        child.save(update_fields=['mother_person', 'mother'])
+
+    if created:
+        log_activity(user, member, 'create', f'Converted parent "{member.name}" to member profile')
+    else:
+        log_activity(user, member, 'update', f'Linked parent "{member.name}" to member profile')
+    return member, created
+
+
+def convert_person_to_parent(user, parent_person, *, role='father', child_ids=None):
+    """Register any Person as a Parent and optionally link selected accessible children."""
+    if not user_can_access_person(user, parent_person):
+        raise Http404('Family member not found.')
+
+    parent_obj = ensure_parent_for_person(parent_person)
+    clean_role = 'mother' if (role or '').strip().lower() == 'mother' else 'father'
+
+    if child_ids:
+        accessible = accessible_people_qs(user)
+        for child in accessible.filter(pk__in=child_ids).exclude(pk=parent_person.pk):
+            if clean_role == 'mother':
+                child.mother_person = parent_person
+                child.mother = parent_obj
+                child.save(update_fields=['mother_person', 'mother'])
+            else:
+                child.father_person = parent_person
+                child.father = parent_obj
+                child.save(update_fields=['father_person', 'father'])
+            sync_person_relationships(user, child)
+
+    log_activity(
+        user,
+        parent_person,
+        'update',
+        f'Enabled {parent_person.name or parent_person.pk} as Parent ({clean_role})',
+    )
+    return parent_obj
+
+
 def sync_person_relationships(user, person, *, previous_spouse_id=None):
-    """Synchronize bidirectional spouse links and primary parent links when saving a Person."""
+    """Synchronize spouse links, parent<->person links, and primary parent links when saving a Person."""
     if not person or not person.pk:
         return
 
+    fields_to_save = []
     if person.spouse_id == person.pk:
         person.spouse = None
-        person.save(update_fields=['spouse'])
+        fields_to_save.append('spouse')
+    if person.father_person_id == person.pk:
+        person.father_person = None
+        fields_to_save.append('father_person')
+    if person.mother_person_id == person.pk:
+        person.mother_person = None
+        fields_to_save.append('mother_person')
+
+    if person.father_person_id and user_can_access_person(user, person.father_person):
+        father_parent = ensure_parent_for_person(person.father_person)
+        if father_parent and person.father_id != father_parent.pk:
+            person.father = father_parent
+            fields_to_save.append('father')
+    elif person.father_id and person.father and person.father.person_id:
+        if user_can_access_person(user, person.father.person) and person.father_person_id != person.father.person_id:
+            person.father_person = person.father.person
+            fields_to_save.append('father_person')
+
+    if person.mother_person_id and user_can_access_person(user, person.mother_person):
+        mother_parent = ensure_parent_for_person(person.mother_person)
+        if mother_parent and person.mother_id != mother_parent.pk:
+            person.mother = mother_parent
+            fields_to_save.append('mother')
+    elif person.mother_id and person.mother and person.mother.person_id:
+        if user_can_access_person(user, person.mother.person) and person.mother_person_id != person.mother.person_id:
+            person.mother_person = person.mother.person
+            fields_to_save.append('mother_person')
+
+    if fields_to_save:
+        person.save(update_fields=list(dict.fromkeys(fields_to_save)))
+
+    linked_parent = Parent.objects.filter(person=person).first()
+    if linked_parent and person.name and linked_parent.name != person.name:
+        linked_parent.name = person.name
+        linked_parent.save(update_fields=['name'])
 
     if previous_spouse_id and previous_spouse_id != person.spouse_id:
         old_spouse = Person.objects.filter(pk=previous_spouse_id, spouse_id=person.pk).first()
@@ -210,12 +361,28 @@ def sync_person_relationships(user, person, *, previous_spouse_id=None):
                     if primary_person.spouse_id != person.pk:
                         primary_person.spouse = person
                         primary_person.save(update_fields=['spouse'])
-            elif person.relation == 'father' and person.name and not primary_person.father_id:
-                primary_person.father = resolve_parent(person.name, None)
-                primary_person.save(update_fields=['father'])
-            elif person.relation == 'mother' and person.name and not primary_person.mother_id:
-                primary_person.mother = resolve_parent(person.name, None)
-                primary_person.save(update_fields=['mother'])
+            elif person.relation == 'father' and person.name:
+                father_parent = ensure_parent_for_person(person)
+                primary_updates = []
+                if not primary_person.father_person_id:
+                    primary_person.father_person = person
+                    primary_updates.append('father_person')
+                if not primary_person.father_id and father_parent:
+                    primary_person.father = father_parent
+                    primary_updates.append('father')
+                if primary_updates:
+                    primary_person.save(update_fields=primary_updates)
+            elif person.relation == 'mother' and person.name:
+                mother_parent = ensure_parent_for_person(person)
+                primary_updates = []
+                if not primary_person.mother_person_id:
+                    primary_person.mother_person = person
+                    primary_updates.append('mother_person')
+                if not primary_person.mother_id and mother_parent:
+                    primary_person.mother = mother_parent
+                    primary_updates.append('mother')
+                if primary_updates:
+                    primary_person.save(update_fields=primary_updates)
 
 
 def _resolve_spouse_for_tree(accessible, person):
@@ -238,24 +405,45 @@ def _resolve_spouse_for_tree(accessible, person):
     return None
 
 
+def _resolve_parent_person_for_tree(accessible, person, role):
+    """Resolve an accessible Person profile for `person`'s father or mother."""
+    parent_person_id = person.father_person_id if role == 'father' else person.mother_person_id
+    parent_obj = person.father if role == 'father' else person.mother
+
+    if parent_person_id:
+        direct = accessible.filter(pk=parent_person_id).exclude(pk=person.pk).first()
+        if direct is not None:
+            return direct
+    if parent_obj and parent_obj.person_id:
+        via_parent = accessible.filter(pk=parent_obj.person_id).exclude(pk=person.pk).first()
+        if via_parent is not None:
+            return via_parent
+    if parent_obj and parent_obj.name:
+        by_name = accessible.filter(name__iexact=parent_obj.name).exclude(pk=person.pk).first()
+        if by_name is not None:
+            return by_name
+    if person.django_username_id:
+        return (
+            accessible.filter(managed_by_id=person.django_username_id, relation=role)
+            .exclude(pk=person.pk)
+            .first()
+        )
+    return None
+
+
 def get_family_tree_data(user, person):
-    """Return spouse, parent profiles, siblings, children, and accessible_people for a Person."""
+    """Return spouse, parent profiles, convertible parent records, siblings, and related children."""
     accessible = accessible_people_qs(user)
     spouse = _resolve_spouse_for_tree(accessible, person)
 
-    father_person = None
-    if person.father and person.father.name:
-        father_person = accessible.filter(name__iexact=person.father.name).exclude(pk=person.pk).first()
-    if father_person is None and person.django_username_id:
-        father_person = accessible.filter(managed_by_id=person.django_username_id, relation='father').exclude(pk=person.pk).first()
-
-    mother_person = None
-    if person.mother and person.mother.name:
-        mother_person = accessible.filter(name__iexact=person.mother.name).exclude(pk=person.pk).first()
-    if mother_person is None and person.django_username_id:
-        mother_person = accessible.filter(managed_by_id=person.django_username_id, relation='mother').exclude(pk=person.pk).first()
+    father_person = _resolve_parent_person_for_tree(accessible, person, 'father')
+    mother_person = _resolve_parent_person_for_tree(accessible, person, 'mother')
 
     siblings_q = Q()
+    if person.father_person_id:
+        siblings_q |= Q(father_person_id=person.father_person_id)
+    if person.mother_person_id:
+        siblings_q |= Q(mother_person_id=person.mother_person_id)
     if person.father_id:
         siblings_q |= Q(father_id=person.father_id)
     if person.mother_id:
@@ -267,20 +455,37 @@ def get_family_tree_data(user, person):
         else Person.objects.none()
     )
 
-    children_q = Q()
+    children_q = (
+        Q(father_person_id=person.pk)
+        | Q(mother_person_id=person.pk)
+        | Q(father__person_id=person.pk)
+        | Q(mother__person_id=person.pk)
+    )
     if person.name:
         children_q |= Q(father__name__iexact=person.name) | Q(mother__name__iexact=person.name)
-    if spouse and spouse.name:
-        children_q |= Q(father__name__iexact=spouse.name) | Q(mother__name__iexact=spouse.name)
+    if spouse:
+        children_q |= (
+            Q(father_person_id=spouse.pk)
+            | Q(mother_person_id=spouse.pk)
+            | Q(father__person_id=spouse.pk)
+            | Q(mother__person_id=spouse.pk)
+        )
+        if spouse.name:
+            children_q |= Q(father__name__iexact=spouse.name) | Q(mother__name__iexact=spouse.name)
     if person.django_username_id:
         children_q |= Q(managed_by_id=person.django_username_id, relation__in=['son', 'daughter'])
     elif spouse and spouse.django_username_id:
         children_q |= Q(managed_by_id=spouse.django_username_id, relation__in=['son', 'daughter'])
 
-    children = (
-        accessible.filter(children_q).exclude(pk=person.pk).distinct()
-        if children_q
-        else Person.objects.none()
+    children = accessible.filter(children_q).exclude(pk=person.pk).distinct()
+
+    unlinked_parents = (
+        Parent.objects.filter(person__isnull=True)
+        .filter(Q(beta__in=accessible) | Q(child__in=accessible))
+        .exclude(name__isnull=True)
+        .exclude(name='')
+        .distinct()
+        .order_by('name')
     )
 
     return {
@@ -288,6 +493,10 @@ def get_family_tree_data(user, person):
         'spouse': spouse,
         'father_person': father_person,
         'mother_person': mother_person,
+        'father_parent': person.father if (person.father_id and father_person is None) else None,
+        'mother_parent': person.mother if (person.mother_id and mother_person is None) else None,
+        'is_parent': Parent.objects.filter(person=person).exists() or children.exists(),
+        'unlinked_parents': unlinked_parents,
         'siblings': siblings,
         'children': children,
         'accessible_people': accessible.order_by('name', 'id'),

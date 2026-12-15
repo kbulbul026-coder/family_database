@@ -290,6 +290,14 @@ Future<bool> showPersonFormSheet(
   if (spouseId != null && !spouseChoices.any((p) => p.id == spouseId)) {
     spouseId = null;
   }
+  int? fatherPersonId = existing?.fatherPersonId;
+  if (fatherPersonId != null && !spouseChoices.any((p) => p.id == fatherPersonId)) {
+    fatherPersonId = null;
+  }
+  int? motherPersonId = existing?.motherPersonId;
+  if (motherPersonId != null && !spouseChoices.any((p) => p.id == motherPersonId)) {
+    motherPersonId = null;
+  }
   File? photo;
   var saving = false;
   String? error;
@@ -345,6 +353,60 @@ Future<bool> showPersonFormSheet(
                   ],
                   onChanged: (v) => setState(() => spouseId = v),
                 ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int?>(
+                  value: fatherPersonId,
+                  decoration: const InputDecoration(
+                    labelText: 'Father (Existing Member Profile)',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem<int?>(value: null, child: Text('Type name below instead')),
+                    ...spouseChoices.map(
+                      (p) => DropdownMenuItem<int?>(
+                        value: p.id,
+                        child: Text(
+                          p.name.isNotEmpty ? p.name : 'Member #${p.id}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    setState(() => fatherPersonId = v);
+                    if (v != null) {
+                      final chosen = spouseChoices.firstWhere((p) => p.id == v);
+                      if (chosen.name.isNotEmpty) fatherCtrl.text = chosen.name;
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int?>(
+                  value: motherPersonId,
+                  decoration: const InputDecoration(
+                    labelText: 'Mother (Existing Member Profile)',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem<int?>(value: null, child: Text('Type name below instead')),
+                    ...spouseChoices.map(
+                      (p) => DropdownMenuItem<int?>(
+                        value: p.id,
+                        child: Text(
+                          p.name.isNotEmpty ? p.name : 'Member #${p.id}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    setState(() => motherPersonId = v);
+                    if (v != null) {
+                      final chosen = spouseChoices.firstWhere((p) => p.id == v);
+                      if (chosen.name.isNotEmpty) motherCtrl.text = chosen.name;
+                    }
+                  },
+                ),
               ],
               const SizedBox(height: 10),
               TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone Number', border: OutlineInputBorder())),
@@ -385,6 +447,8 @@ Future<bool> showPersonFormSheet(
                             'name': nameCtrl.text.trim(),
                             'relation': relation,
                             'spouse': spouseId?.toString() ?? '',
+                            'father_person': fatherPersonId?.toString() ?? '',
+                            'mother_person': motherPersonId?.toString() ?? '',
                             'phone': phoneCtrl.text.trim(),
                             'father_name': fatherCtrl.text.trim(),
                             'mother_name': motherCtrl.text.trim(),

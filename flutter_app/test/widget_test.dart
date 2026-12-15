@@ -361,7 +361,7 @@ void main() {
     expect(find.text('Remove original entry after moving'), findsOneWidget);
   });
 
-  test('FamilyTreeData parses spouse, fatherPerson, motherPerson, and relation fields', () {
+  test('FamilyTreeData parses spouse, parent conversion refs, and related children', () {
     final tree = FamilyTreeData.fromJson(const {
       'person': {
         'id': 1,
@@ -370,6 +370,7 @@ void main() {
         'relation_display': 'Self (Primary)',
         'spouse': 2,
         'spouse_display': 'Sunita',
+        'is_parent': true,
       },
       'spouse': {
         'id': 2,
@@ -383,20 +384,26 @@ void main() {
         'relation': 'father',
         'relation_display': 'Father',
       },
-      'mother_person': {
-        'id': 4,
-        'name': 'Kamla',
-        'relation': 'mother',
-        'relation_display': 'Mother',
-      },
+      'mother_person': null,
+      'mother_parent': {'id': 9, 'name': 'Kamla'},
+      'is_parent': true,
+      'unlinked_parents': [
+        {'id': 9, 'name': 'Kamla'},
+      ],
       'siblings': [],
-      'children': [],
+      'children': [
+        {'id': 5, 'name': 'Aarav', 'relation': 'son', 'relation_display': 'Son'},
+      ],
       'accessible_people': [],
     });
 
     expect(tree.person.spouseDisplay, 'Sunita');
+    expect(tree.person.isParent, isTrue);
     expect(tree.spouse?.relationDisplay, 'Wife');
     expect(tree.fatherPerson?.name, 'Mohan');
-    expect(tree.motherPerson?.name, 'Kamla');
+    expect(tree.motherParent?.name, 'Kamla');
+    expect(tree.isParent, isTrue);
+    expect(tree.unlinkedParents.length, 1);
+    expect(tree.children.first.name, 'Aarav');
   });
 }

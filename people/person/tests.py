@@ -710,6 +710,56 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         self.assertContains(tree_resp, reverse('person-detail', args=[father.pk]))
         self.assertContains(tree_resp, reverse('person-detail', args=[mother.pk]))
 
+    def test_convert_parent_to_person_and_person_to_parent_family_tree(self):
+        legacy_dad = Parent.objects.create(name='Harish Chandra')
+        self.person1.father = legacy_dad
+        self.person1.save()
+        sibling = Person.objects.create(name='Vikram', managed_by=self.user1, father=legacy_dad)
+
+        self.client.force_login(self.user1)
+
+        # 1. Convert Parent -> Person profile; both children auto-link and show in tree
+        conv_resp = self.client.post(
+            reverse('convert-parent-to-person', args=[legacy_dad.pk]),
+            {'relation': 'father'},
+        )
+        dad_person = Person.objects.get(managed_by=self.user1, name='Harish Chandra')
+        self.assertRedirects(conv_resp, reverse('family-tree-person', args=[dad_person.pk]))
+        self.person1.refresh_from_db()
+        sibling.refresh_from_db()
+        self.assertEqual(self.person1.father_person_id, dad_person.pk)
+        self.assertEqual(sibling.father_person_id, dad_person.pk)
+
+        dad_tree = self.client.get(reverse('family-tree-person', args=[dad_person.pk]))
+        self.assertEqual(dad_tree.status_code, 200)
+        self.assertContains(dad_tree, 'Alice')
+        self.assertContains(dad_tree, 'Vikram')
+
+        # 2. Convert any Person -> Parent and link child directly
+        child = Person.objects.create(name='Ananya', managed_by=self.user1)
+        p2p_resp = self.client.post(
+            reverse('convert-person-to-parent', args=[self.person1.pk]),
+            {'role': 'father', 'child_ids': [str(child.pk)]},
+        )
+        self.assertRedirects(p2p_resp, reverse('family-tree-person', args=[self.person1.pk]))
+        child.refresh_from_db()
+        self.assertEqual(child.father_person_id, self.person1.pk)
+
+        alice_tree = self.client.get(reverse('family-tree'))
+        self.assertContains(alice_tree, 'Ananya')
+        self.assertContains(alice_tree, 'Parent Enabled')
+
+        # 3. IDOR: user2 cannot convert user1's Parent or Person
+        self.client.force_login(self.user2)
+        self.assertEqual(
+            self.client.post(reverse('convert-parent-to-person', args=[legacy_dad.pk])).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post(reverse('convert-person-to-parent', args=[self.person1.pk])).status_code,
+            404,
+        )
+
 
 
 

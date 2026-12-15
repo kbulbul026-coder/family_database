@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import Education, Identy, Jharsewa, Person, Special
+from .models import Education, Identy, Jharsewa, Parent, Person, Special
 
 
 class FamilyDigilockerApiTests(APITestCase):
@@ -445,3 +445,62 @@ class FamilyDigilockerApiTests(APITestCase):
         self.assertEqual(tree_res.data['spouse']['name'], 'Priya')
         self.assertEqual(tree_res.data['father_person']['name'], 'Suresh')
         self.assertEqual(tree_res.data['mother_person']['name'], 'Meena')
+
+    def test_api_convert_parent_to_person_and_person_to_parent(self):
+        self._auth_as('api_alice')
+
+        # 1. Parent -> Person conversion links related children
+        legacy_mom = Parent.objects.create(name='Shanti Devi')
+        self.person1.mother = legacy_mom
+        self.person1.save()
+        sister = Person.objects.create(name='Neha', managed_by=self.user1, mother=legacy_mom)
+
+        conv_res = self.client.post(
+            reverse('api_convert_parent_to_person', args=[legacy_mom.pk]),
+            {'relation': 'mother'},
+            format='json',
+        )
+        self.assertEqual(conv_res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(conv_res.data['created'])
+        mom_id = conv_res.data['person']['id']
+
+        mom_tree = self.client.get(reverse('api_person_family_tree', args=[mom_id]))
+        self.assertEqual(mom_tree.status_code, status.HTTP_200_OK)
+        self.assertTrue(mom_tree.data['is_parent'])
+        mom_children = {c['name'] for c in mom_tree.data['children']}
+        self.assertEqual(mom_children, {self.person1.name, 'Neha'})
+
+        # 2. Person -> Parent conversion and direct father_person child creation
+        son = Person.objects.create(name='Kabir', managed_by=self.user1)
+        p2p_res = self.client.post(
+            reverse('api_convert_person_to_parent', args=[self.person1.pk]),
+            {'role': 'father', 'child_ids': [son.pk]},
+            format='json',
+        )
+        self.assertEqual(p2p_res.status_code, status.HTTP_200_OK)
+
+        daughter_res = self.client.post(
+            reverse('api-people-list'),
+            {'name': 'Diya', 'relation': 'daughter', 'father_person': self.person1.pk},
+            format='json',
+        )
+        self.assertEqual(daughter_res.status_code, status.HTTP_201_CREATED)
+
+        alice_tree = self.client.get(reverse('api_family_tree'))
+        self.assertEqual(alice_tree.status_code, status.HTTP_200_OK)
+        alice_children = {c['name'] for c in alice_tree.data['children']}
+        self.assertEqual(alice_children, {'Kabir', 'Diya'})
+
+        daughter_tree = self.client.get(reverse('api_person_family_tree', args=[daughter_res.data['id']]))
+        self.assertEqual(daughter_tree.data['father_person']['id'], self.person1.pk)
+
+        # 3. IDOR: Bob cannot convert Alice's Parent or Person
+        self._auth_as('api_bob')
+        self.assertEqual(
+            self.client.post(reverse('api_convert_parent_to_person', args=[legacy_mom.pk])).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            self.client.post(reverse('api_convert_person_to_parent', args=[self.person1.pk])).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )

@@ -19,7 +19,15 @@
       <div class="text-muted small">Father</div>
       {% if father_person %}
         <strong><a href="{% url 'family-tree-person' father_person.id %}">{{ father_person.name|default:father_person.django_username }}</a></strong>
-        <div class="mt-1"><a href="{% url 'person-detail' father_person.id %}" class="btn btn-xs btn-sm btn-outline-secondary">View Docs</a></div>
+        <div class="mt-1"><a href="{% url 'person-detail' father_person.id %}" class="btn btn-sm btn-outline-secondary">View Docs</a></div>
+      {% elif father_parent %}
+        <strong>{{ father_parent.name }}</strong>
+        <form method="post" action="{% url 'convert-parent-to-person' father_parent.id %}" class="mt-2">
+          {% csrf_token %}
+          <input type="hidden" name="relation" value="father">
+          <input type="hidden" name="next" value="{% url 'family-tree-person' person.id %}">
+          <button type="submit" class="btn btn-sm btn-outline-success">Convert Parent &rarr; Person Profile</button>
+        </form>
       {% else %}
         <strong>{{ person.father|default:"Not set" }}</strong>
       {% endif %}
@@ -28,7 +36,15 @@
       <div class="text-muted small">Mother</div>
       {% if mother_person %}
         <strong><a href="{% url 'family-tree-person' mother_person.id %}">{{ mother_person.name|default:mother_person.django_username }}</a></strong>
-        <div class="mt-1"><a href="{% url 'person-detail' mother_person.id %}" class="btn btn-xs btn-sm btn-outline-secondary">View Docs</a></div>
+        <div class="mt-1"><a href="{% url 'person-detail' mother_person.id %}" class="btn btn-sm btn-outline-secondary">View Docs</a></div>
+      {% elif mother_parent %}
+        <strong>{{ mother_parent.name }}</strong>
+        <form method="post" action="{% url 'convert-parent-to-person' mother_parent.id %}" class="mt-2">
+          {% csrf_token %}
+          <input type="hidden" name="relation" value="mother">
+          <input type="hidden" name="next" value="{% url 'family-tree-person' person.id %}">
+          <button type="submit" class="btn btn-sm btn-outline-success">Convert Parent &rarr; Person Profile</button>
+        </form>
       {% else %}
         <strong>{{ person.mother|default:"Not set" }}</strong>
       {% endif %}
@@ -90,19 +106,66 @@
 
   <div class="col-md-6 mb-3">
     <div class="card h-100">
-      <div class="card-header bg-light"><strong>Children</strong></div>
+      <div class="card-header bg-light d-flex justify-content-between align-items-center">
+        <strong>Related Children ({{ children|length }})</strong>
+        {% if is_parent %}<span class="badge bg-success">Parent Enabled</span>{% endif %}
+      </div>
       <div class="card-body">
         {% if children %}
-          <ul class="list-unstyled">
+          <ul class="list-unstyled mb-3">
             {% for child in children %}
-              <li class="mb-1"><a href="{% url 'family-tree-person' child.id %}">{{ child.name|default:child.django_username }}</a></li>
+              <li class="mb-2 d-flex align-items-center justify-content-between gap-2">
+                <span>
+                  <a href="{% url 'family-tree-person' child.id %}"><strong>{{ child.name|default:child.django_username }}</strong></a>
+                  {% if child.relation %}<span class="badge bg-info text-dark ms-1">{{ child.get_relation_display }}</span>{% endif %}
+                </span>
+                <a href="{% url 'person-detail' child.id %}" class="btn btn-sm btn-outline-secondary">Docs</a>
+              </li>
             {% endfor %}
           </ul>
         {% else %}
-          <p class="text-muted mb-0">No children linked to this name yet.</p>
+          <p class="text-muted">No children linked to this member yet.</p>
         {% endif %}
+
+        <hr>
+        <form method="post" action="{% url 'convert-person-to-parent' person.id %}">
+          {% csrf_token %}
+          <div class="fw-bold small mb-2">Convert {{ person.name|default:"Member" }} to Parent / Link Children</div>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="id_parent_role">Role as Parent</label>
+            <select class="form-select form-select-sm" name="role" id="id_parent_role">
+              <option value="father" {% if person.relation == 'father' %}selected{% endif %}>Father</option>
+              <option value="mother" {% if person.relation == 'mother' or person.relation == 'wife' %}selected{% endif %}>Mother</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small mb-1" for="id_child_ids">Select Children (hold Ctrl/Cmd for multiple)</label>
+            <select class="form-select form-select-sm" name="child_ids" id="id_child_ids" multiple size="4">
+              {% for m in accessible_people %}
+                {% if m.id != person.id %}
+                  <option value="{{ m.id }}">{{ m.name|default:m.django_username }}{% if m.relation %} ({{ m.get_relation_display }}){% endif %}</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </div>
+          <button type="submit" class="btn btn-sm btn-primary">Convert to Parent &amp; Link Children</button>
+        </form>
       </div>
     </div>
   </div>
 </div>
+
+{% if unlinked_parents %}
+<div class="card mt-3">
+  <div class="card-header bg-light"><strong>Unlinked Parents (Convert Parent Name &rarr; Full Member Profile)</strong></div>
+  <div class="card-body d-flex flex-wrap gap-2">
+    {% for p_obj in unlinked_parents %}
+      <form method="post" action="{% url 'convert-parent-to-person' p_obj.id %}" class="d-inline">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-outline-success">+ Convert &ldquo;{{ p_obj.name }}&rdquo; to Person</button>
+      </form>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
 {% endblock %}

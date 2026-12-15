@@ -20,13 +20,15 @@ from .forms import (
     UserRegisterForm,
     UserUpdateForm,
 )
-from .models import ActivityLog, Education, Identy, Jharsewa, Person, Special
+from .models import ActivityLog, Education, Identy, Jharsewa, Parent, Person, Special
 from .services import (
     _get_protected_doc_spec_and_object,
     accessible_people_qs as _accessible_people_qs,
     build_person_dashboard_context as _build_person_dashboard_context,
     build_person_export_zip_bytes,
     build_protected_document_response,
+    convert_parent_to_person,
+    convert_person_to_parent,
     detect_file_format,
     get_family_tree_data,
     get_owned_object_or_404 as _get_owned_object_or_404,
@@ -566,6 +568,35 @@ def family_tree(request, pk=None):
         person = _get_user_person(request.user)
 
     return render(request, 'person/family_tree.html', get_family_tree_data(request.user, person))
+
+
+@login_required
+def convert_parent_to_person_view(request, pk):
+    if request.method != 'POST':
+        return redirect('family-tree')
+    parent = get_object_or_404(Parent, pk=pk)
+    relation = (request.POST.get('relation') or '').strip()
+    member, created = convert_parent_to_person(request.user, parent, relation=relation)
+    if created:
+        messages.success(request, f'Converted "{member.name}" into a Member Profile and linked related children!')
+    else:
+        messages.info(request, f'Linked "{member.name}" to existing Member Profile.')
+    next_url = request.POST.get('next')
+    if next_url:
+        return redirect(next_url)
+    return redirect('family-tree-person', pk=member.pk)
+
+
+@login_required
+def convert_person_to_parent_view(request, pk):
+    if request.method != 'POST':
+        return redirect('family-tree-person', pk=pk)
+    parent_person = get_object_or_404(_accessible_people_qs(request.user), pk=pk)
+    role = (request.POST.get('role') or 'father').strip()
+    child_ids = [int(cid) for cid in request.POST.getlist('child_ids') if cid.isdigit()]
+    convert_person_to_parent(request.user, parent_person, role=role, child_ids=child_ids)
+    messages.success(request, f'{parent_person.name or "Member"} is now enabled as a Parent in the Family Tree!')
+    return redirect('family-tree-person', pk=parent_person.pk)
 
 
 @login_required
