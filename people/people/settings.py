@@ -261,11 +261,14 @@ CORS_ALLOWED_ORIGINS = [
 ]
 CORS_ALLOW_ALL_ORIGINS = DEBUG and not CORS_ALLOWED_ORIGINS
 
-FLUTTER_APP_VERSION = os.environ.get('FLUTTER_APP_VERSION', '1.0.5').strip()
+FLUTTER_APP_VERSION = os.environ.get('FLUTTER_APP_VERSION', '1.0.6').strip()
 FLUTTER_APP_UPDATED_DATE = os.environ.get('FLUTTER_APP_UPDATED_DATE', '15 Dec 2026').strip()
-FLUTTER_APP_UPDATED_TIME = os.environ.get('FLUTTER_APP_UPDATED_TIME', '03:03 PM IST').strip()
+FLUTTER_APP_UPDATED_TIME = os.environ.get('FLUTTER_APP_UPDATED_TIME', '09:53 PM IST').strip()
 TUTORIAL_VIDEO_URL = os.environ.get('TUTORIAL_VIDEO_URL', 'https://youtu.be/ws_rcdSIyjA').strip()
 FLUTTER_APP_FEATURES = [
+    'Male / Female gender assignment with gender-styled Visual Family Tree',
+    'Hand over managed family member profiles & documents to their own login',
+    'Connect login accounts mutually so family members can add each other in the Family Tree',
     'Smart format-aware viewer: automatically detects PDF vs Photo bytes for smooth in-app & web previews',
     'Built-in Hindi Video Guide link on Login, AppBar, and Settings',
     'Move uploaded files & records between family members and change document category/slot',
