@@ -125,7 +125,32 @@ class Person(models.Model):
         ('other', 'Other Relative'),
     ]
 
+    GENDER_CHOICES = [
+        ('male', 'Male'),
+        ('female', 'Female'),
+        ('other', 'Other'),
+    ]
+
+    MALE_RELATIONS = {'father', 'husband', 'son', 'brother', 'grandfather'}
+    FEMALE_RELATIONS = {'mother', 'wife', 'daughter', 'sister', 'grandmother'}
+
+    @classmethod
+    def infer_gender_from_relation(cls, relation):
+        rel = (relation or '').strip().lower()
+        if rel in cls.MALE_RELATIONS:
+            return 'male'
+        if rel in cls.FEMALE_RELATIONS:
+            return 'female'
+        return ''
+
     name = models.CharField(max_length=200, null=True, verbose_name='Full Name')
+    gender = models.CharField(
+        max_length=16,
+        blank=True,
+        default='',
+        choices=GENDER_CHOICES,
+        verbose_name='Gender',
+    )
     django_username = models.OneToOneField(
         User,
         on_delete=models.SET_NULL,
@@ -428,3 +453,97 @@ class ActivityLog(models.Model):
 
     def __str__(self):
         return f'{self.created_at:%Y-%m-%d %H:%M} {self.action}: {self.detail}'
+
+
+class ProfileHandover(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('accepted', 'Accepted'),
+        ('declined', 'Declined'),
+        ('cancelled', 'Cancelled'),
+    ]
+
+    source_person = models.ForeignKey(
+        Person,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='handovers_out',
+    )
+    source_person_name = models.CharField(max_length=200, blank=True, default='')
+    source_relation = models.CharField(max_length=32, blank=True, default='')
+    from_user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='sent_handovers',
+    )
+    target_user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='received_handovers',
+    )
+    target_username = models.CharField(max_length=150, blank=True, default='')
+    claim_code = models.CharField(max_length=24, unique=True)
+    keep_connected = models.BooleanField(default=True)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default='pending')
+    accepted_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='accepted_handovers',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'Handover {self.claim_code} ({self.source_person_name or "Member"} -> {self.target_username or "Any"})'
+
+
+class FamilyConnection(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('accepted', 'Accepted'),
+        ('declined', 'Declined'),
+    ]
+
+    from_user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='family_connections_sent',
+    )
+    to_user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='family_connections_received',
+    )
+    from_relation = models.CharField(
+        max_length=32,
+        blank=True,
+        default='',
+        choices=Person.RELATION_CHOICES,
+        verbose_name='How sender sees recipient',
+    )
+    to_relation = models.CharField(
+        max_length=32,
+        blank=True,
+        default='',
+        choices=Person.RELATION_CHOICES,
+        verbose_name='How recipient sees sender',
+    )
+    share_docs_from = models.BooleanField(default=False)
+    share_docs_to = models.BooleanField(default=False)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default='pending')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at', '-created_at']
+
+    def __str__(self):
+        return f'{self.from_user} <-> {self.to_user} ({self.status})'

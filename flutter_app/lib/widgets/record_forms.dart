@@ -264,6 +264,32 @@ const List<ChoiceOption> _defaultRelationOptions = [
   ChoiceOption(value: 'other', label: 'Other Relative'),
 ];
 
+const List<ChoiceOption> _defaultGenderOptions = [
+  ChoiceOption(value: '', label: 'Not specified'),
+  ChoiceOption(value: 'male', label: 'Male'),
+  ChoiceOption(value: 'female', label: 'Female'),
+  ChoiceOption(value: 'other', label: 'Other'),
+];
+
+String _inferGenderFromRelation(String relation) {
+  switch (relation.trim().toLowerCase()) {
+    case 'father':
+    case 'husband':
+    case 'son':
+    case 'brother':
+    case 'grandfather':
+      return 'male';
+    case 'mother':
+    case 'wife':
+    case 'daughter':
+    case 'sister':
+    case 'grandmother':
+      return 'female';
+    default:
+      return '';
+  }
+}
+
 Future<bool> showPersonFormSheet(
   BuildContext context, {
   required FamilyService service,
@@ -282,6 +308,13 @@ Future<bool> showPersonFormSheet(
   var relation = (existing?.relation.isNotEmpty == true)
       ? existing!.relation
       : (initialRelation ?? (isOwnProfile ? 'self' : ''));
+  var gender = (existing?.gender.isNotEmpty == true)
+      ? existing!.gender
+      : _inferGenderFromRelation(relation);
+  var genderManuallyPicked = existing?.gender.isNotEmpty == true;
+  final genderOptions = choices.genderChoices.isNotEmpty
+      ? [const ChoiceOption(value: '', label: 'Not specified'), ...choices.genderChoices]
+      : _defaultGenderOptions;
   final relationOptions = choices.relationChoices.isNotEmpty
       ? [const ChoiceOption(value: '', label: 'Not specified'), ...choices.relationChoices]
       : _defaultRelationOptions;
@@ -326,10 +359,30 @@ Future<bool> showPersonFormSheet(
               TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Full Name *', border: OutlineInputBorder())),
               const SizedBox(height: 10),
               _dropdownField(
+                label: 'Gender (Male / Female)',
+                value: gender,
+                options: genderOptions,
+                onChanged: (v) {
+                  setState(() {
+                    gender = v ?? '';
+                    genderManuallyPicked = true;
+                  });
+                },
+              ),
+              const SizedBox(height: 10),
+              _dropdownField(
                 label: 'Relationship (e.g. Wife, Father, Mother)',
                 value: relation,
                 options: relationOptions,
-                onChanged: (v) => setState(() => relation = v ?? ''),
+                onChanged: (v) {
+                  setState(() {
+                    relation = v ?? '';
+                    if (!genderManuallyPicked) {
+                      final inferred = _inferGenderFromRelation(relation);
+                      if (inferred.isNotEmpty) gender = inferred;
+                    }
+                  });
+                },
               ),
               if (spouseChoices.isNotEmpty) ...[
                 const SizedBox(height: 10),
@@ -445,6 +498,7 @@ Future<bool> showPersonFormSheet(
                         try {
                           final fields = <String, String>{
                             'name': nameCtrl.text.trim(),
+                            'gender': gender,
                             'relation': relation,
                             'spouse': spouseId?.toString() ?? '',
                             'father_person': fatherPersonId?.toString() ?? '',

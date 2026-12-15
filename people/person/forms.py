@@ -17,6 +17,7 @@ from .services import (
     ensure_parent_for_person,
     resolve_parent as _resolve_parent,
     sync_person_relationships,
+    tree_visible_people_qs,
 )
 
 
@@ -71,6 +72,11 @@ class JharsewaForm(_PersonReassignFormMixin):
 
 class UserRegisterForm(UserCreationForm):
     email = forms.EmailField()
+    gender = forms.ChoiceField(
+        choices=[('', '--- Select Gender (optional) ---')] + Person.GENDER_CHOICES,
+        required=False,
+        label='Gender',
+    )
     father = forms.ModelChoiceField(
         queryset=Parent.objects.order_by('name'),
         required=False,
@@ -96,12 +102,15 @@ class UserRegisterForm(UserCreationForm):
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'father', 'father_name', 'mother', 'mother_name', 'password1', 'password2']
+        fields = ['username', 'email', 'gender', 'father', 'father_name', 'mother', 'mother_name', 'password1', 'password2']
 
     def save(self, commit=True):
         user = super().save(commit=commit)
         if commit:
             person, _ = Person.objects.get_or_create(django_username=user)
+            gender = (self.cleaned_data.get('gender') or '').strip()
+            if gender:
+                person.gender = gender
             father = _resolve_parent(self.cleaned_data.get('father_name'), self.cleaned_data.get('father'))
             mother = _resolve_parent(self.cleaned_data.get('mother_name'), self.cleaned_data.get('mother'))
             if father is not None:
@@ -138,6 +147,7 @@ class ProfileUpdateForm(forms.ModelForm):
         model = Person
         fields = [
             'name',
+            'gender',
             'relation',
             'spouse',
             'image',
@@ -161,8 +171,10 @@ class ProfileUpdateForm(forms.ModelForm):
         self._previous_spouse_id = self.instance.spouse_id if self.instance and self.instance.pk else None
         if 'relation' in self.fields:
             self.fields['relation'].required = False
+        if 'gender' in self.fields:
+            self.fields['gender'].required = False
         if user is not None:
-            qs = accessible_people_qs(user).order_by('name', 'id')
+            qs = tree_visible_people_qs(user).order_by('name', 'id')
             if self.instance and self.instance.pk:
                 qs = qs.exclude(pk=self.instance.pk)
         else:
@@ -180,6 +192,8 @@ class ProfileUpdateForm(forms.ModelForm):
 
     def save(self, commit=True):
         person = super().save(commit=False)
+        if not person.gender and person.relation:
+            person.gender = Person.infer_gender_from_relation(person.relation)
         if person.father_person_id:
             person.father = ensure_parent_for_person(person.father_person)
         else:

@@ -9,19 +9,25 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from person.models import (
     ActivityLog,
     Education,
+    FamilyConnection,
     Identy,
     Jharsewa,
     Parent,
     Person,
+    ProfileHandover,
     Special,
     normalize_and_validate_id_number,
 )
 from person.services import (
     ensure_parent_for_person,
+    get_connection_metadata_map,
     get_user_person,
     resolve_parent,
+    suggest_inverse_relation,
     sync_person_relationships,
     user_can_access_person,
+    user_can_link_person,
+    user_can_view_person_docs,
 )
 
 
@@ -64,6 +70,11 @@ class RegisterSerializer(serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, min_length=8)
     name = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    gender = serializers.ChoiceField(
+        choices=[('', '')] + Person.GENDER_CHOICES,
+        required=False,
+        allow_blank=True,
+    )
     father_name = serializers.CharField(max_length=200, required=False, allow_blank=True)
     mother_name = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
@@ -89,6 +100,9 @@ class RegisterSerializer(serializers.Serializer):
         name = (validated_data.get('name') or '').strip()
         if name:
             person.name = name
+        gender = (validated_data.get('gender') or '').strip()
+        if gender:
+            person.gender = gender
         father = resolve_parent(validated_data.get('father_name'), None)
         mother = resolve_parent(validated_data.get('mother_name'), None)
         if father is not None:
@@ -104,18 +118,28 @@ class PersonSerializer(serializers.ModelSerializer):
     mother_name = serializers.CharField(required=False, allow_blank=True, write_only=True)
     father_display = serializers.CharField(source='father.name', read_only=True, default='')
     mother_display = serializers.CharField(source='mother.name', read_only=True, default='')
+    gender_display = serializers.CharField(source='get_gender_display', read_only=True, default='')
     relation_display = serializers.CharField(source='get_relation_display', read_only=True, default='')
     spouse_display = serializers.SerializerMethodField()
     is_parent = serializers.SerializerMethodField()
     vaccine_display = serializers.CharField(source='get_vaccine_display', read_only=True, default='')
     image_url = serializers.SerializerMethodField()
     is_own_account = serializers.SerializerMethodField()
+    can_edit = serializers.SerializerMethodField()
+    can_view_docs = serializers.SerializerMethodField()
+    is_connected = serializers.SerializerMethodField()
+    connected_username = serializers.SerializerMethodField()
+    connection_id = serializers.SerializerMethodField()
+    connection_relation = serializers.SerializerMethodField()
+    connection_relation_display = serializers.SerializerMethodField()
 
     class Meta:
         model = Person
         fields = [
             'id',
             'name',
+            'gender',
+            'gender_display',
             'django_username',
             'managed_by',
             'relation',
@@ -138,8 +162,25 @@ class PersonSerializer(serializers.ModelSerializer):
             'image',
             'image_url',
             'is_own_account',
+            'can_edit',
+            'can_view_docs',
+            'is_connected',
+            'connected_username',
+            'connection_id',
+            'connection_relation',
+            'connection_relation_display',
         ]
         read_only_fields = ['django_username', 'managed_by']
+
+    def _conn_meta(self, obj):
+        request = self.context.get('request')
+        if not request or not getattr(request.user, 'is_authenticated', False):
+            return None
+        cache = self.context.get('_conn_map_cache')
+        if cache is None:
+            cache = get_connection_metadata_map(request.user)
+            self.context['_conn_map_cache'] = cache
+        return cache.get(obj.pk)
 
     def get_spouse_display(self, obj):
         if obj.spouse_id and obj.spouse:
@@ -150,11 +191,45 @@ class PersonSerializer(serializers.ModelSerializer):
         return Parent.objects.filter(person=obj).exists()
 
     def get_image_url(self, obj):
+        request = self.context.get('request')
+        if request and not user_can_view_person_docs(request.user, obj):
+            return None
         return _protected_doc_url('person', obj.pk, 'image', obj.image)
 
     def get_is_own_account(self, obj):
         request = self.context.get('request')
         return bool(request and obj.django_username_id == request.user.id)
+
+    def get_can_edit(self, obj):
+        request = self.context.get('request')
+        return bool(request and user_can_access_person(request.user, obj))
+
+    def get_can_view_docs(self, obj):
+        request = self.context.get('request')
+        return bool(request and user_can_view_person_docs(request.user, obj))
+
+    def get_is_connected(self, obj):
+        return self._conn_meta(obj) is not None
+
+    def get_connected_username(self, obj):
+        meta = self._conn_meta(obj)
+        if meta:
+            return meta['other_user'].username
+        if obj.django_username_id and obj.django_username:
+            return obj.django_username.username
+        return ''
+
+    def get_connection_id(self, obj):
+        meta = self._conn_meta(obj)
+        return meta['connection'].id if meta else None
+
+    def get_connection_relation(self, obj):
+        meta = self._conn_meta(obj)
+        return meta['relation'] if meta else ''
+
+    def get_connection_relation_display(self, obj):
+        meta = self._conn_meta(obj)
+        return meta['relation_display'] if meta else ''
 
     def _validate_related_person(self, value, label):
         if value is None:
@@ -162,7 +237,7 @@ class PersonSerializer(serializers.ModelSerializer):
         if self.instance and value.pk == self.instance.pk:
             raise serializers.ValidationError(f'A member cannot be set as their own {label}.')
         request = self.context.get('request')
-        if request and not user_can_access_person(request.user, value):
+        if request and not user_can_link_person(request.user, value):
             raise serializers.ValidationError(f'You do not have access to the selected {label} profile.')
         return value
 
@@ -398,3 +473,133 @@ class ActivityLogSerializer(serializers.ModelSerializer):
     class Meta:
         model = ActivityLog
         fields = ['id', 'username', 'person', 'person_name', 'action', 'detail', 'created_at']
+
+
+class ProfileHandoverSerializer(serializers.ModelSerializer):
+    from_username = serializers.CharField(source='from_user.username', read_only=True, default='')
+    from_person_name = serializers.SerializerMethodField()
+    suggested_relation = serializers.SerializerMethodField()
+    status_display = serializers.CharField(source='get_status_display', read_only=True, default='')
+
+    class Meta:
+        model = ProfileHandover
+        fields = [
+            'id',
+            'source_person',
+            'source_person_name',
+            'source_relation',
+            'from_user',
+            'from_username',
+            'from_person_name',
+            'target_user',
+            'target_username',
+            'claim_code',
+            'keep_connected',
+            'suggested_relation',
+            'status',
+            'status_display',
+            'created_at',
+            'accepted_at',
+        ]
+
+    def get_from_person_name(self, obj):
+        p = Person.objects.filter(django_username=obj.from_user).first()
+        return (p.name if p and p.name else obj.from_user.username)
+
+    def get_suggested_relation(self, obj):
+        p = Person.objects.filter(django_username=obj.from_user).first()
+        return suggest_inverse_relation(obj.source_relation, p.gender if p else '')
+
+
+class FamilyConnectionSerializer(serializers.ModelSerializer):
+    from_username = serializers.CharField(source='from_user.username', read_only=True, default='')
+    to_username = serializers.CharField(source='to_user.username', read_only=True, default='')
+    other_username = serializers.SerializerMethodField()
+    other_person_id = serializers.SerializerMethodField()
+    other_person_name = serializers.SerializerMethodField()
+    other_gender = serializers.SerializerMethodField()
+    my_relation = serializers.SerializerMethodField()
+    my_relation_display = serializers.SerializerMethodField()
+    their_relation = serializers.SerializerMethodField()
+    i_share_docs = serializers.SerializerMethodField()
+    they_share_docs = serializers.SerializerMethodField()
+    suggested_relation = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FamilyConnection
+        fields = [
+            'id',
+            'from_user',
+            'from_username',
+            'to_user',
+            'to_username',
+            'other_username',
+            'other_person_id',
+            'other_person_name',
+            'other_gender',
+            'from_relation',
+            'to_relation',
+            'my_relation',
+            'my_relation_display',
+            'their_relation',
+            'i_share_docs',
+            'they_share_docs',
+            'suggested_relation',
+            'status',
+            'created_at',
+            'updated_at',
+        ]
+
+    def _other_user(self, obj):
+        request = self.context.get('request')
+        if request and obj.from_user_id == request.user.id:
+            return obj.to_user, True
+        return obj.from_user, False
+
+    def _other_person(self, obj):
+        other_user, _ = self._other_user(obj)
+        return Person.objects.filter(django_username=other_user).first()
+
+    def get_other_username(self, obj):
+        other_user, _ = self._other_user(obj)
+        return other_user.username
+
+    def get_other_person_id(self, obj):
+        p = self._other_person(obj)
+        return p.id if p else None
+
+    def get_other_person_name(self, obj):
+        other_user, _ = self._other_user(obj)
+        p = self._other_person(obj)
+        return p.name if p and p.name else other_user.username
+
+    def get_other_gender(self, obj):
+        p = self._other_person(obj)
+        return p.gender if p else ''
+
+    def get_my_relation(self, obj):
+        _, is_sender = self._other_user(obj)
+        return obj.from_relation if is_sender else obj.to_relation
+
+    def get_my_relation_display(self, obj):
+        rel = self.get_my_relation(obj)
+        return dict(Person.RELATION_CHOICES).get(rel, '')
+
+    def get_their_relation(self, obj):
+        _, is_sender = self._other_user(obj)
+        return obj.to_relation if is_sender else obj.from_relation
+
+    def get_i_share_docs(self, obj):
+        _, is_sender = self._other_user(obj)
+        return obj.share_docs_from if is_sender else obj.share_docs_to
+
+    def get_they_share_docs(self, obj):
+        _, is_sender = self._other_user(obj)
+        return obj.share_docs_to if is_sender else obj.share_docs_from
+
+    def get_suggested_relation(self, obj):
+        _, is_sender = self._other_user(obj)
+        if is_sender:
+            return obj.from_relation
+        p = self._other_person(obj)
+        return suggest_inverse_relation(obj.from_relation, p.gender if p else '')

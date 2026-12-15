@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/family_models.dart';
 import '../services/family_service.dart';
+import '../widgets/family_network_sheet.dart';
 import '../widgets/record_forms.dart';
 
 class FamilyMembersScreen extends StatefulWidget {
@@ -89,6 +90,8 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                 children: [
                   for (final entry in const [
                     ('', 'All'),
+                    ('male', 'Male'),
+                    ('female', 'Female'),
                     ('spouse', 'Spouse'),
                     ('parents', 'Parents'),
                     ('children', 'Children'),
@@ -138,6 +141,22 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                           },
                         ),
                       ),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ActionChip(
+                        avatar: const Icon(Icons.hub_outlined, size: 16),
+                        label: const Text('Handover / Connect'),
+                        onPressed: () async {
+                          final changed = await showFamilyNetworkSheet(
+                            context,
+                            service: widget.service,
+                            choices: _choices!,
+                            onOpenMember: widget.onOpenMember,
+                          );
+                          if (changed) await _load();
+                        },
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -154,30 +173,69 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                             itemBuilder: (_, i) {
                               final m = _members[i];
                               final displayName = m.name.isNotEmpty ? m.name : 'Member #${m.id}';
-                              final roleLabel = m.relationDisplay.isNotEmpty
-                                  ? m.relationDisplay
-                                  : (m.isOwnAccount ? 'Primary Account' : '');
+                              final roleLabel = m.connectionRelationDisplay.isNotEmpty
+                                  ? m.connectionRelationDisplay
+                                  : (m.relationDisplay.isNotEmpty
+                                      ? m.relationDisplay
+                                      : (m.isOwnAccount ? 'Primary Account' : ''));
+                              final isMale = m.gender == 'male';
+                              final isFemale = m.gender == 'female';
+                              final avatarBg = isMale
+                                  ? Colors.blue.shade100
+                                  : (isFemale ? Colors.pink.shade100 : null);
+                              final avatarFg = isMale
+                                  ? Colors.blue.shade800
+                                  : (isFemale ? Colors.pink.shade800 : null);
                               return Card(
                                 child: ListTile(
                                   leading: CircleAvatar(
+                                    backgroundColor: avatarBg,
+                                    foregroundColor: avatarFg,
                                     child: Text((m.name.isNotEmpty ? m.name[0] : 'M').toUpperCase()),
                                   ),
-                                  title: Text(
-                                    roleLabel.isNotEmpty ? '$displayName ($roleLabel)' : displayName,
+                                  title: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          roleLabel.isNotEmpty ? '$displayName ($roleLabel)' : displayName,
+                                        ),
+                                      ),
+                                      if (isMale || isFemale)
+                                        Icon(
+                                          isMale ? Icons.male : Icons.female,
+                                          size: 18,
+                                          color: avatarFg,
+                                        ),
+                                    ],
                                   ),
                                   subtitle: Text(
                                     [
+                                      if (m.genderDisplay.isNotEmpty) m.genderDisplay,
+                                      if (m.isConnected)
+                                        m.canViewDocs
+                                            ? 'Connected (@${m.connectedUsername}) • Docs Shared'
+                                            : 'Connected (@${m.connectedUsername}) • Tree Only',
                                       if (m.spouseDisplay.isNotEmpty) 'Spouse: ${m.spouseDisplay}',
                                       if (m.phone.isNotEmpty) m.phone,
                                       if (m.fatherDisplay.isNotEmpty) 'S/D/o ${m.fatherDisplay}',
                                     ].join(' • '),
                                   ),
-                                  onTap: () => widget.onOpenMember(m.id),
+                                  onTap: () {
+                                    if (m.canViewDocs) {
+                                      widget.onOpenMember(m.id);
+                                    } else {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Tree-only connection: they have not enabled document sharing yet.'),
+                                        ),
+                                      );
+                                    }
+                                  },
                                   trailing: PopupMenuButton<String>(
                                     onSelected: (v) async {
-                                      if (v == 'open') {
+                                      if (v == 'open' && m.canViewDocs) {
                                         widget.onOpenMember(m.id);
-                                      } else if (v == 'edit' && _choices != null) {
+                                      } else if (v == 'edit' && _choices != null && m.canEdit) {
                                         final ok = await showPersonFormSheet(
                                           context,
                                           service: widget.service,
@@ -187,7 +245,14 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                           people: _members,
                                         );
                                         if (ok) await _load();
-                                      } else if (v == 'delete') {
+                                      } else if (v == 'handover' && m.canEdit && !m.isOwnAccount && !m.isConnected) {
+                                        final ok = await showHandoverCreateDialog(
+                                          context,
+                                          service: widget.service,
+                                          member: m,
+                                        );
+                                        if (ok) await _load();
+                                      } else if (v == 'delete' && m.canEdit && !m.isOwnAccount) {
                                         try {
                                           await widget.service.deleteFamilyMember(m.id);
                                           await _load();
@@ -199,9 +264,11 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                       }
                                     },
                                     itemBuilder: (_) => [
-                                      const PopupMenuItem(value: 'open', child: Text('Open Documents')),
-                                      const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                                      if (!m.isOwnAccount) const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                                      if (m.canViewDocs) const PopupMenuItem(value: 'open', child: Text('Open Documents')),
+                                      if (m.canEdit) const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                                      if (m.canEdit && !m.isOwnAccount && !m.isConnected)
+                                        const PopupMenuItem(value: 'handover', child: Text('Hand Over to Login')),
+                                      if (m.canEdit && !m.isOwnAccount) const PopupMenuItem(value: 'delete', child: Text('Delete')),
                                     ],
                                   ),
                                 ),

@@ -1,0 +1,40 @@
+<div class="ft-node {% if node.gender == 'male' %}ft-male{% elif node.gender == 'female' %}ft-female{% else %}ft-other{% endif %} {% if is_focus %}ft-focus{% endif %}">
+  <div class="ft-node-header">
+    <span class="ft-gender-pill">
+      {% if node.gender == 'male' %}&#9794; Male{% elif node.gender == 'female' %}&#9792; Female{% elif node.gender %}{{ node.get_gender_display }}{% else %}Member{% endif %}
+    </span>
+    {% if role_label %}
+      <span class="ft-role-pill">{{ role_label }}</span>
+    {% elif node.relation %}
+      <span class="ft-role-pill">{{ node.get_relation_display }}</span>
+    {% endif %}
+  </div>
+  <div class="ft-avatar-wrap">
+    {% if node.image and node.image.name != 'default.jpg' and node.id in viewable_doc_ids %}
+      <img src="{% url 'protected-document' 'person' node.id 'image' %}" alt="{{ node.name }}" class="ft-avatar-img">
+    {% else %}
+      <div class="ft-avatar-fallback">
+        {{ node.name|default:node.django_username|slice:":1"|upper }}
+      </div>
+    {% endif %}
+  </div>
+  <div class="ft-node-name">
+    <a href="{% url 'family-tree-person' node.id %}">{{ node.name|default:node.django_username }}</a>
+  </div>
+  <div class="ft-node-meta">
+    {% if node.dob %}DOB: {{ node.dob }}{% elif node.phone %}{{ node.phone }}{% else %}ID #{{ node.id }}{% endif %}
+  </div>
+  {% if node.id in connection_map %}
+    <div class="ft-connected-badge">&#128279; Connected Login</div>
+  {% endif %}
+  <div class="ft-node-actions">
+    {% if not is_focus %}
+      <a href="{% url 'family-tree-person' node.id %}" class="btn btn-xs btn-outline-dark">Focus</a>
+    {% endif %}
+    {% if node.id in viewable_doc_ids %}
+      <a href="{% url 'person-detail' node.id %}" class="btn btn-xs btn-outline-primary">Docs</a>
+    {% else %}
+      <span class="badge bg-light text-muted border">Tree Only</span>
+    {% endif %}
+  </div>
+</div>

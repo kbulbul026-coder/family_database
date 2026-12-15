@@ -11,19 +11,40 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
-from person.models import ActivityLog, Education, Identy, Jharsewa, Parent, Person, Special
+from person.models import (
+    ActivityLog,
+    Education,
+    FamilyConnection,
+    Identy,
+    Jharsewa,
+    Parent,
+    Person,
+    ProfileHandover,
+    Special,
+)
 from person.services import (
+    accept_profile_handover,
     accessible_people_qs,
     build_person_dashboard_context,
     build_person_export_zip_bytes,
     build_protected_document_response,
+    cancel_profile_handover,
+    claim_handover_by_code,
     convert_parent_to_person,
     convert_person_to_parent,
+    create_family_connection_request,
+    create_profile_handover,
+    decline_profile_handover,
+    doc_viewable_people_qs,
     get_all_expiring_documents_for_user,
     get_family_tree_data,
     get_user_person,
     log_activity,
     move_uploaded_document,
+    remove_family_connection,
+    respond_family_connection,
+    tree_visible_people_qs,
+    update_family_connection,
     user_can_access_person,
 )
 
@@ -31,9 +52,11 @@ from .serializers import (
     ActivityLogSerializer,
     CustomTokenObtainPairSerializer,
     EducationSerializer,
+    FamilyConnectionSerializer,
     IdentySerializer,
     JharsewaSerializer,
     PersonSerializer,
+    ProfileHandoverSerializer,
     RegisterSerializer,
     SpecialSerializer,
     user_payload,
@@ -129,6 +152,7 @@ class ChoicesAPIView(APIView):
                 'degree_choices': _flatten_choices(Special.DEGREE),
                 'vaccine_choices': _flatten_choices(Person.VAC),
                 'relation_choices': _flatten_choices(Person.RELATION_CHOICES),
+                'gender_choices': _flatten_choices(Person.GENDER_CHOICES),
                 'parents': parents,
             }
         )
@@ -140,7 +164,7 @@ class PersonViewSet(viewsets.ModelViewSet):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_queryset(self):
-        qs = accessible_people_qs(self.request.user).select_related('django_username', 'father', 'mother', 'spouse').order_by('name', 'id')
+        qs = tree_visible_people_qs(self.request.user).select_related('django_username', 'father', 'mother', 'spouse').order_by('name', 'id')
         query = (self.request.query_params.get('q') or '').strip()
         if query:
             qs = qs.filter(
@@ -161,6 +185,8 @@ class PersonViewSet(viewsets.ModelViewSet):
             qs = qs.filter(relation__in=['father', 'mother'])
         elif status_filter == 'children':
             qs = qs.filter(relation__in=['son', 'daughter'])
+        elif status_filter in {'male', 'female'}:
+            qs = qs.filter(gender=status_filter)
         return qs.distinct()
 
     def perform_create(self, serializer):
@@ -171,6 +197,8 @@ class PersonViewSet(viewsets.ModelViewSet):
         log_activity(self.request.user, member, 'create', f'Added family member: {member.name}')
 
     def perform_update(self, serializer):
+        if not user_can_access_person(self.request.user, serializer.instance):
+            raise PermissionDenied('You can only edit your own or managed family members.')
         updated = serializer.save()
         log_activity(self.request.user, updated, 'update', f'Updated family member: {updated.name or updated.pk}')
 
@@ -187,7 +215,7 @@ class PersonDashboardAPIView(APIView):
 
     def get(self, request, pk=None):
         if pk is not None:
-            person = get_object_or_404(accessible_people_qs(request.user), pk=pk)
+            person = get_object_or_404(doc_viewable_people_qs(request.user), pk=pk)
         else:
             person = get_user_person(request.user)
 
@@ -196,6 +224,9 @@ class PersonDashboardAPIView(APIView):
         return Response(
             {
                 'person': PersonSerializer(person, context=ser_ctx).data,
+                'can_edit': ctx['can_edit'],
+                'pending_handovers_count': ctx['pending_handovers_count'],
+                'pending_connections_count': ctx['pending_connections_count'],
                 'checklist': ctx['checklist'],
                 'checklist_done': ctx['checklist_done'],
                 'checklist_total': ctx['checklist_total'],
@@ -220,7 +251,7 @@ class FamilyTreeAPIView(APIView):
 
     def get(self, request, pk=None):
         if pk is not None:
-            person = get_object_or_404(accessible_people_qs(request.user), pk=pk)
+            person = get_object_or_404(tree_visible_people_qs(request.user), pk=pk)
         else:
             person = get_user_person(request.user)
 
@@ -228,6 +259,7 @@ class FamilyTreeAPIView(APIView):
         ser_ctx = {'request': request}
         father_parent = data['father_parent']
         mother_parent = data['mother_parent']
+        gp = data['grandparents']
         return Response(
             {
                 'person': PersonSerializer(data['person'], context=ser_ctx).data,
@@ -236,6 +268,10 @@ class FamilyTreeAPIView(APIView):
                 'mother_person': PersonSerializer(data['mother_person'], context=ser_ctx).data if data['mother_person'] else None,
                 'father_parent': {'id': father_parent.id, 'name': father_parent.name or ''} if father_parent else None,
                 'mother_parent': {'id': mother_parent.id, 'name': mother_parent.name or ''} if mother_parent else None,
+                'grandparents': {
+                    k: (PersonSerializer(v, context=ser_ctx).data if v else None)
+                    for k, v in gp.items()
+                },
                 'is_parent': data['is_parent'],
                 'unlinked_parents': [
                     {'id': p.id, 'name': p.name or ''}
@@ -299,7 +335,7 @@ class PersonExportZipAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
-        person = get_object_or_404(accessible_people_qs(request.user), pk=pk)
+        person = get_object_or_404(doc_viewable_people_qs(request.user), pk=pk)
         zip_bytes = build_person_export_zip_bytes(request.user, person)
         response = HttpResponse(zip_bytes, content_type='application/zip')
         response['Content-Disposition'] = f'attachment; filename="family_digilocker_{person.pk}.zip"'
@@ -522,3 +558,188 @@ class ActivityLogAPIView(APIView):
                 .distinct()[:100]
             )
         return Response({'logs': ActivityLogSerializer(logs, many=True).data})
+
+
+def _parse_bool_flag(raw, default=False):
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str):
+        return raw.strip().lower() in {'1', 'true', 'yes', 'on'}
+    return bool(raw)
+
+
+class HandoverListCreateAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        incoming = ProfileHandover.objects.filter(target_user=request.user, status='pending').select_related('from_user', 'source_person')
+        outgoing = ProfileHandover.objects.filter(from_user=request.user).select_related('source_person', 'target_user')[:25]
+        return Response(
+            {
+                'incoming': ProfileHandoverSerializer(incoming, many=True).data,
+                'outgoing': ProfileHandoverSerializer(outgoing, many=True).data,
+            }
+        )
+
+    def post(self, request):
+        person_id = request.data.get('person_id')
+        if not person_id:
+            raise ValidationError({'person_id': 'person_id is required.'})
+        member = get_object_or_404(accessible_people_qs(request.user), pk=person_id)
+        target_username = str(request.data.get('target_username') or '').strip()
+        keep_connected = _parse_bool_flag(request.data.get('keep_connected'), default=True)
+        try:
+            handover = create_profile_handover(
+                request.user,
+                member,
+                target_username=target_username,
+                keep_connected=keep_connected,
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError({'detail': exc.messages}) from exc
+        return Response(ProfileHandoverSerializer(handover).data, status=status.HTTP_201_CREATED)
+
+
+class HandoverClaimAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        code = str(request.data.get('claim_code') or '').strip()
+        rel = str(request.data.get('add_sender_as_relation') or '').strip()
+        share_docs = _parse_bool_flag(request.data.get('share_docs_with_sender'), default=False)
+        try:
+            person, handover, conn = claim_handover_by_code(
+                request.user,
+                code,
+                add_sender_as_relation=rel,
+                share_docs_with_sender=share_docs,
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError({'detail': exc.messages}) from exc
+        return Response(
+            {
+                'person': PersonSerializer(person, context={'request': request}).data,
+                'handover': ProfileHandoverSerializer(handover).data,
+                'connection': FamilyConnectionSerializer(conn, context={'request': request}).data if conn else None,
+            }
+        )
+
+
+class HandoverActionAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk, action):
+        handover = get_object_or_404(ProfileHandover, pk=pk)
+        try:
+            if action == 'accept':
+                rel = str(request.data.get('add_sender_as_relation') or '').strip()
+                share_docs = _parse_bool_flag(request.data.get('share_docs_with_sender'), default=False)
+                person, accepted, conn = accept_profile_handover(
+                    request.user,
+                    handover,
+                    add_sender_as_relation=rel,
+                    share_docs_with_sender=share_docs,
+                )
+                return Response(
+                    {
+                        'person': PersonSerializer(person, context={'request': request}).data,
+                        'handover': ProfileHandoverSerializer(accepted).data,
+                        'connection': FamilyConnectionSerializer(conn, context={'request': request}).data if conn else None,
+                    }
+                )
+            if action == 'decline':
+                declined = decline_profile_handover(request.user, handover)
+                return Response(ProfileHandoverSerializer(declined).data)
+            if action == 'cancel':
+                cancelled = cancel_profile_handover(request.user, handover)
+                return Response(ProfileHandoverSerializer(cancelled).data)
+        except DjangoValidationError as exc:
+            raise ValidationError({'detail': exc.messages}) from exc
+        raise ValidationError({'detail': 'Invalid handover action.'})
+
+
+class FamilyConnectionListCreateAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        accepted = FamilyConnection.objects.filter(status='accepted').filter(
+            Q(from_user=request.user) | Q(to_user=request.user)
+        ).select_related('from_user', 'to_user')
+        incoming = FamilyConnection.objects.filter(status='pending', to_user=request.user).select_related('from_user', 'to_user')
+        outgoing = FamilyConnection.objects.filter(status='pending', from_user=request.user).select_related('from_user', 'to_user')
+        ctx = {'request': request}
+        return Response(
+            {
+                'accepted': FamilyConnectionSerializer(accepted, many=True, context=ctx).data,
+                'incoming_pending': FamilyConnectionSerializer(incoming, many=True, context=ctx).data,
+                'outgoing_pending': FamilyConnectionSerializer(outgoing, many=True, context=ctx).data,
+            }
+        )
+
+    def post(self, request):
+        target_username = str(request.data.get('username') or request.data.get('target_username') or '').strip()
+        relation = str(request.data.get('relation') or '').strip()
+        share_docs = _parse_bool_flag(request.data.get('share_docs'), default=False)
+        try:
+            conn = create_family_connection_request(
+                request.user,
+                target_username=target_username,
+                relation=relation,
+                share_docs=share_docs,
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError({'detail': exc.messages}) from exc
+        return Response(
+            FamilyConnectionSerializer(conn, context={'request': request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class FamilyConnectionRespondAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        conn = get_object_or_404(FamilyConnection, pk=pk)
+        action = str(request.data.get('action') or 'accept').strip()
+        relation = str(request.data.get('relation') or '').strip()
+        share_docs = _parse_bool_flag(request.data.get('share_docs'), default=False)
+        try:
+            updated = respond_family_connection(
+                request.user,
+                conn,
+                action=action,
+                relation=relation,
+                share_docs=share_docs,
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError({'detail': exc.messages}) from exc
+        return Response(FamilyConnectionSerializer(updated, context={'request': request}).data)
+
+
+class FamilyConnectionDetailAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk):
+        conn = get_object_or_404(FamilyConnection, pk=pk)
+        share_docs = _parse_bool_flag(request.data.get('share_docs')) if 'share_docs' in request.data else None
+        relation = request.data.get('relation') if 'relation' in request.data else None
+        try:
+            updated = update_family_connection(
+                request.user,
+                conn,
+                share_docs=share_docs,
+                relation=relation,
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError({'detail': exc.messages}) from exc
+        return Response(FamilyConnectionSerializer(updated, context={'request': request}).data)
+
+    def delete(self, request, pk):
+        conn = get_object_or_404(FamilyConnection, pk=pk)
+        try:
+            remove_family_connection(request.user, conn)
+        except DjangoValidationError as exc:
+            raise ValidationError({'detail': exc.messages}) from exc
+        return Response(status=status.HTTP_204_NO_CONTENT)

@@ -760,6 +760,95 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
             404,
         )
 
+    def test_gender_visual_tree_handover_and_mutual_family_connection(self):
+        from .models import FamilyConnection, ProfileHandover
+
+        # Set Alice's gender to female
+        self.person1.gender = 'female'
+        self.person1.save()
+
+        # Alice creates a managed profile for Bob with documents & gender='male'
+        self.client.force_login(self.user1)
+        add_resp = self.client.post(
+            reverse('family-member-add'),
+            {
+                'name': 'Bob Managed',
+                'gender': 'male',
+                'relation': 'husband',
+                'phone': '9112233445',
+                'vaccine': 'CS2nd',
+            },
+        )
+        managed_bob = Person.objects.get(managed_by=self.user1, name='Bob Managed')
+        self.assertRedirects(add_resp, reverse('person-detail', args=[managed_bob.pk]))
+        self.assertEqual(managed_bob.gender, 'male')
+
+        bob_pan = Identy.objects.create(
+            person=managed_bob,
+            id_type='pan',
+            cert_no='BOBPP1234K',
+            idcard=SimpleUploadedFile('bob_pan.pdf', b'%PDF-1.4 bob pan', content_type='application/pdf'),
+        )
+
+        # Visual Family Tree renders Male/Female styling & nodes
+        tree_resp = self.client.get(reverse('family-tree'))
+        self.assertEqual(tree_resp.status_code, 200)
+        self.assertContains(tree_resp, 'ft-canvas')
+        self.assertContains(tree_resp, 'ft-male')
+        self.assertContains(tree_resp, 'ft-female')
+        self.assertContains(tree_resp, 'Bob Managed')
+
+        # Alice initiates handover to Bob's login
+        ho_resp = self.client.post(
+            reverse('family-member-handover', args=[managed_bob.pk]),
+            {'target_username': 'bob', 'keep_connected': '1'},
+        )
+        self.assertRedirects(ho_resp, reverse('family-network'))
+        handover = ProfileHandover.objects.get(from_user=self.user1, target_user=self.user2)
+
+        # Bob logs in, sees handover, and accepts while adding Alice as his Wife (keeping docs private)
+        self.client.force_login(self.user2)
+        net_resp = self.client.get(reverse('family-network'))
+        self.assertContains(net_resp, handover.claim_code)
+
+        acc_resp = self.client.post(
+            reverse('handover-accept', args=[handover.pk]),
+            {'add_sender_as_relation': 'wife'},
+        )
+        self.assertRedirects(acc_resp, reverse('family-network'))
+
+        # Managed record merged into Bob's own Person, documents transferred
+        self.assertFalse(Person.objects.filter(pk=managed_bob.pk).exists())
+        bob_pan.refresh_from_db()
+        self.assertEqual(bob_pan.person_id, self.person2.pk)
+        self.person2.refresh_from_db()
+        self.assertEqual(self.person2.gender, 'male')
+        self.assertEqual(self.person2.spouse_id, self.person1.pk)
+
+        # Both appear in each other's Family Tree
+        bob_tree = self.client.get(reverse('family-tree'))
+        self.assertContains(bob_tree, 'Alice')
+        self.assertContains(bob_tree, 'Connected Login')
+
+        # Privacy: Alice cannot view Bob's transferred PAN when Bob didn't share docs
+        self.client.force_login(self.user1)
+        self.assertEqual(self.client.get(reverse('person-detail', args=[self.person2.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse('pdf', args=[bob_pan.pk])).status_code, 404)
+
+        # When Bob enables doc sharing on the connection, Alice can view read-only but cannot edit/delete
+        conn = FamilyConnection.objects.get(status='accepted')
+        self.client.force_login(self.user2)
+        self.client.post(
+            reverse('connection-toggle-docs', args=[conn.pk]),
+            {'share_docs': '1', 'relation': 'wife'},
+        )
+        self.client.force_login(self.user1)
+        shared_detail = self.client.get(reverse('person-detail', args=[self.person2.pk]))
+        self.assertEqual(shared_detail.status_code, 200)
+        self.assertContains(shared_detail, 'Read-only shared view')
+        self.assertEqual(self.client.post(reverse('id_del', args=[bob_pan.pk])).status_code, 404)
+
+
 
 
 

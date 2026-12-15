@@ -65,6 +65,8 @@ class UserProfile {
 class PersonModel {
   final int id;
   final String name;
+  final String gender;
+  final String genderDisplay;
   final String relation;
   final String relationDisplay;
   final int? spouseId;
@@ -82,10 +84,19 @@ class PersonModel {
   final String vaccineDisplay;
   final String? imageUrl;
   final bool isOwnAccount;
+  final bool canEdit;
+  final bool canViewDocs;
+  final bool isConnected;
+  final String connectedUsername;
+  final int? connectionId;
+  final String connectionRelation;
+  final String connectionRelationDisplay;
 
   const PersonModel({
     required this.id,
     required this.name,
+    this.gender = '',
+    this.genderDisplay = '',
     this.relation = '',
     this.relationDisplay = '',
     this.spouseId,
@@ -103,11 +114,20 @@ class PersonModel {
     required this.vaccineDisplay,
     this.imageUrl,
     required this.isOwnAccount,
+    this.canEdit = true,
+    this.canViewDocs = true,
+    this.isConnected = false,
+    this.connectedUsername = '',
+    this.connectionId,
+    this.connectionRelation = '',
+    this.connectionRelationDisplay = '',
   });
 
   factory PersonModel.fromJson(Map<String, dynamic> json) => PersonModel(
         id: _asInt(json['id']),
         name: _asStr(json['name']),
+        gender: _asStr(json['gender']),
+        genderDisplay: _asStr(json['gender_display']),
         relation: _asStr(json['relation']),
         relationDisplay: _asStr(json['relation_display']),
         spouseId: _asNullableInt(json['spouse']),
@@ -125,11 +145,20 @@ class PersonModel {
         vaccineDisplay: _asStr(json['vaccine_display']),
         imageUrl: _asNullableStr(json['image_url']),
         isOwnAccount: _asBool(json['is_own_account']),
+        canEdit: _asBool(json['can_edit'], true),
+        canViewDocs: _asBool(json['can_view_docs'], true),
+        isConnected: _asBool(json['is_connected']),
+        connectedUsername: _asStr(json['connected_username']),
+        connectionId: _asNullableInt(json['connection_id']),
+        connectionRelation: _asStr(json['connection_relation']),
+        connectionRelationDisplay: _asStr(json['connection_relation_display']),
       );
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        'gender': gender,
+        'gender_display': genderDisplay,
         'relation': relation,
         'relation_display': relationDisplay,
         'spouse': spouseId,
@@ -147,6 +176,13 @@ class PersonModel {
         'vaccine_display': vaccineDisplay,
         'image_url': imageUrl,
         'is_own_account': isOwnAccount,
+        'can_edit': canEdit,
+        'can_view_docs': canViewDocs,
+        'is_connected': isConnected,
+        'connected_username': connectedUsername,
+        'connection_id': connectionId,
+        'connection_relation': connectionRelation,
+        'connection_relation_display': connectionRelationDisplay,
       };
 }
 
@@ -458,6 +494,9 @@ class SpecialItem {
 
 class MemberDashboard {
   final PersonModel person;
+  final bool canEdit;
+  final int pendingHandoversCount;
+  final int pendingConnectionsCount;
   final List<ChecklistItem> checklist;
   final int checklistDone;
   final int checklistTotal;
@@ -471,6 +510,9 @@ class MemberDashboard {
 
   const MemberDashboard({
     required this.person,
+    this.canEdit = true,
+    this.pendingHandoversCount = 0,
+    this.pendingConnectionsCount = 0,
     required this.checklist,
     required this.checklistDone,
     required this.checklistTotal,
@@ -485,6 +527,9 @@ class MemberDashboard {
 
   factory MemberDashboard.fromJson(Map<String, dynamic> json, {bool fromCache = false}) => MemberDashboard(
         person: PersonModel.fromJson(json['person'] as Map<String, dynamic>),
+        canEdit: _asBool(json['can_edit'], true),
+        pendingHandoversCount: _asInt(json['pending_handovers_count']),
+        pendingConnectionsCount: _asInt(json['pending_connections_count']),
         checklist: (json['checklist'] as List<dynamic>? ?? [])
             .map((e) => ChecklistItem.fromJson(e as Map<String, dynamic>))
             .toList(),
@@ -513,6 +558,9 @@ class MemberDashboard {
 
   Map<String, dynamic> toJson() => {
         'person': person.toJson(),
+        'can_edit': canEdit,
+        'pending_handovers_count': pendingHandoversCount,
+        'pending_connections_count': pendingConnectionsCount,
         'checklist': checklist.map((e) => e.toJson()).toList(),
         'checklist_done': checklistDone,
         'checklist_total': checklistTotal,
@@ -544,6 +592,7 @@ class FamilyTreeData {
   final PersonModel? motherPerson;
   final ParentRef? fatherParent;
   final ParentRef? motherParent;
+  final Map<String, PersonModel?> grandparents;
   final bool isParent;
   final List<ParentRef> unlinkedParents;
   final List<PersonModel> siblings;
@@ -557,6 +606,7 @@ class FamilyTreeData {
     this.motherPerson,
     this.fatherParent,
     this.motherParent,
+    this.grandparents = const {},
     this.isParent = false,
     this.unlinkedParents = const [],
     required this.siblings,
@@ -564,37 +614,47 @@ class FamilyTreeData {
     required this.accessiblePeople,
   });
 
-  factory FamilyTreeData.fromJson(Map<String, dynamic> json) => FamilyTreeData(
-        person: PersonModel.fromJson(json['person'] as Map<String, dynamic>),
-        spouse: json['spouse'] is Map<String, dynamic>
-            ? PersonModel.fromJson(json['spouse'] as Map<String, dynamic>)
-            : null,
-        fatherPerson: json['father_person'] is Map<String, dynamic>
-            ? PersonModel.fromJson(json['father_person'] as Map<String, dynamic>)
-            : null,
-        motherPerson: json['mother_person'] is Map<String, dynamic>
-            ? PersonModel.fromJson(json['mother_person'] as Map<String, dynamic>)
-            : null,
-        fatherParent: json['father_parent'] is Map<String, dynamic>
-            ? ParentRef.fromJson(json['father_parent'] as Map<String, dynamic>)
-            : null,
-        motherParent: json['mother_parent'] is Map<String, dynamic>
-            ? ParentRef.fromJson(json['mother_parent'] as Map<String, dynamic>)
-            : null,
-        isParent: _asBool(json['is_parent']),
-        unlinkedParents: (json['unlinked_parents'] as List<dynamic>? ?? [])
-            .map((e) => ParentRef.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        siblings: (json['siblings'] as List<dynamic>? ?? [])
-            .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        children: (json['children'] as List<dynamic>? ?? [])
-            .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        accessiblePeople: (json['accessible_people'] as List<dynamic>? ?? [])
-            .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
-            .toList(),
-      );
+  factory FamilyTreeData.fromJson(Map<String, dynamic> json) {
+    final gpRaw = json['grandparents'];
+    final gp = <String, PersonModel?>{};
+    if (gpRaw is Map<String, dynamic>) {
+      gpRaw.forEach((key, value) {
+        gp[key] = value is Map<String, dynamic> ? PersonModel.fromJson(value) : null;
+      });
+    }
+    return FamilyTreeData(
+      person: PersonModel.fromJson(json['person'] as Map<String, dynamic>),
+      spouse: json['spouse'] is Map<String, dynamic>
+          ? PersonModel.fromJson(json['spouse'] as Map<String, dynamic>)
+          : null,
+      fatherPerson: json['father_person'] is Map<String, dynamic>
+          ? PersonModel.fromJson(json['father_person'] as Map<String, dynamic>)
+          : null,
+      motherPerson: json['mother_person'] is Map<String, dynamic>
+          ? PersonModel.fromJson(json['mother_person'] as Map<String, dynamic>)
+          : null,
+      fatherParent: json['father_parent'] is Map<String, dynamic>
+          ? ParentRef.fromJson(json['father_parent'] as Map<String, dynamic>)
+          : null,
+      motherParent: json['mother_parent'] is Map<String, dynamic>
+          ? ParentRef.fromJson(json['mother_parent'] as Map<String, dynamic>)
+          : null,
+      grandparents: gp,
+      isParent: _asBool(json['is_parent']),
+      unlinkedParents: (json['unlinked_parents'] as List<dynamic>? ?? [])
+          .map((e) => ParentRef.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      siblings: (json['siblings'] as List<dynamic>? ?? [])
+          .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      children: (json['children'] as List<dynamic>? ?? [])
+          .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      accessiblePeople: (json['accessible_people'] as List<dynamic>? ?? [])
+          .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+  }
 }
 
 class ActivityLogItem {
@@ -649,6 +709,7 @@ class AppChoices {
   final List<ChoiceOption> degreeChoices;
   final List<ChoiceOption> vaccineChoices;
   final List<ChoiceOption> relationChoices;
+  final List<ChoiceOption> genderChoices;
 
   const AppChoices({
     required this.idTypes,
@@ -659,6 +720,7 @@ class AppChoices {
     required this.degreeChoices,
     required this.vaccineChoices,
     this.relationChoices = const [],
+    this.genderChoices = const [],
   });
 
   factory AppChoices.fromJson(Map<String, dynamic> json) {
@@ -674,6 +736,7 @@ class AppChoices {
       degreeChoices: parseList('degree_choices'),
       vaccineChoices: parseList('vaccine_choices'),
       relationChoices: parseList('relation_choices'),
+      genderChoices: parseList('gender_choices'),
     );
   }
 
@@ -686,5 +749,136 @@ class AppChoices {
         'degree_choices': degreeChoices.map((e) => e.toJson()).toList(),
         'vaccine_choices': vaccineChoices.map((e) => e.toJson()).toList(),
         'relation_choices': relationChoices.map((e) => e.toJson()).toList(),
+        'gender_choices': genderChoices.map((e) => e.toJson()).toList(),
       };
+}
+
+class ProfileHandoverItem {
+  final int id;
+  final String sourcePersonName;
+  final String sourceRelation;
+  final String fromUsername;
+  final String fromPersonName;
+  final String targetUsername;
+  final String claimCode;
+  final bool keepConnected;
+  final String suggestedRelation;
+  final String status;
+  final String statusDisplay;
+  final String createdAt;
+
+  const ProfileHandoverItem({
+    required this.id,
+    required this.sourcePersonName,
+    this.sourceRelation = '',
+    this.fromUsername = '',
+    this.fromPersonName = '',
+    this.targetUsername = '',
+    required this.claimCode,
+    this.keepConnected = true,
+    this.suggestedRelation = '',
+    required this.status,
+    this.statusDisplay = '',
+    this.createdAt = '',
+  });
+
+  factory ProfileHandoverItem.fromJson(Map<String, dynamic> json) => ProfileHandoverItem(
+        id: _asInt(json['id']),
+        sourcePersonName: _asStr(json['source_person_name']),
+        sourceRelation: _asStr(json['source_relation']),
+        fromUsername: _asStr(json['from_username']),
+        fromPersonName: _asStr(json['from_person_name']),
+        targetUsername: _asStr(json['target_username']),
+        claimCode: _asStr(json['claim_code']),
+        keepConnected: _asBool(json['keep_connected'], true),
+        suggestedRelation: _asStr(json['suggested_relation']),
+        status: _asStr(json['status']),
+        statusDisplay: _asStr(json['status_display']),
+        createdAt: _asStr(json['created_at']),
+      );
+}
+
+class HandoversSummary {
+  final List<ProfileHandoverItem> incoming;
+  final List<ProfileHandoverItem> outgoing;
+
+  const HandoversSummary({this.incoming = const [], this.outgoing = const []});
+
+  factory HandoversSummary.fromJson(Map<String, dynamic> json) => HandoversSummary(
+        incoming: (json['incoming'] as List<dynamic>? ?? [])
+            .map((e) => ProfileHandoverItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        outgoing: (json['outgoing'] as List<dynamic>? ?? [])
+            .map((e) => ProfileHandoverItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class FamilyConnectionItem {
+  final int id;
+  final String otherUsername;
+  final int? otherPersonId;
+  final String otherPersonName;
+  final String otherGender;
+  final String fromRelation;
+  final String myRelation;
+  final String myRelationDisplay;
+  final bool iShareDocs;
+  final bool theyShareDocs;
+  final String suggestedRelation;
+  final String status;
+
+  const FamilyConnectionItem({
+    required this.id,
+    required this.otherUsername,
+    this.otherPersonId,
+    required this.otherPersonName,
+    this.otherGender = '',
+    this.fromRelation = '',
+    this.myRelation = '',
+    this.myRelationDisplay = '',
+    this.iShareDocs = false,
+    this.theyShareDocs = false,
+    this.suggestedRelation = '',
+    required this.status,
+  });
+
+  factory FamilyConnectionItem.fromJson(Map<String, dynamic> json) => FamilyConnectionItem(
+        id: _asInt(json['id']),
+        otherUsername: _asStr(json['other_username']),
+        otherPersonId: _asNullableInt(json['other_person_id']),
+        otherPersonName: _asStr(json['other_person_name']),
+        otherGender: _asStr(json['other_gender']),
+        fromRelation: _asStr(json['from_relation']),
+        myRelation: _asStr(json['my_relation']),
+        myRelationDisplay: _asStr(json['my_relation_display']),
+        iShareDocs: _asBool(json['i_share_docs']),
+        theyShareDocs: _asBool(json['they_share_docs']),
+        suggestedRelation: _asStr(json['suggested_relation']),
+        status: _asStr(json['status']),
+      );
+}
+
+class ConnectionsSummary {
+  final List<FamilyConnectionItem> accepted;
+  final List<FamilyConnectionItem> incomingPending;
+  final List<FamilyConnectionItem> outgoingPending;
+
+  const ConnectionsSummary({
+    this.accepted = const [],
+    this.incomingPending = const [],
+    this.outgoingPending = const [],
+  });
+
+  factory ConnectionsSummary.fromJson(Map<String, dynamic> json) => ConnectionsSummary(
+        accepted: (json['accepted'] as List<dynamic>? ?? [])
+            .map((e) => FamilyConnectionItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        incomingPending: (json['incoming_pending'] as List<dynamic>? ?? [])
+            .map((e) => FamilyConnectionItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        outgoingPending: (json['outgoing_pending'] as List<dynamic>? ?? [])
+            .map((e) => FamilyConnectionItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
 }

@@ -1,0 +1,262 @@
+{% extends "base_generic.html" %}
+{% block title %}<title>Handover &amp; Family Connections - Family Digilocker</title>{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h2 class="mb-0">Handover &amp; Family Connections</h2>
+    <div class="text-muted small">Transfer managed profiles to their own login or connect two login accounts in the same Family Tree.</div>
+  </div>
+  <a href="{% url 'family-tree' %}" class="btn btn-outline-primary"><i class="fa fa-sitemap"></i> Visual Family Tree</a>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card mb-3 border-primary">
+      <div class="card-header bg-primary text-white"><strong>Incoming Profile Handovers ({{ incoming_handovers|length }})</strong></div>
+      <div class="card-body">
+        {% if incoming_handovers %}
+          {% for item in incoming_handovers %}
+            {% with h=item.handover %}
+            <div class="border rounded p-3 mb-2 bg-light">
+              <div class="fw-bold">{{ h.source_person_name }} <span class="badge bg-secondary">{{ h.claim_code }}</span></div>
+              <div class="small text-muted mb-2">From @{{ h.from_user.username }}{% if item.sender_person.name %} ({{ item.sender_person.name }}){% endif %}</div>
+              <form method="post" action="{% url 'handover-accept' h.id %}" class="row g-2 align-items-end">
+                {% csrf_token %}
+                <div class="col-sm-6">
+                  <label class="form-label small mb-1">Add @{{ h.from_user.username }} as my:</label>
+                  <select name="add_sender_as_relation" class="form-select form-select-sm">
+                    <option value="">-- Optional --</option>
+                    {% for val, label in relation_choices %}
+                      {% if val != 'self' %}
+                        <option value="{{ val }}" {% if val == item.suggested_relation %}selected{% endif %}>{{ label }}</option>
+                      {% endif %}
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-sm-6">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="share_docs_with_sender" value="1" id="share_h_{{ h.id }}">
+                    <label class="form-check-label small" for="share_h_{{ h.id }}">Allow them to view my docs (read-only)</label>
+                  </div>
+                </div>
+                <div class="col-12 d-flex gap-2">
+                  <button type="submit" class="btn btn-sm btn-success">Accept &amp; Import Data</button>
+                  <button type="submit" formaction="{% url 'handover-decline' h.id %}" class="btn btn-sm btn-outline-danger">Decline</button>
+                </div>
+              </form>
+            </div>
+            {% endwith %}
+          {% endfor %}
+        {% else %}
+          <p class="text-muted small mb-3">No direct handover requests waiting for your account.</p>
+        {% endif %}
+
+        <hr>
+        <h6>Claim Handover by Code</h6>
+        <form method="post" action="{% url 'handover-claim' %}" class="row g-2">
+          {% csrf_token %}
+          <div class="col-sm-6">
+            <input type="text" name="claim_code" class="form-control form-control-sm" placeholder="e.g. FDL-ABCD-1234" required>
+          </div>
+          <div class="col-sm-6">
+            <select name="add_sender_as_relation" class="form-select form-select-sm">
+              <option value="">Add sender as my... (optional)</option>
+              {% for val, label in relation_choices %}
+                {% if val != 'self' %}<option value="{{ val }}">{{ label }}</option>{% endif %}
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="share_docs_with_sender" value="1" id="claim_share_docs">
+              <label class="form-check-label small" for="claim_share_docs">Allow sender to view my docs (read-only)</label>
+            </div>
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-sm btn-outline-primary">Claim with Code</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header bg-light"><strong>Hand Over a Managed Member to Their Login</strong></div>
+      <div class="card-body">
+        {% if managed_unlinked %}
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            {% for m in managed_unlinked %}
+              <a href="{% url 'family-member-handover' m.id %}" class="btn btn-sm btn-outline-primary">
+                <i class="fa fa-exchange"></i> Hand Over {{ m.name|default:"Member" }}{% if m.relation %} ({{ m.get_relation_display }}){% endif %}
+              </a>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-muted small">All managed members are either already linked or none added yet.</p>
+        {% endif %}
+
+        {% if outgoing_handovers %}
+          <h6 class="mt-2">Sent Handovers</h6>
+          <div class="list-group list-group-flush">
+            {% for h in outgoing_handovers %}
+              <div class="list-group-item px-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                  <strong>{{ h.source_person_name }}</strong>
+                  <span class="badge bg-dark">{{ h.claim_code }}</span>
+                  {% if h.target_username %}<span class="small text-muted">&rarr; @{{ h.target_username }}</span>{% endif %}
+                  <span class="badge {% if h.status == 'accepted' %}bg-success{% elif h.status == 'pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ h.get_status_display }}</span>
+                </div>
+                {% if h.status == 'pending' %}
+                  <form method="post" action="{% url 'handover-cancel' h.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>
+                  </form>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card mb-3 border-success">
+      <div class="card-header bg-success text-white"><strong>Add Existing Login User as Family Member</strong></div>
+      <div class="card-body">
+        <form method="post" action="{% url 'connection-request' %}" class="row g-2">
+          {% csrf_token %}
+          <div class="col-sm-6">
+            <label class="form-label small mb-1">Their Username</label>
+            <input type="text" name="target_username" class="form-control form-control-sm" placeholder="e.g. alice" required>
+          </div>
+          <div class="col-sm-6">
+            <label class="form-label small mb-1">Relationship to You</label>
+            <select name="relation" class="form-select form-select-sm">
+              <option value="">-- Select Relation --</option>
+              {% for val, label in relation_choices %}
+                {% if val != 'self' %}<option value="{{ val }}">{{ label }}</option>{% endif %}
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="share_docs" value="1" id="conn_share_docs">
+              <label class="form-check-label small" for="conn_share_docs">Also share my documents with them (read-only)</label>
+            </div>
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-sm btn-success">Send Family Link Request</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    {% if incoming_connections %}
+    <div class="card mb-3 border-warning">
+      <div class="card-header bg-warning text-dark"><strong>Incoming Family Link Requests ({{ incoming_connections|length }})</strong></div>
+      <div class="card-body">
+        {% for item in incoming_connections %}
+          {% with c=item.connection %}
+          <div class="border rounded p-2 mb-2">
+            <div>
+              <strong>{{ item.sender_person.name|default:c.from_user.username }}</strong>
+              <span class="text-muted small">(@{{ c.from_user.username }})</span>
+              {% if c.from_relation %}wants to link as your <strong>{{ c.get_from_relation_display }}</strong>{% endif %}
+            </div>
+            <form method="post" action="{% url 'connection-respond' c.id %}" class="row g-2 mt-1 align-items-end">
+              {% csrf_token %}
+              <div class="col-sm-6">
+                <label class="form-label small mb-1">Who are they to you?</label>
+                <select name="relation" class="form-select form-select-sm">
+                  <option value="">-- Select Relation --</option>
+                  {% for val, label in relation_choices %}
+                    {% if val != 'self' %}
+                      <option value="{{ val }}" {% if val == item.suggested_relation %}selected{% endif %}>{{ label }}</option>
+                    {% endif %}
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-sm-6">
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="share_docs" value="1" id="acc_share_{{ c.id }}">
+                  <label class="form-check-label small" for="acc_share_{{ c.id }}">Share my docs (read-only)</label>
+                </div>
+              </div>
+              <div class="col-12 d-flex gap-2">
+                <button type="submit" name="action" value="accept" class="btn btn-sm btn-success">Accept</button>
+                <button type="submit" name="action" value="decline" class="btn btn-sm btn-outline-danger">Decline</button>
+              </div>
+            </form>
+          </div>
+          {% endwith %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if outgoing_connections %}
+    <div class="card mb-3">
+      <div class="card-header bg-light"><strong>Pending Sent Requests ({{ outgoing_connections|length }})</strong></div>
+      <div class="card-body">
+        {% for c in outgoing_connections %}
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <span>@{{ c.to_user.username }}{% if c.from_relation %} ({{ c.get_from_relation_display }}){% endif %}</span>
+            <span class="badge bg-warning text-dark">Pending</span>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <div class="card-header bg-light"><strong>Connected Family Accounts ({{ connected_members|length }})</strong></div>
+      <div class="card-body">
+        {% if connected_members %}
+          {% for cm in connected_members %}
+            <div class="border rounded p-2 mb-2">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                  <strong>{{ cm.person.name|default:cm.other_user.username }}</strong>
+                  <span class="text-muted small">(@{{ cm.other_user.username }})</span>
+                  {% if cm.person.gender == 'male' %}<span class="badge bg-primary">&#9794; Male</span>{% elif cm.person.gender == 'female' %}<span class="badge" style="background:#d63384;color:#fff;">&#9792; Female</span>{% endif %}
+                  {% if cm.relation_display %}<span class="badge bg-info text-dark">{{ cm.relation_display }}</span>{% endif %}
+                </div>
+                <div class="d-flex gap-1">
+                  <a href="{% url 'family-tree-person' cm.person.id %}" class="btn btn-sm btn-outline-primary">Tree</a>
+                  {% if cm.can_view_docs %}
+                    <a href="{% url 'person-detail' cm.person.id %}" class="btn btn-sm btn-outline-success">View Docs</a>
+                  {% endif %}
+                </div>
+              </div>
+              <div class="mt-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <form method="post" action="{% url 'connection-toggle-docs' cm.connection.id %}" class="d-flex flex-wrap align-items-center gap-2">
+                  {% csrf_token %}
+                  <select name="relation" class="form-select form-select-sm" style="width:auto;">
+                    <option value="">Relation...</option>
+                    {% for val, label in relation_choices %}
+                      {% if val != 'self' %}
+                        <option value="{{ val }}" {% if val == cm.relation %}selected{% endif %}>{{ label }}</option>
+                      {% endif %}
+                    {% endfor %}
+                  </select>
+                  <div class="form-check m-0">
+                    <input class="form-check-input" type="checkbox" name="share_docs" value="1" id="toggle_doc_{{ cm.connection.id }}" {% if cm.i_share_docs %}checked{% endif %}>
+                    <label class="form-check-label small" for="toggle_doc_{{ cm.connection.id }}">Share my docs</label>
+                  </div>
+                  <button type="submit" class="btn btn-sm btn-outline-secondary">Save</button>
+                </form>
+                <form method="post" action="{% url 'connection-remove' cm.connection.id %}">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline-danger">Disconnect</button>
+                </form>
+              </div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <p class="text-muted small mb-0">No connected family login accounts yet.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

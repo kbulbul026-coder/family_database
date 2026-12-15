@@ -33,6 +33,7 @@
     <li><a href="{% url 'profile' %}" class="btn btn-info"><i class="fa fa-edit" style="color:blue;"></i> Edit Profile</a></li>
     <li><a href="{% url 'family-tree' %}" class="btn"><i class="fa fa-sitemap"></i> Family Tree</a></li>
     <li><a href="{% url 'family-member-add' %}" class="btn"><i class="fa fa-user-plus"></i> Add Member</a></li>
+    <li><a href="{% url 'family-network' %}" class="btn"><i class="fa fa-exchange"></i> Handover &amp; Connect</a></li>
     <li><a href="{% url 'activity-log' %}" class="btn"><i class="fa fa-history"></i> Activity</a></li>
     {% if flutter_apk_url %}
     <li><a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-outline-success btn-sm" title="Updated {{ flutter_app_updated_at }}"><i class="fa fa-android"></i> Download App (APK){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a></li>

@@ -504,3 +504,111 @@ class FamilyDigilockerApiTests(APITestCase):
             self.client.post(reverse('api_convert_person_to_parent', args=[self.person1.pk])).status_code,
             status.HTTP_404_NOT_FOUND,
         )
+
+    def test_api_gender_handover_claim_code_and_mutual_connection(self):
+        # 1. Alice creates a managed member (relation='brother' auto-infers gender='male') + ID doc
+        self._auth_as('api_alice')
+        choices_res = self.client.get(reverse('api_choices'))
+        self.assertEqual(choices_res.status_code, status.HTTP_200_OK)
+        self.assertEqual([g['value'] for g in choices_res.data['gender_choices']], ['male', 'female', 'other'])
+
+        self.client.patch(reverse('api_me'), {'gender': 'female'}, format='json')
+        create_res = self.client.post(
+            reverse('api-people-list'),
+            {'name': 'Rohit Kumar', 'relation': 'brother', 'phone': '9001122334'},
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(create_res.data['gender'], 'male')
+        managed_id = create_res.data['id']
+
+        id_res = self.client.post(
+            reverse('api-identies-list'),
+            {'person': managed_id, 'id_type': 'pan', 'cert_no': 'ROHIT1234P'},
+            format='json',
+        )
+        self.assertEqual(id_res.status_code, status.HTTP_201_CREATED)
+        ident_id = id_res.data['id']
+
+        # Filter by gender
+        males = self.client.get(reverse('api-people-list') + '?filter=male')
+        self.assertTrue(any(p['id'] == managed_id for p in males.data))
+
+        # 2. Alice creates an open handover with a claim code (no target_username)
+        ho_res = self.client.post(
+            reverse('api_handovers'),
+            {'person_id': managed_id, 'keep_connected': True},
+            format='json',
+        )
+        self.assertEqual(ho_res.status_code, status.HTTP_201_CREATED)
+        claim_code = ho_res.data['claim_code']
+
+        # 3. Bob claims using claim_code and adds Alice as his Sister
+        self._auth_as('api_bob')
+        claim_res = self.client.post(
+            reverse('api_handover_claim'),
+            {
+                'claim_code': claim_code,
+                'add_sender_as_relation': 'sister',
+                'share_docs_with_sender': False,
+            },
+            format='json',
+        )
+        self.assertEqual(claim_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(claim_res.data['person']['gender'], 'male')
+        self.assertEqual(claim_res.data['connection']['my_relation'], 'sister')
+
+        # Bob now owns the PAN card; Alice appears in Bob's tree & people list
+        bob_dash = self.client.get(reverse('api_my_dashboard'))
+        self.assertTrue(any(i['id'] == ident_id for i in bob_dash.data['identies']))
+        bob_tree = self.client.get(reverse('api_family_tree'))
+        self.assertTrue(any(s['id'] == self.person1.pk for s in bob_tree.data['siblings']))
+
+        # 4. Alice sees Bob in tree, cannot edit Bob or view Bob's private docs until Bob enables share_docs
+        self._auth_as('api_alice')
+        self.assertEqual(
+            self.client.get(reverse('api_person_dashboard', args=[self.person2.pk])).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            self.client.patch(reverse('api-people-detail', args=[self.person2.pk]), {'name': 'Hacked'}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # 5. Third user joins and sends a direct FamilyConnection request to Bob
+        charlie = User.objects.create_user(username='api_charlie', email='c@example.com', password='Password123!')
+        charlie.person.name = 'Charlie'
+        charlie.person.gender = 'male'
+        charlie.person.save()
+        self._auth_as('api_charlie')
+        req_res = self.client.post(
+            reverse('api_connections'),
+            {'username': 'api_bob', 'relation': 'son', 'share_docs': True},
+            format='json',
+        )
+        self.assertEqual(req_res.status_code, status.HTTP_201_CREATED)
+        conn_id = req_res.data['id']
+
+        self._auth_as('api_bob')
+        acc_res = self.client.post(
+            reverse('api_connection_respond', args=[conn_id]),
+            {'action': 'accept', 'relation': 'father', 'share_docs': False},
+            format='json',
+        )
+        self.assertEqual(acc_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(acc_res.data['status'], 'accepted')
+
+        bob_tree_after = self.client.get(reverse('api_family_tree'))
+        self.assertEqual(bob_tree_after.data['father_person']['id'], charlie.person.pk)
+
+        # Charlie can view Bob's dashboard? No (Bob set share_docs=False). Bob can view Charlie's? Yes (Charlie set share_docs=True).
+        bob_views_charlie = self.client.get(reverse('api_person_dashboard', args=[charlie.person.pk]))
+        self.assertEqual(bob_views_charlie.status_code, status.HTTP_200_OK)
+        self.assertFalse(bob_views_charlie.data['can_edit'])
+
+        # Disconnect cleanly
+        del_res = self.client.delete(reverse('api_connection_detail', args=[conn_id]))
+        self.assertEqual(del_res.status_code, status.HTTP_204_NO_CONTENT)
+        self.person2.refresh_from_db()
+        self.assertIsNone(self.person2.father_person_id)
+

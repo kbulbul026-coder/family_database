@@ -5,6 +5,7 @@ import '../services/biometric_service.dart';
 import '../services/family_service.dart';
 import '../services/notification_service.dart';
 import '../widgets/document_viewer.dart';
+import '../widgets/family_network_sheet.dart';
 import '../widgets/record_forms.dart';
 
 class MemberDashboardScreen extends StatefulWidget {
@@ -168,6 +169,36 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                 ],
               ),
             ),
+          if (dash.pendingHandoversCount > 0 || dash.pendingConnectionsCount > 0)
+            Container(
+              width: double.infinity,
+              color: Colors.indigo.shade50,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.hub_outlined, size: 18, color: Colors.indigo),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${dash.pendingHandoversCount} handover(s), ${dash.pendingConnectionsCount} connection request(s) pending',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      final changed = await showFamilyNetworkSheet(
+                        context,
+                        service: widget.service,
+                        choices: choices,
+                        onOpenMember: selectPerson,
+                      );
+                      if (changed) await loadData();
+                    },
+                    child: const Text('Review'),
+                  ),
+                ],
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.all(12),
             child: Card(
@@ -180,6 +211,12 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                       children: [
                         CircleAvatar(
                           radius: 26,
+                          backgroundColor: person.gender == 'male'
+                              ? Colors.blue.shade100
+                              : (person.gender == 'female' ? Colors.pink.shade100 : null),
+                          foregroundColor: person.gender == 'male'
+                              ? Colors.blue.shade800
+                              : (person.gender == 'female' ? Colors.pink.shade800 : null),
                           child: Text(
                             (person.name.isNotEmpty ? person.name[0] : 'M').toUpperCase(),
                             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
@@ -190,12 +227,29 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                person.relationDisplay.isNotEmpty
-                                    ? '${person.name.isNotEmpty ? person.name : "Unnamed Member"} (${person.relationDisplay})'
-                                    : (person.name.isNotEmpty ? person.name : 'Unnamed Member'),
-                                style: Theme.of(context).textTheme.titleMedium,
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      person.relationDisplay.isNotEmpty
+                                          ? '${person.name.isNotEmpty ? person.name : "Unnamed Member"} (${person.relationDisplay})'
+                                          : (person.name.isNotEmpty ? person.name : 'Unnamed Member'),
+                                      style: Theme.of(context).textTheme.titleMedium,
+                                    ),
+                                  ),
+                                  if (person.gender == 'male' || person.gender == 'female')
+                                    Icon(
+                                      person.gender == 'male' ? Icons.male : Icons.female,
+                                      size: 18,
+                                      color: person.gender == 'male' ? Colors.blue.shade700 : Colors.pink.shade700,
+                                    ),
+                                ],
                               ),
+                              if (person.genderDisplay.isNotEmpty)
+                                Text(
+                                  'Gender: ${person.genderDisplay}${!dash.canEdit ? " • Read-only Shared" : ""}',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
                               if (person.spouseDisplay.isNotEmpty) Text('Spouse: ${person.spouseDisplay}'),
                               if (person.phone.isNotEmpty) Text('Phone: ${person.phone}'),
                               if (person.fatherDisplay.isNotEmpty || person.motherDisplay.isNotEmpty)
@@ -206,21 +260,40 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                             ],
                           ),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.edit),
-                          tooltip: 'Edit Profile',
-                          onPressed: () async {
-                            final ok = await showPersonFormSheet(
-                              context,
-                              service: widget.service,
-                              choices: choices,
-                              existing: person,
-                              isOwnProfile: person.isOwnAccount,
-                              people: _people,
-                            );
-                            if (ok) await loadData();
-                          },
-                        ),
+                        if (dash.canEdit)
+                          IconButton(
+                            icon: const Icon(Icons.edit),
+                            tooltip: 'Edit Profile',
+                            onPressed: () async {
+                              final ok = await showPersonFormSheet(
+                                context,
+                                service: widget.service,
+                                choices: choices,
+                                existing: person,
+                                isOwnProfile: person.isOwnAccount,
+                                people: _people,
+                              );
+                              if (ok) await loadData();
+                            },
+                          ),
+                        if (dash.canEdit && !person.isOwnAccount && !person.isConnected)
+                          IconButton(
+                            icon: const Icon(Icons.swap_horiz),
+                            tooltip: 'Hand Over to Login',
+                            onPressed: () async {
+                              final ok = await showHandoverCreateDialog(
+                                context,
+                                service: widget.service,
+                                member: person,
+                              );
+                              if (ok) {
+                                if (mounted) {
+                                  setState(() => _selectedPersonId = null);
+                                }
+                                await loadData();
+                              }
+                            },
+                          ),
                         IconButton(
                           icon: const Icon(Icons.archive_outlined),
                           tooltip: 'Export ZIP',
@@ -397,11 +470,11 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                         }
                       },
                       itemBuilder: (_) => [
-                        const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
-                        if (item.documentUrl != null)
+                        if (dash.canEdit) const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
+                        if (dash.canEdit && item.documentUrl != null)
                           const PopupMenuItem(value: 'move', child: Text('Move / Change Category')),
                         if (item.documentUrl != null) const PopupMenuItem(value: 'share', child: Text('Share Doc')),
-                        const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                        if (dash.canEdit) const PopupMenuItem(value: 'delete', child: Text('Delete')),
                       ],
                     ),
                   ],
@@ -410,18 +483,19 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
             );
           },
         ),
-        Positioned(
-          right: 16,
-          bottom: 16,
-          child: FloatingActionButton(
-            heroTag: 'add_id',
-            onPressed: () async {
-              final ok = await showIdentyFormSheet(context, service: widget.service, choices: choices, personId: personId);
-              if (ok) await loadData();
-            },
-            child: const Icon(Icons.add),
+        if (dash.canEdit)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: FloatingActionButton(
+              heroTag: 'add_id',
+              onPressed: () async {
+                final ok = await showIdentyFormSheet(context, service: widget.service, choices: choices, personId: personId);
+                if (ok) await loadData();
+              },
+              child: const Icon(Icons.add),
+            ),
           ),
-        ),
       ],
     );
   }
@@ -490,10 +564,10 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                         }
                       },
                       itemBuilder: (_) => [
-                        const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
-                        if (item.documentUrl != null)
+                        if (dash.canEdit) const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
+                        if (dash.canEdit && item.documentUrl != null)
                           const PopupMenuItem(value: 'move', child: Text('Move / Change Category')),
-                        const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                        if (dash.canEdit) const PopupMenuItem(value: 'delete', child: Text('Delete')),
                       ],
                     ),
                   ],
@@ -502,18 +576,19 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
             );
           },
         ),
-        Positioned(
-          right: 16,
-          bottom: 16,
-          child: FloatingActionButton(
-            heroTag: 'add_jhar',
-            onPressed: () async {
-              final ok = await showJharsewaFormSheet(context, service: widget.service, choices: choices, personId: personId);
-              if (ok) await loadData();
-            },
-            child: const Icon(Icons.add),
+        if (dash.canEdit)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: FloatingActionButton(
+              heroTag: 'add_jhar',
+              onPressed: () async {
+                final ok = await showJharsewaFormSheet(context, service: widget.service, choices: choices, personId: personId);
+                if (ok) await loadData();
+              },
+              child: const Icon(Icons.add),
+            ),
           ),
-        ),
       ],
     );
   }
@@ -579,28 +654,29 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                     if (item.marksheetUrl != null) const PopupMenuItem(value: 'marksheet', child: Text('View Marksheet')),
                     if (item.passingUrl != null) const PopupMenuItem(value: 'passing', child: Text('View Passing Cert')),
                     if (item.admitUrl != null) const PopupMenuItem(value: 'admit', child: Text('View Admit Card')),
-                    const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
-                    if (item.marksheetUrl != null || item.passingUrl != null || item.admitUrl != null)
+                    if (dash.canEdit) const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
+                    if (dash.canEdit && (item.marksheetUrl != null || item.passingUrl != null || item.admitUrl != null))
                       const PopupMenuItem(value: 'move', child: Text('Move / Change Category')),
-                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    if (dash.canEdit) const PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],
                 ),
               ),
             );
           },
         ),
-        Positioned(
-          right: 16,
-          bottom: 16,
-          child: FloatingActionButton(
-            heroTag: 'add_edu',
-            onPressed: () async {
-              final ok = await showEducationFormSheet(context, service: widget.service, choices: choices, personId: personId);
-              if (ok) await loadData();
-            },
-            child: const Icon(Icons.add),
+        if (dash.canEdit)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: FloatingActionButton(
+              heroTag: 'add_edu',
+              onPressed: () async {
+                final ok = await showEducationFormSheet(context, service: widget.service, choices: choices, personId: personId);
+                if (ok) await loadData();
+              },
+              child: const Icon(Icons.add),
+            ),
           ),
-        ),
       ],
     );
   }
@@ -661,28 +737,29 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                   itemBuilder: (_) => [
                     if (item.marksheetUrl != null) const PopupMenuItem(value: 'marksheet', child: Text('View Marksheet')),
                     if (item.admitUrl != null) const PopupMenuItem(value: 'admit', child: Text('View Admit Card')),
-                    const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
-                    if (item.marksheetUrl != null || item.admitUrl != null)
+                    if (dash.canEdit) const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
+                    if (dash.canEdit && (item.marksheetUrl != null || item.admitUrl != null))
                       const PopupMenuItem(value: 'move', child: Text('Move / Change Category')),
-                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    if (dash.canEdit) const PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],
                 ),
               ),
             );
           },
         ),
-        Positioned(
-          right: 16,
-          bottom: 16,
-          child: FloatingActionButton(
-            heroTag: 'add_sp',
-            onPressed: () async {
-              final ok = await showSpecialFormSheet(context, service: widget.service, choices: choices, personId: personId);
-              if (ok) await loadData();
-            },
-            child: const Icon(Icons.add),
+        if (dash.canEdit)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: FloatingActionButton(
+              heroTag: 'add_sp',
+              onPressed: () async {
+                final ok = await showSpecialFormSheet(context, service: widget.service, choices: choices, personId: personId);
+                if (ok) await loadData();
+              },
+              child: const Icon(Icons.add),
+            ),
           ),
-        ),
       ],
     );
   }

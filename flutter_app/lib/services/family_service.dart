@@ -238,4 +238,118 @@ class FamilyService {
       rethrow;
     }
   }
+
+  Future<HandoversSummary> fetchHandovers() async {
+    final data = await api.requestJson('GET', '/api/handovers/') as Map<String, dynamic>;
+    return HandoversSummary.fromJson(data);
+  }
+
+  Future<ProfileHandoverItem> createHandover({
+    required int personId,
+    String targetUsername = '',
+    bool keepConnected = true,
+  }) async {
+    final data = await api.requestJson(
+      'POST',
+      '/api/handovers/',
+      body: {
+        'person_id': personId,
+        'target_username': targetUsername.trim(),
+        'keep_connected': keepConnected,
+      },
+    ) as Map<String, dynamic>;
+    return ProfileHandoverItem.fromJson(data);
+  }
+
+  Future<void> acceptHandover(
+    int handoverId, {
+    String addSenderAsRelation = '',
+    bool shareDocsWithSender = false,
+  }) async {
+    await api.requestJson(
+      'POST',
+      '/api/handovers/$handoverId/accept/',
+      body: {
+        'add_sender_as_relation': addSenderAsRelation,
+        'share_docs_with_sender': shareDocsWithSender,
+      },
+    );
+  }
+
+  Future<void> claimHandoverCode(
+    String claimCode, {
+    String addSenderAsRelation = '',
+    bool shareDocsWithSender = false,
+  }) async {
+    await api.requestJson(
+      'POST',
+      '/api/handovers/claim/',
+      body: {
+        'claim_code': claimCode.trim(),
+        'add_sender_as_relation': addSenderAsRelation,
+        'share_docs_with_sender': shareDocsWithSender,
+      },
+    );
+  }
+
+  Future<void> declineHandover(int handoverId) async {
+    await api.requestJson('POST', '/api/handovers/$handoverId/decline/');
+  }
+
+  Future<void> cancelHandover(int handoverId) async {
+    await api.requestJson('POST', '/api/handovers/$handoverId/cancel/');
+  }
+
+  Future<ConnectionsSummary> fetchConnections() async {
+    final data = await api.requestJson('GET', '/api/connections/') as Map<String, dynamic>;
+    return ConnectionsSummary.fromJson(data);
+  }
+
+  Future<void> requestConnection({
+    required String username,
+    String relation = '',
+    bool shareDocs = false,
+  }) async {
+    await api.requestJson(
+      'POST',
+      '/api/connections/',
+      body: {
+        'username': username.trim(),
+        'relation': relation,
+        'share_docs': shareDocs,
+      },
+    );
+  }
+
+  Future<void> respondConnection(
+    int connectionId, {
+    required String action,
+    String relation = '',
+    bool shareDocs = false,
+  }) async {
+    await api.requestJson(
+      'POST',
+      '/api/connections/$connectionId/respond/',
+      body: {
+        'action': action,
+        'relation': relation,
+        'share_docs': shareDocs,
+      },
+    );
+  }
+
+  Future<void> updateConnection(
+    int connectionId, {
+    bool? shareDocs,
+    String? relation,
+  }) async {
+    final body = <String, dynamic>{};
+    if (shareDocs != null) body['share_docs'] = shareDocs;
+    if (relation != null) body['relation'] = relation;
+    await api.requestJson('PATCH', '/api/connections/$connectionId/', body: body);
+  }
+
+  Future<void> removeConnection(int connectionId) async {
+    await api.requestJson('DELETE', '/api/connections/$connectionId/');
+  }
 }

@@ -1,9 +1,11 @@
 import io
 import mimetypes
 import os
+import secrets
 import zipfile
 from datetime import date, timedelta
 
+from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
@@ -15,10 +17,12 @@ from django.utils import timezone
 from .models import (
     ActivityLog,
     Education,
+    FamilyConnection,
     Identy,
     Jharsewa,
     Parent,
     Person,
+    ProfileHandover,
     Special,
     validate_document_file,
     validate_image_file,
@@ -51,19 +55,120 @@ def get_user_person(user):
 
 
 def accessible_people_qs(user):
-    """Return queryset of Person records the user is allowed to view/manage."""
+    """Return queryset of Person records the user is allowed to edit/manage."""
     if user.is_superuser:
         return Person.objects.all()
     return Person.objects.filter(Q(django_username=user) | Q(managed_by=user))
 
 
+def accepted_connections_for_user(user):
+    """Return accepted FamilyConnection records involving `user`."""
+    if not user or not getattr(user, 'is_authenticated', False):
+        return FamilyConnection.objects.none()
+    return FamilyConnection.objects.filter(status='accepted').filter(
+        Q(from_user=user) | Q(to_user=user)
+    ).select_related('from_user', 'to_user')
+
+
+def get_connection_metadata_map(user):
+    """Map connected Person.pk -> connection metadata from `user`'s perspective."""
+    if not user or not getattr(user, 'is_authenticated', False):
+        return {}
+    conns = list(accepted_connections_for_user(user))
+    if not conns:
+        return {}
+
+    other_user_ids = [
+        c.to_user_id if c.from_user_id == user.id else c.from_user_id
+        for c in conns
+    ]
+    people_by_uid = {
+        p.django_username_id: p
+        for p in Person.objects.filter(django_username_id__in=other_user_ids)
+    }
+    rel_labels = dict(Person.RELATION_CHOICES)
+    result = {}
+    for conn in conns:
+        if conn.from_user_id == user.id:
+            other_user = conn.to_user
+            my_rel = conn.from_relation
+            can_view_docs = conn.share_docs_to
+            i_share_docs = conn.share_docs_from
+        else:
+            other_user = conn.from_user
+            my_rel = conn.to_relation
+            can_view_docs = conn.share_docs_from
+            i_share_docs = conn.share_docs_to
+        other_person = people_by_uid.get(other_user.id)
+        if not other_person:
+            continue
+        result[other_person.pk] = {
+            'connection': conn,
+            'other_user': other_user,
+            'person': other_person,
+            'relation': my_rel,
+            'relation_display': rel_labels.get(my_rel, ''),
+            'can_view_docs': can_view_docs,
+            'i_share_docs': i_share_docs,
+        }
+    return result
+
+
+def connected_person_ids(user):
+    """Return list of Person IDs connected to `user` via accepted FamilyConnection."""
+    return list(get_connection_metadata_map(user).keys())
+
+
+def doc_shared_person_ids(user):
+    """Return list of connected Person IDs whose documents `user` may view read-only."""
+    return [pid for pid, meta in get_connection_metadata_map(user).items() if meta['can_view_docs']]
+
+
+def tree_visible_people_qs(user):
+    """Return manageable people plus accepted connected family accounts."""
+    if user.is_superuser:
+        return Person.objects.all()
+    conn_ids = connected_person_ids(user)
+    if not conn_ids:
+        return accessible_people_qs(user)
+    return Person.objects.filter(
+        Q(django_username=user) | Q(managed_by=user) | Q(pk__in=conn_ids)
+    )
+
+
+def doc_viewable_people_qs(user):
+    """Return manageable people plus connected accounts that enabled document sharing."""
+    if user.is_superuser:
+        return Person.objects.all()
+    shared_ids = doc_shared_person_ids(user)
+    if not shared_ids:
+        return accessible_people_qs(user)
+    return Person.objects.filter(
+        Q(django_username=user) | Q(managed_by=user) | Q(pk__in=shared_ids)
+    )
+
+
 def user_can_access_person(user, person):
-    """Return True if `user` owns, manages, or is superuser for `person`."""
+    """Return True if `user` owns, manages, or is superuser for `person` (write/manage access)."""
     if person is None:
         return user.is_superuser
     if user.is_superuser:
         return True
     return person.django_username_id == user.id or person.managed_by_id == user.id
+
+
+def user_can_link_person(user, person):
+    """Return True if `user` can link `person` in their family tree (manageable or connected)."""
+    if user_can_access_person(user, person):
+        return True
+    return person is not None and person.pk in connected_person_ids(user)
+
+
+def user_can_view_person_docs(user, person):
+    """Return True if `user` can view/download documents for `person`."""
+    if user_can_access_person(user, person):
+        return True
+    return person is not None and person.pk in doc_shared_person_ids(user)
 
 
 def get_owned_object_or_404(model_class, user, pk):
@@ -165,16 +270,26 @@ def get_all_expiring_documents_for_user(user, days=30):
 
 
 def build_person_dashboard_context(user, person):
-    """Build checklist, expiring documents, and managed members summary for a Person."""
+    """Build checklist, expiring documents, and managed/connected members summary for a Person."""
     checklist = get_document_checklist(person)
     done_count = sum(1 for item in checklist if item['done'])
+    conn_map = get_connection_metadata_map(user)
+    can_edit = user_can_access_person(user, person)
+    conn_meta = conn_map.get(person.pk)
+    pending_handovers = ProfileHandover.objects.filter(target_user=user, status='pending').count()
+    pending_connections = FamilyConnection.objects.filter(to_user=user, status='pending').count()
     return {
         'person': person,
+        'can_edit': can_edit,
+        'connection_meta': conn_meta,
         'checklist': checklist,
         'checklist_done': done_count,
         'checklist_total': len(checklist),
         'expiring_docs': get_expiring_documents(person),
         'managed_members': Person.objects.filter(managed_by=user).order_by('name'),
+        'connected_members': list(conn_map.values()),
+        'pending_handovers_count': pending_handovers,
+        'pending_connections_count': pending_connections,
     }
 
 
@@ -219,10 +334,12 @@ def convert_parent_to_person(user, parent, *, relation=''):
                         inferred_relation = 'father'
                     elif primary.mother_id == parent.pk:
                         inferred_relation = 'mother'
+            valid_rel = inferred_relation if inferred_relation in dict(Person.RELATION_CHOICES) else ''
             member = Person.objects.create(
                 name=clean_name,
                 managed_by=user if getattr(user, 'is_authenticated', False) else None,
-                relation=inferred_relation if inferred_relation in dict(Person.RELATION_CHOICES) else '',
+                relation=valid_rel,
+                gender=Person.infer_gender_from_relation(valid_rel),
             )
             created = True
 
@@ -271,6 +388,9 @@ def convert_person_to_parent(user, parent_person, *, role='father', child_ids=No
 
     parent_obj = ensure_parent_for_person(parent_person)
     clean_role = 'mother' if (role or '').strip().lower() == 'mother' else 'father'
+    if not parent_person.gender:
+        parent_person.gender = 'female' if clean_role == 'mother' else 'male'
+        parent_person.save(update_fields=['gender'])
 
     if child_ids:
         accessible = accessible_people_qs(user)
@@ -300,6 +420,12 @@ def sync_person_relationships(user, person, *, previous_spouse_id=None):
         return
 
     fields_to_save = []
+    if not person.gender and person.relation:
+        inferred_gender = Person.infer_gender_from_relation(person.relation)
+        if inferred_gender:
+            person.gender = inferred_gender
+            fields_to_save.append('gender')
+
     if person.spouse_id == person.pk:
         person.spouse = None
         fields_to_save.append('spouse')
@@ -310,23 +436,29 @@ def sync_person_relationships(user, person, *, previous_spouse_id=None):
         person.mother_person = None
         fields_to_save.append('mother_person')
 
-    if person.father_person_id and user_can_access_person(user, person.father_person):
+    if person.father_person_id and user_can_link_person(user, person.father_person):
         father_parent = ensure_parent_for_person(person.father_person)
         if father_parent and person.father_id != father_parent.pk:
             person.father = father_parent
             fields_to_save.append('father')
+        if not person.father_person.gender and user_can_access_person(user, person.father_person):
+            person.father_person.gender = 'male'
+            person.father_person.save(update_fields=['gender'])
     elif person.father_id and person.father and person.father.person_id:
-        if user_can_access_person(user, person.father.person) and person.father_person_id != person.father.person_id:
+        if user_can_link_person(user, person.father.person) and person.father_person_id != person.father.person_id:
             person.father_person = person.father.person
             fields_to_save.append('father_person')
 
-    if person.mother_person_id and user_can_access_person(user, person.mother_person):
+    if person.mother_person_id and user_can_link_person(user, person.mother_person):
         mother_parent = ensure_parent_for_person(person.mother_person)
         if mother_parent and person.mother_id != mother_parent.pk:
             person.mother = mother_parent
             fields_to_save.append('mother')
+        if not person.mother_person.gender and user_can_access_person(user, person.mother_person):
+            person.mother_person.gender = 'female'
+            person.mother_person.save(update_fields=['gender'])
     elif person.mother_id and person.mother and person.mother.person_id:
-        if user_can_access_person(user, person.mother.person) and person.mother_person_id != person.mother.person_id:
+        if user_can_link_person(user, person.mother.person) and person.mother_person_id != person.mother.person_id:
             person.mother_person = person.mother.person
             fields_to_save.append('mother_person')
 
@@ -433,11 +565,26 @@ def _resolve_parent_person_for_tree(accessible, person, role):
 
 def get_family_tree_data(user, person):
     """Return spouse, parent profiles, convertible parent records, siblings, and related children."""
-    accessible = accessible_people_qs(user)
-    spouse = _resolve_spouse_for_tree(accessible, person)
+    visible = tree_visible_people_qs(user)
+    conn_map = get_connection_metadata_map(user)
+    spouse = _resolve_spouse_for_tree(visible, person)
 
-    father_person = _resolve_parent_person_for_tree(accessible, person, 'father')
-    mother_person = _resolve_parent_person_for_tree(accessible, person, 'mother')
+    father_person = _resolve_parent_person_for_tree(visible, person, 'father')
+    mother_person = _resolve_parent_person_for_tree(visible, person, 'mother')
+
+    # Also resolve connected accounts via FamilyConnection relations when viewing own profile.
+    if person.django_username_id == user.id:
+        for meta in conn_map.values():
+            rel = meta['relation']
+            other_p = meta['person']
+            if other_p.pk == person.pk:
+                continue
+            if rel in {'wife', 'husband'} and spouse is None:
+                spouse = other_p
+            elif rel == 'father' and father_person is None:
+                father_person = other_p
+            elif rel == 'mother' and mother_person is None:
+                mother_person = other_p
 
     siblings_q = Q()
     if person.father_person_id:
@@ -449,11 +596,17 @@ def get_family_tree_data(user, person):
     if person.mother_id:
         siblings_q |= Q(mother_id=person.mother_id)
 
-    siblings = (
-        accessible.filter(siblings_q).exclude(pk=person.pk).distinct()
+    siblings_list = (
+        list(visible.filter(siblings_q).exclude(pk=person.pk).distinct())
         if siblings_q
-        else Person.objects.none()
+        else []
     )
+    if person.django_username_id == user.id:
+        seen_sib = {s.pk for s in siblings_list}
+        for meta in conn_map.values():
+            if meta['relation'] in {'brother', 'sister'} and meta['person'].pk not in seen_sib and meta['person'].pk != person.pk:
+                siblings_list.append(meta['person'])
+                seen_sib.add(meta['person'].pk)
 
     children_q = (
         Q(father_person_id=person.pk)
@@ -477,16 +630,35 @@ def get_family_tree_data(user, person):
     elif spouse and spouse.django_username_id:
         children_q |= Q(managed_by_id=spouse.django_username_id, relation__in=['son', 'daughter'])
 
-    children = accessible.filter(children_q).exclude(pk=person.pk).distinct()
+    children_list = list(visible.filter(children_q).exclude(pk=person.pk).distinct())
+    if person.django_username_id == user.id:
+        seen_child = {c.pk for c in children_list}
+        for meta in conn_map.values():
+            if meta['relation'] in {'son', 'daughter'} and meta['person'].pk not in seen_child and meta['person'].pk != person.pk:
+                children_list.append(meta['person'])
+                seen_child.add(meta['person'].pk)
 
     unlinked_parents = (
         Parent.objects.filter(person__isnull=True)
-        .filter(Q(beta__in=accessible) | Q(child__in=accessible))
+        .filter(Q(beta__in=accessible_people_qs(user)) | Q(child__in=accessible_people_qs(user)))
         .exclude(name__isnull=True)
         .exclude(name='')
         .distinct()
         .order_by('name')
     )
+
+    grandparents = {
+        'paternal_grandfather': _resolve_parent_person_for_tree(visible, father_person, 'father') if father_person else None,
+        'paternal_grandmother': _resolve_parent_person_for_tree(visible, father_person, 'mother') if father_person else None,
+        'maternal_grandfather': _resolve_parent_person_for_tree(visible, mother_person, 'father') if mother_person else None,
+        'maternal_grandmother': _resolve_parent_person_for_tree(visible, mother_person, 'mother') if mother_person else None,
+    }
+    viewable_doc_ids = set(doc_viewable_people_qs(user).values_list('pk', flat=True))
+    relation_overrides = {
+        pid: meta['relation_display']
+        for pid, meta in conn_map.items()
+        if meta.get('relation_display')
+    }
 
     return {
         'person': person,
@@ -495,11 +667,16 @@ def get_family_tree_data(user, person):
         'mother_person': mother_person,
         'father_parent': person.father if (person.father_id and father_person is None) else None,
         'mother_parent': person.mother if (person.mother_id and mother_person is None) else None,
-        'is_parent': Parent.objects.filter(person=person).exists() or children.exists(),
+        'grandparents': grandparents,
+        'has_grandparents': any(grandparents.values()),
+        'is_parent': Parent.objects.filter(person=person).exists() or bool(children_list),
         'unlinked_parents': unlinked_parents,
-        'siblings': siblings,
-        'children': children,
-        'accessible_people': accessible.order_by('name', 'id'),
+        'siblings': siblings_list,
+        'children': children_list,
+        'accessible_people': visible.order_by('name', 'id'),
+        'connection_map': conn_map,
+        'viewable_doc_ids': viewable_doc_ids,
+        'relation_overrides': relation_overrides,
     }
 
 
@@ -508,6 +685,7 @@ def build_person_export_zip_bytes(user, person):
     buffer = io.BytesIO()
     summary_lines = [
         f'Name: {person.name or ""}',
+        f'Gender: {person.get_gender_display() or ""}',
         f'Relationship: {person.get_relation_display() or ""}',
         f'Spouse: {person.spouse or ""}',
         f'Phone: {person.phone or ""}',
@@ -572,8 +750,8 @@ def build_person_export_zip_bytes(user, person):
     return buffer.getvalue()
 
 
-def _get_protected_doc_spec_and_object(user, kind, pk, field):
-    """Validate document kind/field and fetch object after verifying ownership."""
+def _get_protected_doc_spec_and_object(user, kind, pk, field, *, for_view=False):
+    """Validate document kind/field and fetch object after verifying ownership or shared access."""
     spec = PROTECTED_DOC_MODELS.get(kind)
     if not spec:
         raise Http404('Unknown document type.')
@@ -583,7 +761,8 @@ def _get_protected_doc_spec_and_object(user, kind, pk, field):
 
     obj = get_object_or_404(model_class, pk=pk)
     owner_person = owner_getter(obj)
-    if not user_can_access_person(user, owner_person):
+    allowed = user_can_view_person_docs(user, owner_person) if for_view else user_can_access_person(user, owner_person)
+    if not allowed:
         raise Http404('Document not found.')
     return obj, owner_person
 
@@ -660,7 +839,7 @@ def normalize_filename_extension(filename, detected_ext):
 
 def build_protected_document_response(user, kind, pk, field, is_download=False):
     """Validate access and return an HttpResponse for a protected file field."""
-    obj, owner_person = _get_protected_doc_spec_and_object(user, kind, pk, field)
+    obj, owner_person = _get_protected_doc_spec_and_object(user, kind, pk, field, for_view=True)
 
     file_field = getattr(obj, field, None)
     if not file_field or not file_field.name or file_field.name == 'default.jpg':
@@ -880,3 +1059,448 @@ def move_uploaded_document(
             'target_field': dest_field,
             'target_person_id': dest_person.pk,
         }
+
+
+_INVERSE_RELATION_MAP = {
+    'wife': ('husband', 'husband'),
+    'husband': ('wife', 'wife'),
+    'father': ('son', 'daughter'),
+    'mother': ('son', 'daughter'),
+    'son': ('father', 'mother'),
+    'daughter': ('father', 'mother'),
+    'brother': ('brother', 'sister'),
+    'sister': ('brother', 'sister'),
+}
+
+
+def suggest_inverse_relation(relation, target_gender=''):
+    """Suggest the reciprocal relationship label given a relation and the other person's gender."""
+    rel = (relation or '').strip().lower()
+    pair = _INVERSE_RELATION_MAP.get(rel)
+    if not pair:
+        if rel in {'grandfather', 'grandmother'}:
+            return 'other'
+        return ''
+    male_opt, female_opt = pair
+    if target_gender == 'female':
+        return female_opt
+    if target_gender == 'male':
+        return male_opt
+    return male_opt if male_opt == female_opt else ''
+
+
+def _generate_claim_code():
+    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    for _ in range(20):
+        part1 = ''.join(secrets.choice(alphabet) for _ in range(4))
+        part2 = ''.join(secrets.choice(alphabet) for _ in range(4))
+        code = f'FDL-{part1}-{part2}'
+        if not ProfileHandover.objects.filter(claim_code=code).exists():
+            return code
+    return f'FDL-{secrets.token_hex(4).upper()}'
+
+
+def _apply_connection_tree_links(viewer_user, other_user, relation_for_other):
+    """If `relation_for_other` is spouse/father/mother, populate unset FK on viewer's Person."""
+    rel = (relation_for_other or '').strip().lower()
+    if rel not in {'wife', 'husband', 'father', 'mother'}:
+        return
+    viewer_person = get_user_person(viewer_user)
+    other_person = get_user_person(other_user)
+    if viewer_person.pk == other_person.pk:
+        return
+    updates = []
+    if rel in {'wife', 'husband'} and not viewer_person.spouse_id:
+        viewer_person.spouse = other_person
+        updates.append('spouse')
+    elif rel == 'father' and not viewer_person.father_person_id:
+        viewer_person.father_person = other_person
+        updates.append('father_person')
+        father_parent = ensure_parent_for_person(other_person)
+        if father_parent and not viewer_person.father_id:
+            viewer_person.father = father_parent
+            updates.append('father')
+    elif rel == 'mother' and not viewer_person.mother_person_id:
+        viewer_person.mother_person = other_person
+        updates.append('mother_person')
+        mother_parent = ensure_parent_for_person(other_person)
+        if mother_parent and not viewer_person.mother_id:
+            viewer_person.mother = mother_parent
+            updates.append('mother')
+    if updates:
+        viewer_person.save(update_fields=updates)
+
+
+def _clear_connection_tree_links(viewer_user, other_person):
+    """Remove direct FK references to `other_person` on `viewer_user`'s manageable people when disconnecting."""
+    if not other_person:
+        return
+    Person.objects.filter(Q(django_username=viewer_user) | Q(managed_by=viewer_user), spouse=other_person).update(spouse=None)
+    Person.objects.filter(Q(django_username=viewer_user) | Q(managed_by=viewer_user), father_person=other_person).update(father_person=None)
+    Person.objects.filter(Q(django_username=viewer_user) | Q(managed_by=viewer_user), mother_person=other_person).update(mother_person=None)
+
+
+def create_profile_handover(user, person, *, target_username='', keep_connected=True):
+    """Initiate handover of a managed Person profile (and all its documents) to their own login."""
+    if not user_can_access_person(user, person):
+        raise ValidationError('You do not have permission to hand over this family member.')
+    if person.django_username_id is not None:
+        raise ValidationError('This profile is already linked to a login account.')
+    if not user.is_superuser and person.managed_by_id != user.id:
+        raise ValidationError('Only the managing account can hand over this profile.')
+
+    clean_username = (target_username or '').strip()
+    target_user = None
+    if clean_username:
+        target_user = User.objects.filter(username__iexact=clean_username).first()
+        if target_user is None:
+            raise ValidationError(f'No user account found with username "{clean_username}". Leave blank to generate a claim code instead.')
+        if target_user.id == user.id:
+            raise ValidationError('You cannot hand over a profile to your own login account.')
+
+    with transaction.atomic():
+        ProfileHandover.objects.filter(source_person=person, status='pending').update(status='cancelled')
+        handover = ProfileHandover.objects.create(
+            source_person=person,
+            source_person_name=person.name or f'Member #{person.pk}',
+            source_relation=person.relation or '',
+            from_user=user,
+            target_user=target_user,
+            target_username=target_user.username if target_user else clean_username,
+            claim_code=_generate_claim_code(),
+            keep_connected=bool(keep_connected),
+            status='pending',
+        )
+    log_activity(
+        user,
+        person,
+        'handover_create',
+        f'Created handover ({handover.claim_code}) for {handover.source_person_name}'
+        + (f' to {target_user.username}' if target_user else ''),
+    )
+    return handover
+
+
+def accept_profile_handover(user, handover, *, add_sender_as_relation='', share_docs_with_sender=False):
+    """Transfer all profile data & documents from a pending handover into `user`'s own Person."""
+    if handover.status != 'pending':
+        raise ValidationError('This handover request is no longer pending.')
+    if handover.from_user_id == user.id:
+        raise ValidationError('You cannot accept your own handover request.')
+    if handover.target_user_id is not None and handover.target_user_id != user.id:
+        raise ValidationError('This handover request is addressed to a different user account.')
+
+    source_person = handover.source_person
+    if source_person is None:
+        raise ValidationError('The source family member profile is no longer available.')
+
+    clean_rel = (add_sender_as_relation or '').strip()
+    if clean_rel and clean_rel not in dict(Person.RELATION_CHOICES):
+        raise ValidationError('Invalid relationship choice.')
+
+    with transaction.atomic():
+        target_person = get_user_person(user)
+        sender_person = get_user_person(handover.from_user)
+
+        # Merge basic fields without erasing data the recipient already set.
+        updated_fields = []
+        if source_person.name and (not target_person.name or target_person.name.strip().lower() == user.username.lower()):
+            target_person.name = source_person.name
+            updated_fields.append('name')
+        if source_person.gender and not target_person.gender:
+            target_person.gender = source_person.gender
+            updated_fields.append('gender')
+        if source_person.phone and not target_person.phone:
+            target_person.phone = source_person.phone
+            updated_fields.append('phone')
+        if source_person.dob and not target_person.dob:
+            target_person.dob = source_person.dob
+            updated_fields.append('dob')
+        if source_person.vaccine and source_person.vaccine != 'unknown' and (not target_person.vaccine or target_person.vaccine == 'unknown'):
+            target_person.vaccine = source_person.vaccine
+            updated_fields.append('vaccine')
+        if source_person.image and source_person.image.name and source_person.image.name != 'default.jpg':
+            if not target_person.image or not target_person.image.name or target_person.image.name == 'default.jpg':
+                target_person.image = source_person.image.name
+                updated_fields.append('image')
+        if source_person.father_id and not target_person.father_id:
+            target_person.father = source_person.father
+            updated_fields.append('father')
+        if source_person.mother_id and not target_person.mother_id:
+            target_person.mother = source_person.mother
+            updated_fields.append('mother')
+        if updated_fields:
+            target_person.save(update_fields=updated_fields)
+
+        # Move child document records to target_person.
+        Jharsewa.objects.filter(person=source_person).update(person=target_person)
+        Education.objects.filter(person=source_person).update(person=target_person)
+        Special.objects.filter(person=source_person).update(person=target_person)
+        ActivityLog.objects.filter(person=source_person).update(person=target_person)
+
+        for ident in list(Identy.objects.filter(person=source_person)):
+            dup = Identy.objects.filter(
+                person=target_person,
+                id_type=ident.id_type,
+                cert_no__iexact=ident.cert_no or '',
+            ).first()
+            if dup:
+                if (not dup.idcard or not dup.idcard.name) and ident.idcard and ident.idcard.name:
+                    dup.idcard = ident.idcard.name
+                    dup.save(update_fields=['idcard'])
+                ident.delete()
+            else:
+                ident.person = target_person
+                ident.save(update_fields=['person'])
+
+        # Re-point family tree references from source_person -> target_person.
+        Person.objects.filter(spouse=source_person).exclude(pk=target_person.pk).update(spouse=target_person)
+        Person.objects.filter(father_person=source_person).exclude(pk=target_person.pk).update(father_person=target_person)
+        Person.objects.filter(mother_person=source_person).exclude(pk=target_person.pk).update(mother_person=target_person)
+
+        old_parent = Parent.objects.filter(person=source_person).first()
+        if old_parent:
+            existing_target_parent = Parent.objects.filter(person=target_person).first()
+            if existing_target_parent and existing_target_parent.pk != old_parent.pk:
+                Person.objects.filter(father=old_parent).update(father=existing_target_parent)
+                Person.objects.filter(mother=old_parent).update(mother=existing_target_parent)
+                old_parent.delete()
+            else:
+                old_parent.person = target_person
+                if target_person.name:
+                    old_parent.name = target_person.name
+                old_parent.save(update_fields=['person', 'name'])
+
+        # Create/accept bidirectional FamilyConnection if keeping connected or adding sender.
+        connection = None
+        if handover.keep_connected or clean_rel:
+            effective_sender_rel = clean_rel or suggest_inverse_relation(
+                handover.source_relation,
+                sender_person.gender,
+            )
+            connection = FamilyConnection.objects.filter(
+                Q(from_user=handover.from_user, to_user=user)
+                | Q(from_user=user, to_user=handover.from_user)
+            ).first()
+            if connection is None:
+                connection = FamilyConnection.objects.create(
+                    from_user=handover.from_user,
+                    to_user=user,
+                    from_relation=handover.source_relation,
+                    to_relation=effective_sender_rel,
+                    share_docs_from=False,
+                    share_docs_to=bool(share_docs_with_sender),
+                    status='accepted',
+                )
+            else:
+                connection.status = 'accepted'
+                if connection.from_user_id == handover.from_user_id:
+                    if handover.source_relation and not connection.from_relation:
+                        connection.from_relation = handover.source_relation
+                    if effective_sender_rel:
+                        connection.to_relation = effective_sender_rel
+                    connection.share_docs_to = bool(share_docs_with_sender)
+                else:
+                    if effective_sender_rel:
+                        connection.from_relation = effective_sender_rel
+                    if handover.source_relation and not connection.to_relation:
+                        connection.to_relation = handover.source_relation
+                    connection.share_docs_from = bool(share_docs_with_sender)
+                connection.save()
+
+            _apply_connection_tree_links(user, handover.from_user, effective_sender_rel)
+            _apply_connection_tree_links(handover.from_user, user, handover.source_relation)
+
+        source_name = handover.source_person_name or source_person.name or user.username
+        handover.source_person = None
+        handover.target_user = user
+        handover.target_username = user.username
+        handover.accepted_by = user
+        handover.accepted_at = timezone.now()
+        handover.status = 'accepted'
+        handover.save()
+
+        source_person.delete()
+
+    log_activity(user, target_person, 'handover_accept', f'Accepted profile handover ({source_name}) from {handover.from_user.username}')
+    log_activity(handover.from_user, sender_person, 'handover_accept', f'{user.username} accepted profile handover ({source_name})')
+    return target_person, handover, connection
+
+
+def claim_handover_by_code(user, code, *, add_sender_as_relation='', share_docs_with_sender=False):
+    """Look up a pending handover by claim_code and accept it for `user`."""
+    clean_code = (code or '').strip().upper()
+    if not clean_code:
+        raise ValidationError('Handover claim code is required.')
+    handover = ProfileHandover.objects.filter(claim_code__iexact=clean_code, status='pending').first()
+    if handover is None:
+        raise ValidationError('No pending handover found with that code.')
+    return accept_profile_handover(
+        user,
+        handover,
+        add_sender_as_relation=add_sender_as_relation,
+        share_docs_with_sender=share_docs_with_sender,
+    )
+
+
+def decline_profile_handover(user, handover):
+    if handover.status != 'pending':
+        raise ValidationError('This handover is no longer pending.')
+    if handover.target_user_id != user.id:
+        raise ValidationError('You cannot decline this handover.')
+    handover.status = 'declined'
+    handover.save(update_fields=['status'])
+    log_activity(user, get_user_person(user), 'handover_decline', f'Declined handover {handover.claim_code}')
+    return handover
+
+
+def cancel_profile_handover(user, handover):
+    if handover.status != 'pending':
+        raise ValidationError('This handover is no longer pending.')
+    if handover.from_user_id != user.id and not user.is_superuser:
+        raise ValidationError('You cannot cancel this handover.')
+    handover.status = 'cancelled'
+    handover.save(update_fields=['status'])
+    log_activity(user, handover.source_person, 'handover_cancel', f'Cancelled handover {handover.claim_code}')
+    return handover
+
+
+def create_family_connection_request(user, *, target_username, relation='', share_docs=False):
+    """Send a mutual family link request to another registered user account."""
+    clean_username = (target_username or '').strip()
+    if not clean_username:
+        raise ValidationError('Username is required.')
+    target_user = User.objects.filter(username__iexact=clean_username).first()
+    if target_user is None:
+        raise ValidationError(f'No user account found with username "{clean_username}".')
+    if target_user.id == user.id:
+        raise ValidationError('You cannot add yourself as a connected family account.')
+
+    clean_rel = (relation or '').strip()
+    if clean_rel and clean_rel not in dict(Person.RELATION_CHOICES):
+        raise ValidationError('Invalid relationship choice.')
+
+    existing = FamilyConnection.objects.filter(
+        Q(from_user=user, to_user=target_user) | Q(from_user=target_user, to_user=user)
+    ).first()
+    if existing:
+        if existing.status == 'accepted':
+            raise ValidationError(f'You are already connected with {target_user.username}.')
+        if existing.status == 'pending':
+            if existing.from_user_id == target_user.id:
+                return respond_family_connection(
+                    user,
+                    existing,
+                    action='accept',
+                    relation=clean_rel,
+                    share_docs=share_docs,
+                )
+            raise ValidationError(f'A connection request to {target_user.username} is already pending.')
+        # Previously declined: allow re-sending cleanly.
+        existing.from_user = user
+        existing.to_user = target_user
+        existing.from_relation = clean_rel
+        existing.to_relation = ''
+        existing.share_docs_from = bool(share_docs)
+        existing.share_docs_to = False
+        existing.status = 'pending'
+        existing.save()
+        conn = existing
+    else:
+        conn = FamilyConnection.objects.create(
+            from_user=user,
+            to_user=target_user,
+            from_relation=clean_rel,
+            share_docs_from=bool(share_docs),
+            status='pending',
+        )
+
+    log_activity(user, get_user_person(user), 'connect_request', f'Sent family link request to {target_user.username}')
+    return conn
+
+
+def respond_family_connection(user, connection, *, action, relation='', share_docs=False):
+    """Accept or decline a pending incoming FamilyConnection request."""
+    if connection.status != 'pending':
+        raise ValidationError('This connection request is no longer pending.')
+    if connection.to_user_id != user.id:
+        raise ValidationError('Only the recipient can respond to this request.')
+
+    clean_action = (action or '').strip().lower()
+    if clean_action == 'decline':
+        connection.status = 'declined'
+        connection.save(update_fields=['status', 'updated_at'])
+        log_activity(user, get_user_person(user), 'connect_decline', f'Declined family link request from {connection.from_user.username}')
+        return connection
+
+    if clean_action != 'accept':
+        raise ValidationError('Action must be "accept" or "decline".')
+
+    clean_rel = (relation or '').strip()
+    if clean_rel and clean_rel not in dict(Person.RELATION_CHOICES):
+        raise ValidationError('Invalid relationship choice.')
+
+    sender_person = get_user_person(connection.from_user)
+    if not clean_rel:
+        clean_rel = suggest_inverse_relation(connection.from_relation, sender_person.gender)
+
+    with transaction.atomic():
+        connection.status = 'accepted'
+        connection.to_relation = clean_rel
+        connection.share_docs_to = bool(share_docs)
+        connection.save(update_fields=['status', 'to_relation', 'share_docs_to', 'updated_at'])
+
+        _apply_connection_tree_links(user, connection.from_user, clean_rel)
+        _apply_connection_tree_links(connection.from_user, user, connection.from_relation)
+
+    log_activity(user, get_user_person(user), 'connect_accept', f'Connected in family network with {connection.from_user.username}')
+    return connection
+
+
+def update_family_connection(user, connection, *, share_docs=None, relation=None):
+    """Allow either connected user to update their relation label or document sharing toggle."""
+    if connection.status != 'accepted':
+        raise ValidationError('Only accepted connections can be updated.')
+    if user.id not in (connection.from_user_id, connection.to_user_id):
+        raise ValidationError('You are not part of this family connection.')
+
+    is_sender = (connection.from_user_id == user.id)
+    fields = ['updated_at']
+    if share_docs is not None:
+        if is_sender:
+            connection.share_docs_from = bool(share_docs)
+            fields.append('share_docs_from')
+        else:
+            connection.share_docs_to = bool(share_docs)
+            fields.append('share_docs_to')
+
+    if relation is not None:
+        clean_rel = str(relation).strip()
+        if clean_rel and clean_rel not in dict(Person.RELATION_CHOICES):
+            raise ValidationError('Invalid relationship choice.')
+        if is_sender:
+            connection.from_relation = clean_rel
+            fields.append('from_relation')
+            _apply_connection_tree_links(user, connection.to_user, clean_rel)
+        else:
+            connection.to_relation = clean_rel
+            fields.append('to_relation')
+            _apply_connection_tree_links(user, connection.from_user, clean_rel)
+
+    connection.save(update_fields=fields)
+    return connection
+
+
+def remove_family_connection(user, connection):
+    """Disconnect a FamilyConnection and clear direct tree FK references on both sides."""
+    if user.id not in (connection.from_user_id, connection.to_user_id) and not user.is_superuser:
+        raise ValidationError('You are not part of this family connection.')
+    from_user = connection.from_user
+    to_user = connection.to_user
+    from_person = Person.objects.filter(django_username=from_user).first()
+    to_person = Person.objects.filter(django_username=to_user).first()
+    with transaction.atomic():
+        _clear_connection_tree_links(from_user, to_person)
+        _clear_connection_tree_links(to_user, from_person)
+        connection.delete()
+    log_activity(user, get_user_person(user), 'connect_remove', f'Disconnected family link ({from_user.username} <-> {to_user.username})')

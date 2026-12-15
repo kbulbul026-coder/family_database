@@ -406,4 +406,65 @@ void main() {
     expect(tree.unlinkedParents.length, 1);
     expect(tree.children.first.name, 'Aarav');
   });
+
+  test('PersonModel, HandoversSummary, and ConnectionsSummary parse gender and network fields', () {
+    final p = PersonModel.fromJson(const {
+      'id': 7,
+      'name': 'Priya',
+      'gender': 'female',
+      'gender_display': 'Female',
+      'relation': 'wife',
+      'relation_display': 'Wife',
+      'can_edit': false,
+      'can_view_docs': true,
+      'is_connected': true,
+      'connected_username': 'priya_login',
+    });
+    expect(p.gender, 'female');
+    expect(p.genderDisplay, 'Female');
+    expect(p.canEdit, isFalse);
+    expect(p.canViewDocs, isTrue);
+    expect(p.isConnected, isTrue);
+    expect(p.connectedUsername, 'priya_login');
+
+    final handovers = HandoversSummary.fromJson(const {
+      'incoming': [
+        {
+          'id': 1,
+          'source_person_name': 'Priya',
+          'from_username': 'rahul',
+          'from_person_name': 'Rahul',
+          'claim_code': 'FDL-AB12-CD34',
+          'suggested_relation': 'husband',
+          'status': 'pending',
+          'status_display': 'Pending',
+        }
+      ],
+      'outgoing': [],
+    });
+    expect(handovers.incoming.first.claimCode, 'FDL-AB12-CD34');
+    expect(handovers.incoming.first.suggestedRelation, 'husband');
+
+    final conns = ConnectionsSummary.fromJson(const {
+      'accepted': [
+        {
+          'id': 3,
+          'other_username': 'rahul',
+          'other_person_id': 1,
+          'other_person_name': 'Rahul',
+          'other_gender': 'male',
+          'my_relation': 'husband',
+          'my_relation_display': 'Husband',
+          'i_share_docs': true,
+          'they_share_docs': false,
+          'status': 'accepted',
+        }
+      ],
+      'incoming_pending': [],
+      'outgoing_pending': [],
+    });
+    expect(conns.accepted.first.otherGender, 'male');
+    expect(conns.accepted.first.iShareDocs, isTrue);
+    expect(conns.accepted.first.theyShareDocs, isFalse);
+  });
 }

@@ -10,7 +10,13 @@ from .views import (
     CustomTokenObtainPairView,
     EducationViewSet,
     ExpiringAlertsAPIView,
+    FamilyConnectionDetailAPIView,
+    FamilyConnectionListCreateAPIView,
+    FamilyConnectionRespondAPIView,
     FamilyTreeAPIView,
+    HandoverActionAPIView,
+    HandoverClaimAPIView,
+    HandoverListCreateAPIView,
     IdentyViewSet,
     JharsewaViewSet,
     MeAPIView,
@@ -46,6 +52,14 @@ urlpatterns = [
     path('parents/<int:pk>/convert/', ConvertParentToPersonAPIView.as_view(), name='api_convert_parent_to_person'),
     path('people/<int:pk>/export-zip/', PersonExportZipAPIView.as_view(), name='api_person_export_zip'),
     path('family-tree/', FamilyTreeAPIView.as_view(), name='api_family_tree'),
+
+    # Handovers & Connected Accounts
+    path('handovers/', HandoverListCreateAPIView.as_view(), name='api_handovers'),
+    path('handovers/claim/', HandoverClaimAPIView.as_view(), name='api_handover_claim'),
+    path('handovers/<int:pk>/<str:action>/', HandoverActionAPIView.as_view(), name='api_handover_action'),
+    path('connections/', FamilyConnectionListCreateAPIView.as_view(), name='api_connections'),
+    path('connections/<int:pk>/respond/', FamilyConnectionRespondAPIView.as_view(), name='api_connection_respond'),
+    path('connections/<int:pk>/', FamilyConnectionDetailAPIView.as_view(), name='api_connection_detail'),
 
     # Documents, Alerts & Activity
     path('documents/<str:kind>/<int:pk>/<str:field>/move/', MoveDocumentAPIView.as_view(), name='api_move_document'),

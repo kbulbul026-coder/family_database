@@ -1,9 +1,252 @@
 {% extends "base_generic.html" %}
 {% block title %}<title>Family Tree - Family Digilocker</title>{% endblock %}
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
-  <h2>Family Tree: {{ person.name|default:person.django_username }}</h2>
+<style>
+.ft-canvas {
+  background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+  border: 1px solid #dbe4f0;
+  border-radius: 14px;
+  padding: 24px 16px;
+  overflow-x: auto;
+}
+.ft-tree {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: max-content;
+  margin: 0 auto;
+}
+.ft-tier-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #64748b;
+  margin-bottom: 8px;
+}
+.ft-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: nowrap;
+}
+.ft-couple {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  position: relative;
+}
+.ft-marriage-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 28px;
+  position: relative;
+  color: #e11d48;
+  font-size: 14px;
+  font-weight: 700;
+}
+.ft-marriage-link::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 2px solid #94a3b8;
+  z-index: 0;
+}
+.ft-marriage-link span {
+  position: relative;
+  z-index: 1;
+  background: #fff;
+  border: 1px solid #fecdd3;
+  border-radius: 999px;
+  padding: 0 5px;
+  line-height: 18px;
+}
+.ft-stem-down {
+  width: 2px;
+  height: 24px;
+  background: #94a3b8;
+  margin: 0 auto;
+}
+.ft-branch-row {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 18px;
+  position: relative;
+  padding-top: 18px;
+}
+.ft-branch-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+.ft-branch-item::before {
+  content: "";
+  position: absolute;
+  top: -18px;
+  left: 50%;
+  width: 2px;
+  height: 18px;
+  background: #94a3b8;
+}
+.ft-branch-row.has-multi::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14%;
+  right: 14%;
+  height: 2px;
+  background: #94a3b8;
+}
+.ft-node {
+  width: 184px;
+  background: #ffffff;
+  border-radius: 12px;
+  border: 2px solid #cbd5e1;
+  padding: 10px;
+  text-align: center;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.ft-node:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+}
+.ft-male {
+  border-color: #3b82f6;
+  background: linear-gradient(180deg, #eff6ff 0%, #ffffff 42%);
+}
+.ft-female {
+  border-color: #ec4899;
+  background: linear-gradient(180deg, #fdf2f8 0%, #ffffff 42%);
+}
+.ft-other {
+  border-color: #64748b;
+  background: linear-gradient(180deg, #f1f5f9 0%, #ffffff 42%);
+}
+.ft-focus {
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55), 0 10px 22px rgba(15, 23, 42, 0.15);
+}
+.ft-placeholder {
+  border-style: dashed;
+  background: #ffffffd9;
+}
+.ft-node-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.ft-gender-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  color: #fff;
+  background: #64748b;
+}
+.ft-male .ft-gender-pill { background: #2563eb; }
+.ft-female .ft-gender-pill { background: #db2777; }
+.ft-role-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #1e293b;
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ft-avatar-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 6px;
+}
+.ft-avatar-img, .ft-avatar-fallback {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #cbd5e1;
+}
+.ft-male .ft-avatar-img, .ft-male .ft-avatar-fallback {
+  border-color: #60a5fa;
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.ft-female .ft-avatar-img, .ft-female .ft-avatar-fallback {
+  border-color: #f472b6;
+  background: #fce7f3;
+  color: #be185d;
+}
+.ft-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 18px;
+}
+.ft-node-name {
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.2;
+  margin-bottom: 3px;
+}
+.ft-node-name a {
+  color: #0f172a;
+  text-decoration: none;
+}
+.ft-node-name a:hover {
+  text-decoration: underline;
+}
+.ft-node-meta {
+  font-size: 11px;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+.ft-connected-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: #0f766e;
+  background: #ccfbf1;
+  border-radius: 999px;
+  padding: 2px 6px;
+  display: inline-block;
+  margin-bottom: 6px;
+}
+.ft-node-actions {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.btn-xs {
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div>
+    <h2 class="mb-0">Visual Family Tree: {{ person.name|default:person.django_username }}</h2>
+    <div class="small text-muted">
+      <span class="badge bg-primary">&#9794; Male</span>
+      <span class="badge" style="background:#d63384;color:#fff;">&#9792; Female</span>
+      <span class="badge bg-warning text-dark">Highlighted = Selected Member</span>
+    </div>
+  </div>
   <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'family-network' %}" class="btn btn-sm btn-outline-success"><i class="fa fa-exchange"></i> Handover / Connect Login</a>
     {% for p in accessible_people %}
       <a href="{% url 'family-tree-person' p.id %}" class="btn btn-sm {% if p.id == person.id %}btn-primary{% else %}btn-outline-primary{% endif %}">
         {{ p.name|default:p.django_username }}
@@ -12,130 +255,166 @@
   </div>
 </div>
 
-<div class="card mb-3">
-  <div class="card-header bg-light"><strong>Parents</strong></div>
-  <div class="card-body d-flex flex-wrap gap-3">
-    <div class="p-3 border rounded bg-white">
-      <div class="text-muted small">Father</div>
+<div class="ft-canvas mb-4">
+  <div class="ft-tree">
+    {% if has_grandparents %}
+      <div class="ft-tier-label">Grandparents</div>
+      <div class="ft-row mb-2">
+        {% if grandparents.paternal_grandfather or grandparents.paternal_grandmother %}
+          <div class="ft-couple">
+            {% if grandparents.paternal_grandfather %}
+              {% include "person/_tree_node.html" with node=grandparents.paternal_grandfather role_label="Paternal Grandfather" is_focus=False %}
+            {% endif %}
+            {% if grandparents.paternal_grandfather and grandparents.paternal_grandmother %}
+              <div class="ft-marriage-link"><span>&hearts;</span></div>
+            {% endif %}
+            {% if grandparents.paternal_grandmother %}
+              {% include "person/_tree_node.html" with node=grandparents.paternal_grandmother role_label="Paternal Grandmother" is_focus=False %}
+            {% endif %}
+          </div>
+        {% endif %}
+        {% if grandparents.maternal_grandfather or grandparents.maternal_grandmother %}
+          <div class="ft-couple">
+            {% if grandparents.maternal_grandfather %}
+              {% include "person/_tree_node.html" with node=grandparents.maternal_grandfather role_label="Maternal Grandfather" is_focus=False %}
+            {% endif %}
+            {% if grandparents.maternal_grandfather and grandparents.maternal_grandmother %}
+              <div class="ft-marriage-link"><span>&hearts;</span></div>
+            {% endif %}
+            {% if grandparents.maternal_grandmother %}
+              {% include "person/_tree_node.html" with node=grandparents.maternal_grandmother role_label="Maternal Grandmother" is_focus=False %}
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+      <div class="ft-stem-down"></div>
+    {% endif %}
+
+    <div class="ft-tier-label">Parents</div>
+    <div class="ft-couple">
       {% if father_person %}
-        <strong><a href="{% url 'family-tree-person' father_person.id %}">{{ father_person.name|default:father_person.django_username }}</a></strong>
-        <div class="mt-1"><a href="{% url 'person-detail' father_person.id %}" class="btn btn-sm btn-outline-secondary">View Docs</a></div>
+        {% include "person/_tree_node.html" with node=father_person role_label="Father" is_focus=False %}
       {% elif father_parent %}
-        <strong>{{ father_parent.name }}</strong>
-        <form method="post" action="{% url 'convert-parent-to-person' father_parent.id %}" class="mt-2">
-          {% csrf_token %}
-          <input type="hidden" name="relation" value="father">
-          <input type="hidden" name="next" value="{% url 'family-tree-person' person.id %}">
-          <button type="submit" class="btn btn-sm btn-outline-success">Convert Parent &rarr; Person Profile</button>
-        </form>
+        <div class="ft-node ft-male ft-placeholder">
+          <div class="ft-node-header">
+            <span class="ft-gender-pill">&#9794; Male</span>
+            <span class="ft-role-pill">Father</span>
+          </div>
+          <div class="ft-node-name">{{ father_parent.name }}</div>
+          <div class="ft-node-meta">Parent Name Only</div>
+          <form method="post" action="{% url 'convert-parent-to-person' father_parent.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="relation" value="father">
+            <input type="hidden" name="next" value="{% url 'family-tree-person' person.id %}">
+            <button type="submit" class="btn btn-xs btn-outline-success">Convert &rarr; Profile</button>
+          </form>
+        </div>
       {% else %}
-        <strong>{{ person.father|default:"Not set" }}</strong>
+        <div class="ft-node ft-male ft-placeholder">
+          <div class="ft-node-header">
+            <span class="ft-gender-pill">&#9794; Male</span>
+            <span class="ft-role-pill">Father</span>
+          </div>
+          <div class="ft-node-name text-muted">{{ person.father|default:"Not set" }}</div>
+          <a href="{% url 'family-member-add' %}?relation=father" class="btn btn-xs btn-outline-primary mt-1">+ Add Father</a>
+        </div>
       {% endif %}
-    </div>
-    <div class="p-3 border rounded bg-white">
-      <div class="text-muted small">Mother</div>
+
+      <div class="ft-marriage-link"><span>&hearts;</span></div>
+
       {% if mother_person %}
-        <strong><a href="{% url 'family-tree-person' mother_person.id %}">{{ mother_person.name|default:mother_person.django_username }}</a></strong>
-        <div class="mt-1"><a href="{% url 'person-detail' mother_person.id %}" class="btn btn-sm btn-outline-secondary">View Docs</a></div>
+        {% include "person/_tree_node.html" with node=mother_person role_label="Mother" is_focus=False %}
       {% elif mother_parent %}
-        <strong>{{ mother_parent.name }}</strong>
-        <form method="post" action="{% url 'convert-parent-to-person' mother_parent.id %}" class="mt-2">
-          {% csrf_token %}
-          <input type="hidden" name="relation" value="mother">
-          <input type="hidden" name="next" value="{% url 'family-tree-person' person.id %}">
-          <button type="submit" class="btn btn-sm btn-outline-success">Convert Parent &rarr; Person Profile</button>
-        </form>
+        <div class="ft-node ft-female ft-placeholder">
+          <div class="ft-node-header">
+            <span class="ft-gender-pill">&#9792; Female</span>
+            <span class="ft-role-pill">Mother</span>
+          </div>
+          <div class="ft-node-name">{{ mother_parent.name }}</div>
+          <div class="ft-node-meta">Parent Name Only</div>
+          <form method="post" action="{% url 'convert-parent-to-person' mother_parent.id %}">
+            {% csrf_token %}
+            <input type="hidden" name="relation" value="mother">
+            <input type="hidden" name="next" value="{% url 'family-tree-person' person.id %}">
+            <button type="submit" class="btn btn-xs btn-outline-success">Convert &rarr; Profile</button>
+          </form>
+        </div>
       {% else %}
-        <strong>{{ person.mother|default:"Not set" }}</strong>
+        <div class="ft-node ft-female ft-placeholder">
+          <div class="ft-node-header">
+            <span class="ft-gender-pill">&#9792; Female</span>
+            <span class="ft-role-pill">Mother</span>
+          </div>
+          <div class="ft-node-name text-muted">{{ person.mother|default:"Not set" }}</div>
+          <a href="{% url 'family-member-add' %}?relation=mother" class="btn btn-xs btn-outline-primary mt-1">+ Add Mother</a>
+        </div>
       {% endif %}
     </div>
+
+    <div class="ft-stem-down"></div>
+
+    <div class="ft-tier-label">Selected Member, Spouse &amp; Siblings</div>
+    <div class="ft-branch-row {% if siblings %}has-multi{% endif %}">
+      <div class="ft-branch-item">
+        <div class="ft-couple">
+          {% include "person/_tree_node.html" with node=person role_label=person.get_relation_display is_focus=True %}
+          <div class="ft-marriage-link"><span>&hearts;</span></div>
+          {% if spouse %}
+            {% include "person/_tree_node.html" with node=spouse role_label="Spouse" is_focus=False %}
+          {% else %}
+            <div class="ft-node ft-female ft-placeholder">
+              <div class="ft-node-header">
+                <span class="ft-gender-pill">Spouse</span>
+                <span class="ft-role-pill">Wife / Husband</span>
+              </div>
+              <div class="ft-node-name text-muted">No spouse linked</div>
+              <a href="{% url 'family-member-add' %}?relation=wife" class="btn btn-xs btn-outline-success mt-1">+ Add Wife</a>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+
+      {% for sib in siblings %}
+        <div class="ft-branch-item">
+          {% include "person/_tree_node.html" with node=sib role_label=sib.get_relation_display|default:"Sibling" is_focus=False %}
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="ft-stem-down"></div>
+    <div class="ft-tier-label">Children ({{ children|length }})</div>
+    {% if children %}
+      <div class="ft-branch-row {% if children|length > 1 %}has-multi{% endif %}">
+        {% for child in children %}
+          <div class="ft-branch-item">
+            {% include "person/_tree_node.html" with node=child role_label=child.get_relation_display|default:"Child" is_focus=False %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="ft-node ft-other ft-placeholder">
+        <div class="ft-node-name text-muted">No children linked</div>
+        <div class="ft-node-meta">Use the form below to link children</div>
+      </div>
+    {% endif %}
   </div>
 </div>
 
-<div class="row mb-3">
-  <div class="col-md-6 mb-2">
-    <div class="card h-100 border-primary">
-      <div class="card-header bg-primary text-white"><strong>Selected Member</strong></div>
-      <div class="card-body">
-        <h5 class="mb-1">
-          {{ person.name|default:person.django_username }}
-          {% if person.relation %}<span class="badge bg-info text-dark">{{ person.get_relation_display }}</span>{% endif %}
-        </h5>
-        <div class="text-muted small">DOB: {{ person.dob|default:"N/A" }} | Phone: {{ person.phone|default:"N/A" }}</div>
-        <a href="{% url 'person-detail' person.id %}" class="btn btn-sm btn-outline-primary mt-2">Open Records</a>
-      </div>
-    </div>
-  </div>
-  <div class="col-md-6 mb-2">
-    <div class="card h-100">
-      <div class="card-header bg-light"><strong>Spouse (Wife / Husband)</strong></div>
-      <div class="card-body">
-        {% if spouse %}
-          <h5 class="mb-1">
-            <a href="{% url 'family-tree-person' spouse.id %}">{{ spouse.name|default:spouse.django_username }}</a>
-            {% if spouse.relation %}<span class="badge bg-secondary">{{ spouse.get_relation_display }}</span>{% endif %}
-          </h5>
-          <div class="text-muted small">DOB: {{ spouse.dob|default:"N/A" }} | Phone: {{ spouse.phone|default:"N/A" }}</div>
-          <a href="{% url 'person-detail' spouse.id %}" class="btn btn-sm btn-outline-primary mt-2">Open Spouse Records</a>
-        {% else %}
-          <p class="text-muted mb-2">No spouse linked yet.</p>
-          <a href="{% url 'family-member-add' %}?relation=wife" class="btn btn-sm btn-outline-success">+ Add Wife</a>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="row">
-  <div class="col-md-6 mb-3">
-    <div class="card h-100">
-      <div class="card-header bg-light"><strong>Siblings (Same Parents)</strong></div>
-      <div class="card-body">
-        {% if siblings %}
-          <ul class="list-unstyled">
-            {% for sib in siblings %}
-              <li class="mb-1"><a href="{% url 'family-tree-person' sib.id %}">{{ sib.name|default:sib.django_username }}</a></li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <p class="text-muted mb-0">No matching siblings found in accessible profiles.</p>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-
-  <div class="col-md-6 mb-3">
+<div class="row g-3">
+  <div class="col-md-6">
     <div class="card h-100">
       <div class="card-header bg-light d-flex justify-content-between align-items-center">
-        <strong>Related Children ({{ children|length }})</strong>
+        <strong>Convert {{ person.name|default:"Member" }} to Parent / Link Children</strong>
         {% if is_parent %}<span class="badge bg-success">Parent Enabled</span>{% endif %}
       </div>
       <div class="card-body">
-        {% if children %}
-          <ul class="list-unstyled mb-3">
-            {% for child in children %}
-              <li class="mb-2 d-flex align-items-center justify-content-between gap-2">
-                <span>
-                  <a href="{% url 'family-tree-person' child.id %}"><strong>{{ child.name|default:child.django_username }}</strong></a>
-                  {% if child.relation %}<span class="badge bg-info text-dark ms-1">{{ child.get_relation_display }}</span>{% endif %}
-                </span>
-                <a href="{% url 'person-detail' child.id %}" class="btn btn-sm btn-outline-secondary">Docs</a>
-              </li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <p class="text-muted">No children linked to this member yet.</p>
-        {% endif %}
-
-        <hr>
         <form method="post" action="{% url 'convert-person-to-parent' person.id %}">
           {% csrf_token %}
-          <div class="fw-bold small mb-2">Convert {{ person.name|default:"Member" }} to Parent / Link Children</div>
           <div class="mb-2">
             <label class="form-label small mb-1" for="id_parent_role">Role as Parent</label>
             <select class="form-select form-select-sm" name="role" id="id_parent_role">
-              <option value="father" {% if person.relation == 'father' %}selected{% endif %}>Father</option>
-              <option value="mother" {% if person.relation == 'mother' or person.relation == 'wife' %}selected{% endif %}>Mother</option>
+              <option value="father" {% if person.relation == 'father' or person.gender == 'male' %}selected{% endif %}>Father</option>
+              <option value="mother" {% if person.relation == 'mother' or person.relation == 'wife' or person.gender == 'female' %}selected{% endif %}>Mother</option>
             </select>
           </div>
           <div class="mb-2">
@@ -153,19 +432,28 @@
       </div>
     </div>
   </div>
-</div>
 
-{% if unlinked_parents %}
-<div class="card mt-3">
-  <div class="card-header bg-light"><strong>Unlinked Parents (Convert Parent Name &rarr; Full Member Profile)</strong></div>
-  <div class="card-body d-flex flex-wrap gap-2">
-    {% for p_obj in unlinked_parents %}
-      <form method="post" action="{% url 'convert-parent-to-person' p_obj.id %}" class="d-inline">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-sm btn-outline-success">+ Convert &ldquo;{{ p_obj.name }}&rdquo; to Person</button>
-      </form>
-    {% endfor %}
+  <div class="col-md-6">
+    <div class="card h-100">
+      <div class="card-header bg-light"><strong>Unlinked Parents &amp; Quick Links</strong></div>
+      <div class="card-body">
+        {% if unlinked_parents %}
+          <div class="small text-muted mb-2">Convert parent names into full member profiles:</div>
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            {% for p_obj in unlinked_parents %}
+              <form method="post" action="{% url 'convert-parent-to-person' p_obj.id %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-success">+ Convert &ldquo;{{ p_obj.name }}&rdquo; to Person</button>
+              </form>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-muted small">All parent names are linked to member profiles.</p>
+        {% endif %}
+        <a href="{% url 'person-detail' person.id %}" class="btn btn-sm btn-outline-primary">Open {{ person.name|default:"Member" }} Docs</a>
+        <a href="{% url 'family-network' %}" class="btn btn-sm btn-outline-success">Add Existing Login User</a>
+      </div>
+    </div>
   </div>
 </div>
-{% endif %}
 {% endblock %}

@@ -16,9 +16,32 @@
 </div>
 {% endif %}
 
+{% if pending_handovers_count or pending_connections_count %}
+<div class="alert alert-info mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2" role="alert">
+  <div>
+    <strong>Family Network Updates:</strong>
+    {% if pending_handovers_count %}<span class="badge bg-primary ms-1">{{ pending_handovers_count }} Pending Handover{{ pending_handovers_count|pluralize }}</span>{% endif %}
+    {% if pending_connections_count %}<span class="badge bg-success ms-1">{{ pending_connections_count }} Connection Request{{ pending_connections_count|pluralize }}</span>{% endif %}
+  </div>
+  <a href="{% url 'family-network' %}" class="btn btn-sm btn-primary">Review in Handover &amp; Connect</a>
+</div>
+{% endif %}
+
+{% if not can_edit and connection_meta %}
+<div class="alert alert-secondary mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <span>
+    <strong>Connected Family Account</strong> (@{{ connection_meta.other_user.username }})
+    {% if connection_meta.relation_display %} — {{ connection_meta.relation_display }}{% endif %}
+    &bull; Read-only shared view
+  </span>
+  <a href="{% url 'family-network' %}" class="btn btn-sm btn-outline-secondary">Manage Connection</a>
+</div>
+{% endif %}
+
 <div class="row mb-3">
   <div id="corner1" class="column">
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+      {% if can_edit %}
       <div class="dropdown">
         <button type="button" class="dropbtn" onclick="this.parentElement.classList.toggle('open')" aria-label="Upload documents">
           <i class="material-icons" style="color:green">cloud_upload</i> Add Document
@@ -30,15 +53,21 @@
           <a href="{% url 'special' %}?person={{ person.id }}">Add Higher Education</a>
         </div>
       </div>
+      {% endif %}
 
       <a href="{% url 'person-print' person.id %}" class="btn btn-sm btn-outline-dark" target="_blank"><i class="fa fa-print"></i> Print Summary</a>
       <a href="{% url 'person-export-zip' person.id %}" class="btn btn-sm btn-outline-success"><i class="fa fa-file-archive-o"></i> Export ZIP</a>
       <a href="{% url 'family-tree-person' person.id %}" class="btn btn-sm btn-outline-primary"><i class="fa fa-sitemap"></i> Family Tree</a>
-      {% if person.managed_by_id == user.id or user.is_superuser %}
-        <a href="{% url 'family-member-edit' person.id %}" class="btn btn-sm btn-outline-secondary"><i class="fa fa-edit"></i> Edit Member</a>
-      {% endif %}
-      {% if person.managed_by_id == user.id or user.is_superuser and not person.django_username_id %}
-        <a href="{% url 'family-member-delete' person.id %}" class="btn btn-sm btn-outline-danger"><i class="fa fa-trash"></i> Remove Member</a>
+      {% if can_edit %}
+        {% if person.managed_by_id == user.id or user.is_superuser %}
+          <a href="{% url 'family-member-edit' person.id %}" class="btn btn-sm btn-outline-secondary"><i class="fa fa-edit"></i> Edit Member</a>
+        {% endif %}
+        {% if person.managed_by_id == user.id and not person.django_username_id %}
+          <a href="{% url 'family-member-handover' person.id %}" class="btn btn-sm btn-outline-primary"><i class="fa fa-exchange"></i> Hand Over to Login</a>
+        {% endif %}
+        {% if person.managed_by_id == user.id or user.is_superuser and not person.django_username_id %}
+          <a href="{% url 'family-member-delete' person.id %}" class="btn btn-sm btn-outline-danger"><i class="fa fa-trash"></i> Remove Member</a>
+        {% endif %}
       {% endif %}
     </div>
 
@@ -47,10 +76,18 @@
     {% endif %}
     <h1>
       <strong>{{ person.name|default:person.django_username }}</strong>
+      {% if person.gender == 'male' %}
+        <span class="badge bg-primary fs-6 align-middle">&#9794; Male</span>
+      {% elif person.gender == 'female' %}
+        <span class="badge fs-6 align-middle" style="background:#d63384;color:#fff;">&#9792; Female</span>
+      {% elif person.gender %}
+        <span class="badge bg-secondary fs-6 align-middle">{{ person.get_gender_display }}</span>
+      {% endif %}
       {% if person.relation %}
         <span class="badge bg-info text-dark fs-6 align-middle">{{ person.get_relation_display }}</span>
       {% endif %}
     </h1>
+    <p><strong>Gender :</strong> {{ person.get_gender_display|default:"Not specified" }}</p>
     <p><strong>Phone Number :</strong> {% if person.phone %}<a href="tel:{{ person.phone }}">{{ person.phone }}</a>{% else %}N/A{% endif %}</p>
     <p><strong>Date of Birth :</strong> {{ person.dob|default:"N/A" }}</p>
     <p><strong>Mother's Name :</strong> {{ person.mother|default:"N/A" }}</p>
@@ -84,7 +121,24 @@
         <a href="{% url 'family-member-add' %}?relation=father" class="btn btn-sm btn-outline-success">+ Add Father</a>
         <a href="{% url 'family-member-add' %}?relation=mother" class="btn btn-sm btn-outline-success">+ Add Mother</a>
         <a href="{% url 'family-member-add' %}" class="btn btn-sm btn-success">+ Add Member</a>
+        <a href="{% url 'family-network' %}" class="btn btn-sm btn-outline-primary"><i class="fa fa-exchange"></i> Handover / Connect Login</a>
       </div>
+      {% if connected_members %}
+        <div class="mt-2 pt-2 border-top d-flex flex-wrap gap-2 align-items-center">
+          <span class="small text-muted fw-bold">Connected Accounts:</span>
+          {% for cm in connected_members %}
+            {% if cm.can_view_docs %}
+              <a href="{% url 'person-detail' cm.person.id %}" class="btn btn-sm {% if cm.person.id == person.id %}btn-dark{% else %}btn-outline-dark{% endif %}">
+                {{ cm.person.name|default:cm.other_user.username }}{% if cm.relation_display %} ({{ cm.relation_display }}){% endif %}
+              </a>
+            {% else %}
+              <a href="{% url 'family-tree-person' cm.person.id %}" class="btn btn-sm btn-outline-secondary" title="Tree linked (documents private)">
+                {{ cm.person.name|default:cm.other_user.username }}{% if cm.relation_display %} ({{ cm.relation_display }}){% endif %} &bull; Tree Only
+              </a>
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endif %}
     </div>
   </div>
 </div>
@@ -117,8 +171,10 @@
           <th><strong>Valid Until</strong></th>
           <th><strong>Token No</strong></th>
           <th><strong>Document</strong></th>
+          {% if can_edit %}
           <th><strong>Update</strong></th>
           <th><strong>Delete</strong></th>
+          {% endif %}
         </tr>
         {% for jhar in person.jharsewa_set.all %}
         <tr>
@@ -131,13 +187,15 @@
             {% if jhar.document and jhar.document.name != 'default.jpg' %}
               <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'jharsewa' jhar.id 'document' %}', '{{ jhar.document.name|escapejs }}')">Preview</button>
               <a href="{% url 'protected-document' 'jharsewa' jhar.id 'document' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
-              <a href="{% url 'move-document' 'jharsewa' jhar.id 'document' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move / Type</a>
+              {% if can_edit %}<a href="{% url 'move-document' 'jharsewa' jhar.id 'document' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move / Type</a>{% endif %}
             {% else %}
               N/A
             {% endif %}
           </td>
+          {% if can_edit %}
           <td><a href="{% url 'jharupdate' jhar.id %}" class="btn btn-sm"><i class="fa fa-refresh" style="color:MediumSeaGreen;"></i> Update</a></td>
           <td><a href="{% url 'jhar_del' jhar.id %}" class="btn btn-sm"><i class="material-icons" style="color:red;">delete</i> Delete</a></td>
+          {% endif %}
         </tr>
         {% endfor %}
       </table>
@@ -158,8 +216,10 @@
           <th><strong>Expiry Date</strong></th>
           <th><strong>Notes</strong></th>
           <th><strong>Document</strong></th>
+          {% if can_edit %}
           <th><strong>Delete</strong></th>
           <th><strong>Update</strong></th>
+          {% endif %}
         </tr>
         {% for id in person.identy_set.all %}
         <tr>
@@ -176,13 +236,15 @@
             {% if id.idcard %}
               <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'identy' id.id 'idcard' %}', '{{ id.idcard.name|escapejs }}')">Preview</button>
               <a href="{% url 'pdf' id.id %}" target="_blank" rel="noopener" class="btn btn-sm"><i class="fa fa-external-link" style="color:MediumSeaGreen;"></i> Open</a>
-              <a href="{% url 'move-document' 'identy' id.id 'idcard' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move / Type</a>
+              {% if can_edit %}<a href="{% url 'move-document' 'identy' id.id 'idcard' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move / Type</a>{% endif %}
             {% else %}
               N/A
             {% endif %}
           </td>
+          {% if can_edit %}
           <td><a href="{% url 'id_del' id.id %}" class="btn btn-sm"><i class="fa fa-remove" style="color:red;"></i> Delete</a></td>
           <td><a href="{% url 'idupdate' id.id %}" class="btn btn-sm"><i class="fa fa-edit" style="color:blue;"></i> Edit</a></td>
+          {% endif %}
         </tr>
         {% endfor %}
       </table>
@@ -207,8 +269,10 @@
           <th><strong>Passing Certificate</strong></th>
           <th><strong>Marksheet</strong></th>
           <th><strong>Admit Card</strong></th>
+          {% if can_edit %}
           <th><strong>Delete</strong></th>
           <th><strong>Update</strong></th>
+          {% endif %}
         </tr>
         {% for edu in person.education_set.all %}
         <tr>
@@ -222,7 +286,7 @@
             {% if edu.passing %}
               <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'education' edu.id 'passing' %}', '{{ edu.passing.name|escapejs }}')">Preview</button>
               <a href="{% url 'protected-document' 'education' edu.id 'passing' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
-              <a href="{% url 'move-document' 'education' edu.id 'passing' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
+              {% if can_edit %}<a href="{% url 'move-document' 'education' edu.id 'passing' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>{% endif %}
             {% else %}
               N/A
             {% endif %}
@@ -231,7 +295,7 @@
             {% if edu.marksheet %}
               <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'education' edu.id 'marksheet' %}', '{{ edu.marksheet.name|escapejs }}')">Preview</button>
               <a href="{% url 'protected-document' 'education' edu.id 'marksheet' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
-              <a href="{% url 'move-document' 'education' edu.id 'marksheet' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
+              {% if can_edit %}<a href="{% url 'move-document' 'education' edu.id 'marksheet' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>{% endif %}
             {% else %}
               N/A
             {% endif %}
@@ -240,13 +304,15 @@
             {% if edu.admit %}
               <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'education' edu.id 'admit' %}', '{{ edu.admit.name|escapejs }}')">Preview</button>
               <a href="{% url 'protected-document' 'education' edu.id 'admit' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
-              <a href="{% url 'move-document' 'education' edu.id 'admit' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
+              {% if can_edit %}<a href="{% url 'move-document' 'education' edu.id 'admit' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>{% endif %}
             {% else %}
               N/A
             {% endif %}
           </td>
+          {% if can_edit %}
           <td><a href="{% url 'edu_del' edu.id %}" class="btn btn-sm"><i class="material-icons" style="color:red;">delete</i> Delete</a></td>
           <td><a href="{% url 'eduupdate' edu.id %}" class="btn btn-sm"><i class="fa fa-edit" style="color:blue;"></i> Edit</a></td>
+          {% endif %}
         </tr>
         {% endfor %}
       </table>
@@ -269,8 +335,10 @@
           <th><strong>Marks / Score</strong></th>
           <th><strong>Marksheet</strong></th>
           <th><strong>Admit Card</strong></th>
+          {% if can_edit %}
           <th><strong>Delete</strong></th>
           <th><strong>Update</strong></th>
+          {% endif %}
         </tr>
         {% for sp in person.special_set.all %}
         <tr>
@@ -283,7 +351,7 @@
             {% if sp.marksheet %}
               <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'special' sp.id 'marksheet' %}', '{{ sp.marksheet.name|escapejs }}')">Preview</button>
               <a href="{% url 'protected-document' 'special' sp.id 'marksheet' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
-              <a href="{% url 'move-document' 'special' sp.id 'marksheet' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
+              {% if can_edit %}<a href="{% url 'move-document' 'special' sp.id 'marksheet' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>{% endif %}
             {% else %}
               N/A
             {% endif %}
@@ -292,13 +360,15 @@
             {% if sp.admit %}
               <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'special' sp.id 'admit' %}', '{{ sp.admit.name|escapejs }}')">Preview</button>
               <a href="{% url 'protected-document' 'special' sp.id 'admit' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
-              <a href="{% url 'move-document' 'special' sp.id 'admit' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
+              {% if can_edit %}<a href="{% url 'move-document' 'special' sp.id 'admit' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>{% endif %}
             {% else %}
               N/A
             {% endif %}
           </td>
+          {% if can_edit %}
           <td><a href="{% url 'special_del' sp.id %}" class="btn btn-sm"><i class="material-icons" style="color:red;">delete</i> Delete</a></td>
           <td><a href="{% url 'specialupdate' sp.id %}" class="btn btn-sm"><i class="fa fa-edit" style="color:blue;"></i> Edit</a></td>
+          {% endif %}
         </tr>
         {% endfor %}
       </table>

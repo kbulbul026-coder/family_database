@@ -20,22 +20,35 @@ from .forms import (
     UserRegisterForm,
     UserUpdateForm,
 )
-from .models import ActivityLog, Education, Identy, Jharsewa, Parent, Person, Special
+from .models import ActivityLog, Education, FamilyConnection, Identy, Jharsewa, Parent, Person, ProfileHandover, Special
 from .services import (
     _get_protected_doc_spec_and_object,
+    accept_profile_handover,
     accessible_people_qs as _accessible_people_qs,
     build_person_dashboard_context as _build_person_dashboard_context,
     build_person_export_zip_bytes,
     build_protected_document_response,
+    cancel_profile_handover,
+    claim_handover_by_code,
     convert_parent_to_person,
     convert_person_to_parent,
+    create_family_connection_request,
+    create_profile_handover,
+    decline_profile_handover,
     detect_file_format,
+    doc_viewable_people_qs,
+    get_connection_metadata_map,
     get_family_tree_data,
     get_owned_object_or_404 as _get_owned_object_or_404,
     get_user_person as _get_user_person,
     log_activity as _log_activity,
     move_uploaded_document,
+    remove_family_connection,
+    respond_family_connection,
+    suggest_inverse_relation,
     sync_person_relationships,
+    tree_visible_people_qs,
+    update_family_connection,
     user_can_access_person,
 )
 
@@ -145,6 +158,8 @@ class PersonListView(LoginRequiredMixin, UserPassesTestMixin, generic.ListView):
             qs = qs.filter(relation__in=['father', 'mother'])
         elif status_filter == 'children':
             qs = qs.filter(relation__in=['son', 'daughter'])
+        elif status_filter in {'male', 'female'}:
+            qs = qs.filter(gender=status_filter)
         return qs.distinct()
 
     def get_context_data(self, **kwargs):
@@ -158,7 +173,7 @@ class PersonDetailView(LoginRequiredMixin, generic.DetailView):
     model = Person
 
     def get_queryset(self):
-        return _accessible_people_qs(self.request.user)
+        return doc_viewable_people_qs(self.request.user)
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -230,6 +245,9 @@ def family_member_add(request):
     prefill_rel = (request.GET.get('relation') or '').strip()
     if prefill_rel in dict(Person.RELATION_CHOICES):
         initial['relation'] = prefill_rel
+        inferred_gender = Person.infer_gender_from_relation(prefill_rel)
+        if inferred_gender:
+            initial['gender'] = inferred_gender
     if request.method == 'POST':
         form = FamilyMemberForm(request.POST, request.FILES, user=request.user)
         if form.is_valid():
@@ -563,7 +581,7 @@ def move_document(request, kind, pk, field):
 @login_required
 def family_tree(request, pk=None):
     if pk is not None:
-        person = get_object_or_404(_accessible_people_qs(request.user), pk=pk)
+        person = get_object_or_404(tree_visible_people_qs(request.user), pk=pk)
     else:
         person = _get_user_person(request.user)
 
@@ -601,17 +619,217 @@ def convert_person_to_parent_view(request, pk):
 
 @login_required
 def person_print(request, pk):
-    person = get_object_or_404(_accessible_people_qs(request.user), pk=pk)
+    person = get_object_or_404(doc_viewable_people_qs(request.user), pk=pk)
     return render(request, 'person/person_print.html', {'person': person})
 
 
 @login_required
 def person_export_zip(request, pk):
-    person = get_object_or_404(_accessible_people_qs(request.user), pk=pk)
+    person = get_object_or_404(doc_viewable_people_qs(request.user), pk=pk)
     zip_bytes = build_person_export_zip_bytes(request.user, person)
     response = HttpResponse(zip_bytes, content_type='application/zip')
     response['Content-Disposition'] = f'attachment; filename="family_digilocker_{person.pk}.zip"'
     return response
+
+
+@login_required
+def family_network(request):
+    """Manage profile handovers and mutual family account connections."""
+    incoming_handovers = []
+    for h in ProfileHandover.objects.filter(target_user=request.user, status='pending').select_related('from_user', 'source_person'):
+        sender_person = _get_user_person(h.from_user)
+        incoming_handovers.append({
+            'handover': h,
+            'sender_person': sender_person,
+            'suggested_relation': suggest_inverse_relation(h.source_relation, sender_person.gender),
+        })
+
+    outgoing_handovers = ProfileHandover.objects.filter(from_user=request.user).select_related('source_person', 'target_user')[:20]
+
+    incoming_connections = []
+    for c in FamilyConnection.objects.filter(to_user=request.user, status='pending').select_related('from_user'):
+        sender_person = _get_user_person(c.from_user)
+        incoming_connections.append({
+            'connection': c,
+            'sender_person': sender_person,
+            'suggested_relation': suggest_inverse_relation(c.from_relation, sender_person.gender),
+        })
+
+    outgoing_connections = FamilyConnection.objects.filter(from_user=request.user, status='pending').select_related('to_user')
+    conn_map = get_connection_metadata_map(request.user)
+    managed_unlinked = Person.objects.filter(managed_by=request.user, django_username__isnull=True).order_by('name')
+
+    return render(
+        request,
+        'person/family_network.html',
+        {
+            'incoming_handovers': incoming_handovers,
+            'outgoing_handovers': outgoing_handovers,
+            'incoming_connections': incoming_connections,
+            'outgoing_connections': outgoing_connections,
+            'connected_members': list(conn_map.values()),
+            'managed_unlinked': managed_unlinked,
+            'relation_choices': Person.RELATION_CHOICES,
+        },
+    )
+
+
+@login_required
+def handover_member(request, pk):
+    """Initiate handover of a managed family member profile to their own login."""
+    qs = Person.objects.all() if request.user.is_superuser else Person.objects.filter(managed_by=request.user)
+    member = get_object_or_404(qs, pk=pk)
+    if request.method == 'POST':
+        target_username = request.POST.get('target_username', '')
+        keep_connected = request.POST.get('keep_connected') == '1'
+        try:
+            handover = create_profile_handover(
+                request.user,
+                member,
+                target_username=target_username,
+                keep_connected=keep_connected,
+            )
+            messages.success(
+                request,
+                f'Handover created for {handover.source_person_name}! Claim code: {handover.claim_code}'
+                + (f' (Sent to {handover.target_username})' if handover.target_username else ''),
+            )
+            return redirect('family-network')
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
+    return render(request, 'person/handover_form.html', {'member': member})
+
+
+@login_required
+def handover_accept(request, pk):
+    if request.method != 'POST':
+        return redirect('family-network')
+    handover = get_object_or_404(ProfileHandover, pk=pk)
+    rel = (request.POST.get('add_sender_as_relation') or '').strip()
+    share_docs = request.POST.get('share_docs_with_sender') == '1'
+    try:
+        _, accepted, _ = accept_profile_handover(
+            request.user,
+            handover,
+            add_sender_as_relation=rel,
+            share_docs_with_sender=share_docs,
+        )
+        messages.success(request, f'Accepted "{accepted.source_person_name}" into your account!')
+    except ValidationError as exc:
+        messages.error(request, '; '.join(exc.messages))
+    return redirect('family-network')
+
+
+@login_required
+def handover_claim(request):
+    if request.method != 'POST':
+        return redirect('family-network')
+    code = request.POST.get('claim_code', '')
+    rel = (request.POST.get('add_sender_as_relation') or '').strip()
+    share_docs = request.POST.get('share_docs_with_sender') == '1'
+    try:
+        _, accepted, _ = claim_handover_by_code(
+            request.user,
+            code,
+            add_sender_as_relation=rel,
+            share_docs_with_sender=share_docs,
+        )
+        messages.success(request, f'Claimed "{accepted.source_person_name}" into your account!')
+    except ValidationError as exc:
+        messages.error(request, '; '.join(exc.messages))
+    return redirect('family-network')
+
+
+@login_required
+def handover_decline(request, pk):
+    if request.method == 'POST':
+        handover = get_object_or_404(ProfileHandover, pk=pk, target_user=request.user)
+        try:
+            decline_profile_handover(request.user, handover)
+            messages.info(request, 'Handover request declined.')
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
+    return redirect('family-network')
+
+
+@login_required
+def handover_cancel(request, pk):
+    if request.method == 'POST':
+        handover = get_object_or_404(ProfileHandover, pk=pk, from_user=request.user)
+        try:
+            cancel_profile_handover(request.user, handover)
+            messages.info(request, 'Handover cancelled.')
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
+    return redirect('family-network')
+
+
+@login_required
+def connection_request(request):
+    if request.method == 'POST':
+        target_username = request.POST.get('target_username', '')
+        relation = request.POST.get('relation', '')
+        share_docs = request.POST.get('share_docs') == '1'
+        try:
+            conn = create_family_connection_request(
+                request.user,
+                target_username=target_username,
+                relation=relation,
+                share_docs=share_docs,
+            )
+            if conn.status == 'accepted':
+                messages.success(request, f'Connected with {target_username}!')
+            else:
+                messages.success(request, f'Family link request sent to {target_username}.')
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
+    return redirect('family-network')
+
+
+@login_required
+def connection_respond(request, pk):
+    if request.method == 'POST':
+        conn = get_object_or_404(FamilyConnection, pk=pk, to_user=request.user)
+        action = request.POST.get('action', 'accept')
+        relation = request.POST.get('relation', '')
+        share_docs = request.POST.get('share_docs') == '1'
+        try:
+            respond_family_connection(request.user, conn, action=action, relation=relation, share_docs=share_docs)
+            messages.success(request, 'Family connection updated.')
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
+    return redirect('family-network')
+
+
+@login_required
+def connection_toggle_docs(request, pk):
+    if request.method == 'POST':
+        conn = get_object_or_404(FamilyConnection, pk=pk)
+        share_docs = request.POST.get('share_docs') == '1'
+        relation = request.POST.get('relation')
+        try:
+            update_family_connection(
+                request.user,
+                conn,
+                share_docs=share_docs,
+                relation=relation,
+            )
+            messages.success(request, 'Connection settings updated.')
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
+    return redirect('family-network')
+
+
+@login_required
+def connection_remove(request, pk):
+    if request.method == 'POST':
+        conn = get_object_or_404(FamilyConnection, pk=pk)
+        try:
+            remove_family_connection(request.user, conn)
+            messages.info(request, 'Disconnected family member.')
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
+    return redirect('family-network')
 
 
 @login_required
