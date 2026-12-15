@@ -283,3 +283,4 @@ FLUTTER_APK_URL = os.environ.get(
     'FLUTTER_APK_URL',
     f'https://github.com/kbulbul026-coder/family_database/releases/download/flutter-v{FLUTTER_APP_VERSION}/family-digilocker-flutter-v{FLUTTER_APP_VERSION}.apk',
 ).strip()
+FLUTTER_APK_ZIP_URL = os.environ.get('FLUTTER_APK_ZIP_URL', '').strip()

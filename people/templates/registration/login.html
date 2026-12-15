@@ -52,6 +52,11 @@
               <a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success btn-sm">
                 <i class="fa fa-android"></i> Download APK
               </a>
+              {% if flutter_apk_zip_url %}
+                <a href="{{ flutter_apk_zip_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
+                  <i class="fa fa-file-archive-o"></i> Download APK (ZIP)
+                </a>
+              {% endif %}
             </div>
           </div>
           {% if flutter_app_features %}

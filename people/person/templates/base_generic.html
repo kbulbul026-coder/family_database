@@ -38,6 +38,9 @@
     {% if flutter_apk_url %}
     <li><a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-outline-success btn-sm" title="Updated {{ flutter_app_updated_at }}"><i class="fa fa-android"></i> Download App (APK){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a></li>
     {% endif %}
+    {% if flutter_apk_zip_url %}
+    <li><a href="{{ flutter_apk_zip_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm" title="Download APK in ZIP (Updated {{ flutter_app_updated_at }})"><i class="fa fa-file-archive-o"></i> APK (ZIP){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a></li>
+    {% endif %}
     {% if tutorial_video_url %}
     <li><a href="{{ tutorial_video_url }}" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm"><i class="fa fa-youtube-play"></i> Guide Video</a></li>
     {% endif %}
@@ -54,6 +57,9 @@
     <li><a href="{% url 'register' %}" class="btn btn-warning">Register</a></li>
     {% if flutter_apk_url %}
     <li><a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success" title="Updated {{ flutter_app_updated_at }}"><i class="fa fa-android"></i> Download App (APK){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a></li>
+    {% endif %}
+    {% if flutter_apk_zip_url %}
+    <li><a href="{{ flutter_apk_zip_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary" title="Download APK in ZIP (Updated {{ flutter_app_updated_at }})"><i class="fa fa-file-archive-o"></i> Download APK (ZIP){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a></li>
     {% endif %}
     {% if tutorial_video_url %}
     <li><a href="{{ tutorial_video_url }}" target="_blank" rel="noopener" class="btn btn-outline-danger"><i class="fa fa-youtube-play"></i> Guide Video</a></li>

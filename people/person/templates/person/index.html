@@ -36,6 +36,11 @@
             <i class="fa fa-android"></i> Download Android APK (v{{ flutter_app_version }})
           </a>
         {% endif %}
+        {% if flutter_apk_zip_url %}
+          <a href="{{ flutter_apk_zip_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary">
+            <i class="fa fa-file-archive-o"></i> Download APK in ZIP (v{{ flutter_app_version }})
+          </a>
+        {% endif %}
         {% if tutorial_video_url %}
           <a href="{{ tutorial_video_url }}" target="_blank" rel="noopener" class="btn btn-outline-danger">
             <i class="fa fa-youtube-play"></i> Watch Video Guide (Hindi)

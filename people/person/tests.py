@@ -551,12 +551,16 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
             self.assertContains(index_resp, '15 Dec 2026, 03:03 PM IST')
             self.assertContains(index_resp, 'Manual image crop')
             self.assertContains(index_resp, 'https://example.com/family-digilocker.apk')
+            self.assertContains(index_resp, 'https://example.com/family-digilocker.zip')
+            self.assertContains(index_resp, 'Download APK in ZIP')
             self.assertContains(index_resp, 'https://youtu.be/ws_rcdSIyjA')
             self.assertContains(index_resp, 'https://www.youtube.com/embed/ws_rcdSIyjA')
 
             login_resp = self.client.get(reverse('login'))
             self.assertContains(login_resp, 'https://example.com/family-digilocker.apk')
+            self.assertContains(login_resp, 'https://example.com/family-digilocker.zip')
             self.assertContains(login_resp, 'Download APK')
+            self.assertContains(login_resp, 'Download APK (ZIP)')
             self.assertContains(login_resp, 'v1.0.5')
             self.assertContains(login_resp, '15 Dec 2026, 03:03 PM IST')
             self.assertContains(login_resp, 'https://youtu.be/ws_rcdSIyjA')
@@ -567,9 +571,18 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
             self.client.force_login(self.user1)
             home_resp = self.client.get(reverse('home'))
             self.assertContains(home_resp, 'https://example.com/family-digilocker.apk')
+            self.assertContains(home_resp, 'https://example.com/family-digilocker.zip')
             self.assertContains(home_resp, 'Download App (APK)')
+            self.assertContains(home_resp, 'APK (ZIP)')
             self.assertContains(home_resp, 'Updated: 15 Dec 2026, 03:03 PM IST')
             self.assertContains(home_resp, 'https://youtu.be/ws_rcdSIyjA')
+
+        with override_settings(
+            FLUTTER_APK_URL='https://example.com/family-digilocker.apk',
+            FLUTTER_APK_ZIP_URL='https://example.com/custom-apk-bundle.zip',
+        ):
+            custom_zip_resp = self.client.get(reverse('index'))
+            self.assertContains(custom_zip_resp, 'https://example.com/custom-apk-bundle.zip')
 
     def test_web_reassign_owner_and_move_document_category(self):
         child = Person.objects.create(name='Aarav', managed_by=self.user1)

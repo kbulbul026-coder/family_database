@@ -128,11 +128,23 @@ jobs:
           echo "APP_UPDATED_AT=$APP_UPDATED_AT" >> "$GITHUB_ENV"
           flutter build apk --release --dart-define=APP_UPDATED_AT="$APP_UPDATED_AT"
 
+      - name: Package Flutter APK as ZIP
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          apk = "build/app/outputs/flutter-apk/app-release.apk"
+          zip_path = "build/app/outputs/flutter-apk/app-release-apk.zip"
+          with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+              zf.write(apk, arcname="family-digilocker-release.apk")
+          PY
+
       - name: Upload Flutter APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: family-digilocker-apk
-          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          path: |
+            flutter_app/build/app/outputs/flutter-apk/app-release.apk
+            flutter_app/build/app/outputs/flutter-apk/app-release-apk.zip
 
       - name: Publish Flutter APK to GitHub Release (if release_tag set)
         if: inputs.release_tag != ''
@@ -141,9 +153,17 @@ jobs:
           TAG: ${{ inputs.release_tag }}
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk "/tmp/family-digilocker-${TAG}.apk"
+          python3 - <<'PY'
+          import os, zipfile
+          tag = os.environ["TAG"]
+          apk = f"/tmp/family-digilocker-{tag}.apk"
+          zip_path = f"/tmp/family-digilocker-{tag}.zip"
+          with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+              zf.write(apk, arcname=f"family-digilocker-{tag}.apk")
+          PY
           NOTES="Native Flutter Android APK connected to Family Database Django REST API. Built: ${APP_UPDATED_AT}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "/tmp/family-digilocker-${TAG}.apk" --clobber
+            gh release upload "$TAG" "/tmp/family-digilocker-${TAG}.apk" "/tmp/family-digilocker-${TAG}.zip" --clobber
           else
-            gh release create "$TAG" "/tmp/family-digilocker-${TAG}.apk" --title "Family Digilocker Flutter (${TAG})" --notes "$NOTES"
+            gh release create "$TAG" "/tmp/family-digilocker-${TAG}.apk" "/tmp/family-digilocker-${TAG}.zip" --title "Family Digilocker Flutter (${TAG})" --notes "$NOTES"
           fi
