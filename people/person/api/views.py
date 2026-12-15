@@ -126,6 +126,7 @@ class ChoicesAPIView(APIView):
                 'score_types': _flatten_choices(Education.CGPA_PERC),
                 'degree_choices': _flatten_choices(Special.DEGREE),
                 'vaccine_choices': _flatten_choices(Person.VAC),
+                'relation_choices': _flatten_choices(Person.RELATION_CHOICES),
                 'parents': parents,
             }
         )
@@ -137,7 +138,7 @@ class PersonViewSet(viewsets.ModelViewSet):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_queryset(self):
-        qs = accessible_people_qs(self.request.user).select_related('django_username', 'father', 'mother').order_by('name', 'id')
+        qs = accessible_people_qs(self.request.user).select_related('django_username', 'father', 'mother', 'spouse').order_by('name', 'id')
         query = (self.request.query_params.get('q') or '').strip()
         if query:
             qs = qs.filter(
@@ -152,6 +153,12 @@ class PersonViewSet(viewsets.ModelViewSet):
             qs = qs.exclude(identy__id_type='uida')
         elif status_filter == 'missing_pan':
             qs = qs.exclude(identy__id_type='pan')
+        elif status_filter == 'spouse':
+            qs = qs.filter(Q(relation__in=['wife', 'husband']) | Q(spouse__isnull=False))
+        elif status_filter == 'parents':
+            qs = qs.filter(relation__in=['father', 'mother'])
+        elif status_filter == 'children':
+            qs = qs.filter(relation__in=['son', 'daughter'])
         return qs.distinct()
 
     def perform_create(self, serializer):
@@ -220,6 +227,9 @@ class FamilyTreeAPIView(APIView):
         return Response(
             {
                 'person': PersonSerializer(data['person'], context=ser_ctx).data,
+                'spouse': PersonSerializer(data['spouse'], context=ser_ctx).data if data['spouse'] else None,
+                'father_person': PersonSerializer(data['father_person'], context=ser_ctx).data if data['father_person'] else None,
+                'mother_person': PersonSerializer(data['mother_person'], context=ser_ctx).data if data['mother_person'] else None,
                 'siblings': PersonSerializer(data['siblings'], many=True, context=ser_ctx).data,
                 'children': PersonSerializer(data['children'], many=True, context=ser_ctx).data,
                 'accessible_people': PersonSerializer(data['accessible_people'], many=True, context=ser_ctx).data,

@@ -248,12 +248,30 @@ Widget _fileTile(BuildContext context, String label, File? file, ValueChanged<Fi
   );
 }
 
+const List<ChoiceOption> _defaultRelationOptions = [
+  ChoiceOption(value: '', label: 'Not specified'),
+  ChoiceOption(value: 'wife', label: 'Wife'),
+  ChoiceOption(value: 'husband', label: 'Husband'),
+  ChoiceOption(value: 'father', label: 'Father'),
+  ChoiceOption(value: 'mother', label: 'Mother'),
+  ChoiceOption(value: 'son', label: 'Son'),
+  ChoiceOption(value: 'daughter', label: 'Daughter'),
+  ChoiceOption(value: 'brother', label: 'Brother'),
+  ChoiceOption(value: 'sister', label: 'Sister'),
+  ChoiceOption(value: 'grandfather', label: 'Grandfather'),
+  ChoiceOption(value: 'grandmother', label: 'Grandmother'),
+  ChoiceOption(value: 'self', label: 'Self (Primary)'),
+  ChoiceOption(value: 'other', label: 'Other Relative'),
+];
+
 Future<bool> showPersonFormSheet(
   BuildContext context, {
   required FamilyService service,
   required AppChoices choices,
   PersonModel? existing,
   bool isOwnProfile = false,
+  List<PersonModel> people = const [],
+  String? initialRelation,
 }) async {
   final nameCtrl = TextEditingController(text: existing?.name ?? '');
   final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
@@ -261,6 +279,17 @@ Future<bool> showPersonFormSheet(
   final fatherCtrl = TextEditingController(text: existing?.fatherDisplay ?? '');
   final motherCtrl = TextEditingController(text: existing?.motherDisplay ?? '');
   var vaccine = existing?.vaccine.isNotEmpty == true ? existing!.vaccine : 'unknown';
+  var relation = (existing?.relation.isNotEmpty == true)
+      ? existing!.relation
+      : (initialRelation ?? (isOwnProfile ? 'self' : ''));
+  final relationOptions = choices.relationChoices.isNotEmpty
+      ? [const ChoiceOption(value: '', label: 'Not specified'), ...choices.relationChoices]
+      : _defaultRelationOptions;
+  final spouseChoices = people.where((p) => p.id != existing?.id).toList();
+  int? spouseId = existing?.spouseId;
+  if (spouseId != null && !spouseChoices.any((p) => p.id == spouseId)) {
+    spouseId = null;
+  }
   File? photo;
   var saving = false;
   String? error;
@@ -287,6 +316,36 @@ Future<bool> showPersonFormSheet(
               ),
               const SizedBox(height: 12),
               TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Full Name *', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              _dropdownField(
+                label: 'Relationship (e.g. Wife, Father, Mother)',
+                value: relation,
+                options: relationOptions,
+                onChanged: (v) => setState(() => relation = v ?? ''),
+              ),
+              if (spouseChoices.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<int?>(
+                  value: spouseId,
+                  decoration: const InputDecoration(
+                    labelText: 'Spouse (Wife / Husband)',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem<int?>(value: null, child: Text('None')),
+                    ...spouseChoices.map(
+                      (p) => DropdownMenuItem<int?>(
+                        value: p.id,
+                        child: Text(
+                          p.name.isNotEmpty ? p.name : 'Member #${p.id}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() => spouseId = v),
+                ),
+              ],
               const SizedBox(height: 10),
               TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone Number', border: OutlineInputBorder())),
               const SizedBox(height: 10),
@@ -324,6 +383,8 @@ Future<bool> showPersonFormSheet(
                         try {
                           final fields = <String, String>{
                             'name': nameCtrl.text.trim(),
+                            'relation': relation,
+                            'spouse': spouseId?.toString() ?? '',
                             'phone': phoneCtrl.text.trim(),
                             'father_name': fatherCtrl.text.trim(),
                             'mother_name': motherCtrl.text.trim(),

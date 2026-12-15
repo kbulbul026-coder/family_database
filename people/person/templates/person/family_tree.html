@@ -17,21 +17,56 @@
   <div class="card-body d-flex flex-wrap gap-3">
     <div class="p-3 border rounded bg-white">
       <div class="text-muted small">Father</div>
-      <strong>{{ person.father|default:"Not set" }}</strong>
+      {% if father_person %}
+        <strong><a href="{% url 'family-tree-person' father_person.id %}">{{ father_person.name|default:father_person.django_username }}</a></strong>
+        <div class="mt-1"><a href="{% url 'person-detail' father_person.id %}" class="btn btn-xs btn-sm btn-outline-secondary">View Docs</a></div>
+      {% else %}
+        <strong>{{ person.father|default:"Not set" }}</strong>
+      {% endif %}
     </div>
     <div class="p-3 border rounded bg-white">
       <div class="text-muted small">Mother</div>
-      <strong>{{ person.mother|default:"Not set" }}</strong>
+      {% if mother_person %}
+        <strong><a href="{% url 'family-tree-person' mother_person.id %}">{{ mother_person.name|default:mother_person.django_username }}</a></strong>
+        <div class="mt-1"><a href="{% url 'person-detail' mother_person.id %}" class="btn btn-xs btn-sm btn-outline-secondary">View Docs</a></div>
+      {% else %}
+        <strong>{{ person.mother|default:"Not set" }}</strong>
+      {% endif %}
     </div>
   </div>
 </div>
 
-<div class="card mb-3 border-primary">
-  <div class="card-header bg-primary text-white"><strong>Selected Member</strong></div>
-  <div class="card-body">
-    <h5 class="mb-1">{{ person.name|default:person.django_username }}</h5>
-    <div class="text-muted small">DOB: {{ person.dob|default:"N/A" }} | Phone: {{ person.phone|default:"N/A" }}</div>
-    <a href="{% url 'person-detail' person.id %}" class="btn btn-sm btn-outline-primary mt-2">Open Records</a>
+<div class="row mb-3">
+  <div class="col-md-6 mb-2">
+    <div class="card h-100 border-primary">
+      <div class="card-header bg-primary text-white"><strong>Selected Member</strong></div>
+      <div class="card-body">
+        <h5 class="mb-1">
+          {{ person.name|default:person.django_username }}
+          {% if person.relation %}<span class="badge bg-info text-dark">{{ person.get_relation_display }}</span>{% endif %}
+        </h5>
+        <div class="text-muted small">DOB: {{ person.dob|default:"N/A" }} | Phone: {{ person.phone|default:"N/A" }}</div>
+        <a href="{% url 'person-detail' person.id %}" class="btn btn-sm btn-outline-primary mt-2">Open Records</a>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6 mb-2">
+    <div class="card h-100">
+      <div class="card-header bg-light"><strong>Spouse (Wife / Husband)</strong></div>
+      <div class="card-body">
+        {% if spouse %}
+          <h5 class="mb-1">
+            <a href="{% url 'family-tree-person' spouse.id %}">{{ spouse.name|default:spouse.django_username }}</a>
+            {% if spouse.relation %}<span class="badge bg-secondary">{{ spouse.get_relation_display }}</span>{% endif %}
+          </h5>
+          <div class="text-muted small">DOB: {{ spouse.dob|default:"N/A" }} | Phone: {{ spouse.phone|default:"N/A" }}</div>
+          <a href="{% url 'person-detail' spouse.id %}" class="btn btn-sm btn-outline-primary mt-2">Open Spouse Records</a>
+        {% else %}
+          <p class="text-muted mb-2">No spouse linked yet.</p>
+          <a href="{% url 'family-member-add' %}?relation=wife" class="btn btn-sm btn-outline-success">+ Add Wife</a>
+        {% endif %}
+      </div>
+    </div>
   </div>
 </div>
 

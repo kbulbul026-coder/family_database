@@ -3,7 +3,7 @@
 {% block title %}<title>{% if is_edit %}Edit{% else %}Add{% endif %} Family Member - Family Digilocker</title>{% endblock %}
 {% block content %}
 <h2 class="my-4">{% if is_edit %}Edit Family Member: {{ member.name }}{% else %}Add Managed Family Member{% endif %}</h2>
-<p class="text-muted">Manage documents for a family member (e.g. children or parents) without creating a separate login.</p>
+<p class="text-muted">Manage documents for a family member (e.g. wife, husband, father, mother, or children) without creating a separate login.</p>
 <form method="post" enctype="multipart/form-data">
   {% csrf_token %}
   {{ form|crispy }}

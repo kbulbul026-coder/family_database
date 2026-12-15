@@ -360,4 +360,43 @@ void main() {
     expect(find.text('Move File'), findsOneWidget);
     expect(find.text('Remove original entry after moving'), findsOneWidget);
   });
+
+  test('FamilyTreeData parses spouse, fatherPerson, motherPerson, and relation fields', () {
+    final tree = FamilyTreeData.fromJson(const {
+      'person': {
+        'id': 1,
+        'name': 'Rahul',
+        'relation': 'self',
+        'relation_display': 'Self (Primary)',
+        'spouse': 2,
+        'spouse_display': 'Sunita',
+      },
+      'spouse': {
+        'id': 2,
+        'name': 'Sunita',
+        'relation': 'wife',
+        'relation_display': 'Wife',
+      },
+      'father_person': {
+        'id': 3,
+        'name': 'Mohan',
+        'relation': 'father',
+        'relation_display': 'Father',
+      },
+      'mother_person': {
+        'id': 4,
+        'name': 'Kamla',
+        'relation': 'mother',
+        'relation_display': 'Mother',
+      },
+      'siblings': [],
+      'children': [],
+      'accessible_people': [],
+    });
+
+    expect(tree.person.spouseDisplay, 'Sunita');
+    expect(tree.spouse?.relationDisplay, 'Wife');
+    expect(tree.fatherPerson?.name, 'Mohan');
+    expect(tree.motherPerson?.name, 'Kamla');
+  });
 }

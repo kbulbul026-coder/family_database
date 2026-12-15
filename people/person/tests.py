@@ -667,6 +667,49 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         self.assertEqual(move_resp.status_code, 200)
         self.assertContains(move_resp, 'Profile Photo')
 
+    def test_add_wife_and_parents_links_spouse_and_family_tree(self):
+        self.client.force_login(self.user1)
+
+        # Adding Wife auto-links spouse bidirectionally
+        wife_resp = self.client.post(
+            reverse('family-member-add'),
+            {
+                'name': 'Sunita Devi',
+                'relation': 'wife',
+                'phone': '9123456789',
+                'vaccine': 'CS2nd',
+            },
+        )
+        wife = Person.objects.get(managed_by=self.user1, name='Sunita Devi')
+        self.assertRedirects(wife_resp, reverse('person-detail', args=[wife.pk]))
+        self.person1.refresh_from_db()
+        wife.refresh_from_db()
+        self.assertEqual(self.person1.spouse_id, wife.pk)
+        self.assertEqual(wife.spouse_id, self.person1.pk)
+
+        # Adding Father and Mother links them in primary user's Family Tree
+        self.client.post(
+            reverse('family-member-add'),
+            {'name': 'Mohan Lal', 'relation': 'father', 'vaccine': 'unknown'},
+        )
+        self.client.post(
+            reverse('family-member-add'),
+            {'name': 'Kamla Devi', 'relation': 'mother', 'vaccine': 'unknown'},
+        )
+        father = Person.objects.get(managed_by=self.user1, name='Mohan Lal')
+        mother = Person.objects.get(managed_by=self.user1, name='Kamla Devi')
+
+        self.person1.refresh_from_db()
+        self.assertEqual(str(self.person1.father), 'Mohan Lal')
+        self.assertEqual(str(self.person1.mother), 'Kamla Devi')
+
+        tree_resp = self.client.get(reverse('family-tree'))
+        self.assertEqual(tree_resp.status_code, 200)
+        self.assertContains(tree_resp, 'Sunita Devi')
+        self.assertContains(tree_resp, 'Wife')
+        self.assertContains(tree_resp, reverse('person-detail', args=[father.pk]))
+        self.assertContains(tree_resp, reverse('person-detail', args=[mother.pk]))
+
 
 
 

@@ -89,6 +89,9 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                 children: [
                   for (final entry in const [
                     ('', 'All'),
+                    ('spouse', 'Spouse'),
+                    ('parents', 'Parents'),
+                    ('children', 'Children'),
                     ('missing_aadhaar', 'Missing Aadhaar'),
                     ('missing_pan', 'Missing PAN'),
                     ('unvaccinated', 'Unvaccinated'),
@@ -107,6 +110,37 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                 ],
               ),
             ),
+            if (_choices != null)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                child: Row(
+                  children: [
+                    for (final quick in const [
+                      ('wife', 'Add Wife'),
+                      ('father', 'Add Father'),
+                      ('mother', 'Add Mother'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ActionChip(
+                          avatar: const Icon(Icons.person_add_alt_1, size: 16),
+                          label: Text(quick.$2),
+                          onPressed: () async {
+                            final ok = await showPersonFormSheet(
+                              context,
+                              service: widget.service,
+                              choices: _choices!,
+                              people: _members,
+                              initialRelation: quick.$1,
+                            );
+                            if (ok) await _load();
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             Expanded(
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
@@ -119,15 +153,21 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                             itemCount: _members.length,
                             itemBuilder: (_, i) {
                               final m = _members[i];
+                              final displayName = m.name.isNotEmpty ? m.name : 'Member #${m.id}';
+                              final roleLabel = m.relationDisplay.isNotEmpty
+                                  ? m.relationDisplay
+                                  : (m.isOwnAccount ? 'Primary Account' : '');
                               return Card(
                                 child: ListTile(
                                   leading: CircleAvatar(
                                     child: Text((m.name.isNotEmpty ? m.name[0] : 'M').toUpperCase()),
                                   ),
-                                  title: Text(m.name.isNotEmpty ? m.name : 'Member #${m.id}'),
+                                  title: Text(
+                                    roleLabel.isNotEmpty ? '$displayName ($roleLabel)' : displayName,
+                                  ),
                                   subtitle: Text(
                                     [
-                                      if (m.isOwnAccount) 'Primary Account',
+                                      if (m.spouseDisplay.isNotEmpty) 'Spouse: ${m.spouseDisplay}',
                                       if (m.phone.isNotEmpty) m.phone,
                                       if (m.fatherDisplay.isNotEmpty) 'S/D/o ${m.fatherDisplay}',
                                     ].join(' • '),
@@ -144,6 +184,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                           choices: _choices!,
                                           existing: m,
                                           isOwnProfile: m.isOwnAccount,
+                                          people: _members,
                                         );
                                         if (ok) await _load();
                                       } else if (v == 'delete') {
@@ -182,6 +223,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                   context,
                   service: widget.service,
                   choices: _choices!,
+                  people: _members,
                 );
                 if (ok) await _load();
               },

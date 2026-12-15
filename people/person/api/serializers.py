@@ -15,7 +15,7 @@ from person.models import (
     Special,
     normalize_and_validate_id_number,
 )
-from person.services import get_user_person, resolve_parent
+from person.services import get_user_person, resolve_parent, sync_person_relationships, user_can_access_person
 
 
 def _protected_doc_url(kind, pk, field_name, file_field):
@@ -97,6 +97,8 @@ class PersonSerializer(serializers.ModelSerializer):
     mother_name = serializers.CharField(required=False, allow_blank=True, write_only=True)
     father_display = serializers.CharField(source='father.name', read_only=True, default='')
     mother_display = serializers.CharField(source='mother.name', read_only=True, default='')
+    relation_display = serializers.CharField(source='get_relation_display', read_only=True, default='')
+    spouse_display = serializers.SerializerMethodField()
     vaccine_display = serializers.CharField(source='get_vaccine_display', read_only=True, default='')
     image_url = serializers.SerializerMethodField()
     is_own_account = serializers.SerializerMethodField()
@@ -108,6 +110,10 @@ class PersonSerializer(serializers.ModelSerializer):
             'name',
             'django_username',
             'managed_by',
+            'relation',
+            'relation_display',
+            'spouse',
+            'spouse_display',
             'father',
             'father_name',
             'father_display',
@@ -124,12 +130,27 @@ class PersonSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['django_username', 'managed_by']
 
+    def get_spouse_display(self, obj):
+        if obj.spouse_id and obj.spouse:
+            return obj.spouse.name or str(obj.spouse.django_username or f'Member #{obj.spouse_id}')
+        return ''
+
     def get_image_url(self, obj):
         return _protected_doc_url('person', obj.pk, 'image', obj.image)
 
     def get_is_own_account(self, obj):
         request = self.context.get('request')
         return bool(request and obj.django_username_id == request.user.id)
+
+    def validate_spouse(self, value):
+        if value is None:
+            return None
+        if self.instance and value.pk == self.instance.pk:
+            raise serializers.ValidationError('A member cannot be set as their own spouse.')
+        request = self.context.get('request')
+        if request and not user_can_access_person(request.user, value):
+            raise serializers.ValidationError('You do not have access to the selected spouse profile.')
+        return value
 
     def _apply_parents(self, validated_data, instance=None):
         father_typed = validated_data.pop('father_name', None)
@@ -144,11 +165,22 @@ class PersonSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         validated_data = self._apply_parents(validated_data)
-        return super().create(validated_data)
+        instance = super().create(validated_data)
+        request = self.context.get('request')
+        sync_person_relationships(request.user if request else None, instance)
+        return instance
 
     def update(self, instance, validated_data):
+        prev_spouse_id = instance.spouse_id
         validated_data = self._apply_parents(validated_data, instance=instance)
-        return super().update(instance, validated_data)
+        updated = super().update(instance, validated_data)
+        request = self.context.get('request')
+        sync_person_relationships(
+            request.user if request else None,
+            updated,
+            previous_spouse_id=prev_spouse_id,
+        )
+        return updated
 
 
 class IdentySerializer(serializers.ModelSerializer):

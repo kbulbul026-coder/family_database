@@ -191,9 +191,12 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                person.name.isNotEmpty ? person.name : 'Unnamed Member',
+                                person.relationDisplay.isNotEmpty
+                                    ? '${person.name.isNotEmpty ? person.name : "Unnamed Member"} (${person.relationDisplay})'
+                                    : (person.name.isNotEmpty ? person.name : 'Unnamed Member'),
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
+                              if (person.spouseDisplay.isNotEmpty) Text('Spouse: ${person.spouseDisplay}'),
                               if (person.phone.isNotEmpty) Text('Phone: ${person.phone}'),
                               if (person.fatherDisplay.isNotEmpty || person.motherDisplay.isNotEmpty)
                                 Text(
@@ -213,6 +216,7 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                               choices: choices,
                               existing: person,
                               isOwnProfile: person.isOwnAccount,
+                              people: _people,
                             );
                             if (ok) await loadData();
                           },

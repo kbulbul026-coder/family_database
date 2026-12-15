@@ -104,13 +104,41 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
             ),
           const SizedBox(height: 16),
           Card(
-            child: ListTile(
-              title: const Text('Parents'),
-              subtitle: Text(
-                'Father: ${p.fatherDisplay.isEmpty ? "Not set" : p.fatherDisplay}\n'
-                'Mother: ${p.motherDisplay.isEmpty ? "Not set" : p.motherDisplay}',
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.family_restroom, size: 20),
+                      const SizedBox(width: 8),
+                      Text('Parents', style: Theme.of(context).textTheme.titleSmall),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (tree.fatherPerson != null || tree.motherPerson != null)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (tree.fatherPerson != null) _memberChip(tree.fatherPerson!),
+                        if (tree.motherPerson != null) _memberChip(tree.motherPerson!),
+                      ],
+                    ),
+                  if (tree.fatherPerson == null || tree.motherPerson == null) ...[
+                    if (tree.fatherPerson != null || tree.motherPerson != null) const SizedBox(height: 6),
+                    Text(
+                      [
+                        if (tree.fatherPerson == null)
+                          'Father: ${p.fatherDisplay.isEmpty ? "Not set" : p.fatherDisplay}',
+                        if (tree.motherPerson == null)
+                          'Mother: ${p.motherDisplay.isEmpty ? "Not set" : p.motherDisplay}',
+                      ].join('\n'),
+                    ),
+                  ],
+                ],
               ),
-              leading: const Icon(Icons.family_restroom),
             ),
           ),
           const SizedBox(height: 8),
@@ -118,7 +146,11 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
             color: Theme.of(context).colorScheme.primaryContainer,
             child: ListTile(
               leading: const Icon(Icons.account_circle),
-              title: Text(p.name.isNotEmpty ? p.name : 'Member #${p.id}'),
+              title: Text(
+                p.relationDisplay.isNotEmpty
+                    ? '${p.name.isNotEmpty ? p.name : "Member #${p.id}"} (${p.relationDisplay})'
+                    : (p.name.isNotEmpty ? p.name : 'Member #${p.id}'),
+              ),
               subtitle: const Text('Selected Member'),
               trailing: TextButton(
                 onPressed: () => widget.onOpenMember(p.id),
@@ -126,6 +158,23 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
               ),
             ),
           ),
+          const SizedBox(height: 12),
+          Text('Spouse (Wife / Husband)', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          tree.spouse == null
+              ? const Text('No spouse linked yet.')
+              : Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _memberChip(tree.spouse!),
+                    TextButton.icon(
+                      onPressed: () => widget.onOpenMember(tree.spouse!.id),
+                      icon: const Icon(Icons.folder_open, size: 18),
+                      label: const Text('Spouse Docs'),
+                    ),
+                  ],
+                ),
           const SizedBox(height: 12),
           Text('Siblings (${tree.siblings.length})', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),

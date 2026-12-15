@@ -102,6 +102,21 @@ class Person(models.Model):
         ('unknown', 'Not Vaccinated / Unknown'),
     ]
 
+    RELATION_CHOICES = [
+        ('self', 'Self (Primary)'),
+        ('wife', 'Wife'),
+        ('husband', 'Husband'),
+        ('father', 'Father'),
+        ('mother', 'Mother'),
+        ('son', 'Son'),
+        ('daughter', 'Daughter'),
+        ('brother', 'Brother'),
+        ('sister', 'Sister'),
+        ('grandfather', 'Grandfather'),
+        ('grandmother', 'Grandmother'),
+        ('other', 'Other Relative'),
+    ]
+
     name = models.CharField(max_length=200, null=True, verbose_name='Full Name')
     django_username = models.OneToOneField(
         User,
@@ -144,6 +159,21 @@ class Person(models.Model):
         blank=True,
         null=True,
         verbose_name="Mother's Name",
+    )
+    relation = models.CharField(
+        max_length=32,
+        blank=True,
+        default='',
+        choices=RELATION_CHOICES,
+        verbose_name='Relationship',
+    )
+    spouse = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name='spouse_reverse',
+        verbose_name='Spouse (Wife / Husband)',
     )
     phone = models.CharField(max_length=200, null=True, blank=True, verbose_name='Phone Number')
     dob = models.DateField(auto_now=False, auto_now_add=False, null=True, blank=True, verbose_name='Date of Birth')

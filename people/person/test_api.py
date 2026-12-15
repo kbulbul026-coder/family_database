@@ -396,3 +396,52 @@ class FamilyDigilockerApiTests(APITestCase):
         self.assertEqual(pdf_resp['Content-Type'], 'application/pdf')
         self.assertEqual(pdf_resp['X-Detected-Format'], 'pdf')
         self.assertIn('.pdf"', pdf_resp['Content-Disposition'])
+
+    def test_api_wife_and_parents_relationships_and_family_tree(self):
+        self._auth_as('api_alice')
+
+        choices_res = self.client.get(reverse('api_choices'))
+        self.assertEqual(choices_res.status_code, status.HTTP_200_OK)
+        rel_values = [item['value'] for item in choices_res.data['relation_choices']]
+        self.assertIn('wife', rel_values)
+        self.assertIn('father', rel_values)
+        self.assertIn('mother', rel_values)
+
+        wife_res = self.client.post(
+            reverse('api-people-list'),
+            {'name': 'Priya', 'relation': 'wife', 'phone': '9000011111'},
+            format='json',
+        )
+        self.assertEqual(wife_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(wife_res.data['relation'], 'wife')
+        self.assertEqual(wife_res.data['relation_display'], 'Wife')
+        self.assertEqual(wife_res.data['spouse'], self.person1.pk)
+
+        father_res = self.client.post(
+            reverse('api-people-list'),
+            {'name': 'Suresh', 'relation': 'father'},
+            format='json',
+        )
+        self.assertEqual(father_res.status_code, status.HTTP_201_CREATED)
+        mother_res = self.client.post(
+            reverse('api-people-list'),
+            {'name': 'Meena', 'relation': 'mother'},
+            format='json',
+        )
+        self.assertEqual(mother_res.status_code, status.HTTP_201_CREATED)
+
+        spouse_list = self.client.get(reverse('api-people-list') + '?filter=spouse')
+        self.assertEqual(spouse_list.status_code, status.HTTP_200_OK)
+        spouse_names = [p['name'] for p in spouse_list.data]
+        self.assertIn('Priya', spouse_names)
+
+        parents_list = self.client.get(reverse('api-people-list') + '?filter=parents')
+        self.assertEqual(parents_list.status_code, status.HTTP_200_OK)
+        parent_names = [p['name'] for p in parents_list.data]
+        self.assertEqual(set(parent_names), {'Suresh', 'Meena'})
+
+        tree_res = self.client.get(reverse('api_family_tree'))
+        self.assertEqual(tree_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(tree_res.data['spouse']['name'], 'Priya')
+        self.assertEqual(tree_res.data['father_person']['name'], 'Suresh')
+        self.assertEqual(tree_res.data['mother_person']['name'], 'Meena')

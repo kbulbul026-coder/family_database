@@ -65,6 +65,10 @@ class UserProfile {
 class PersonModel {
   final int id;
   final String name;
+  final String relation;
+  final String relationDisplay;
+  final int? spouseId;
+  final String spouseDisplay;
   final int? fatherId;
   final String fatherDisplay;
   final int? motherId;
@@ -79,6 +83,10 @@ class PersonModel {
   const PersonModel({
     required this.id,
     required this.name,
+    this.relation = '',
+    this.relationDisplay = '',
+    this.spouseId,
+    this.spouseDisplay = '',
     this.fatherId,
     required this.fatherDisplay,
     this.motherId,
@@ -94,6 +102,10 @@ class PersonModel {
   factory PersonModel.fromJson(Map<String, dynamic> json) => PersonModel(
         id: _asInt(json['id']),
         name: _asStr(json['name']),
+        relation: _asStr(json['relation']),
+        relationDisplay: _asStr(json['relation_display']),
+        spouseId: _asNullableInt(json['spouse']),
+        spouseDisplay: _asStr(json['spouse_display']),
         fatherId: _asNullableInt(json['father']),
         fatherDisplay: _asStr(json['father_display']),
         motherId: _asNullableInt(json['mother']),
@@ -109,6 +121,10 @@ class PersonModel {
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        'relation': relation,
+        'relation_display': relationDisplay,
+        'spouse': spouseId,
+        'spouse_display': spouseDisplay,
         'father': fatherId,
         'father_display': fatherDisplay,
         'mother': motherId,
@@ -499,12 +515,18 @@ class MemberDashboard {
 
 class FamilyTreeData {
   final PersonModel person;
+  final PersonModel? spouse;
+  final PersonModel? fatherPerson;
+  final PersonModel? motherPerson;
   final List<PersonModel> siblings;
   final List<PersonModel> children;
   final List<PersonModel> accessiblePeople;
 
   const FamilyTreeData({
     required this.person,
+    this.spouse,
+    this.fatherPerson,
+    this.motherPerson,
     required this.siblings,
     required this.children,
     required this.accessiblePeople,
@@ -512,6 +534,15 @@ class FamilyTreeData {
 
   factory FamilyTreeData.fromJson(Map<String, dynamic> json) => FamilyTreeData(
         person: PersonModel.fromJson(json['person'] as Map<String, dynamic>),
+        spouse: json['spouse'] is Map<String, dynamic>
+            ? PersonModel.fromJson(json['spouse'] as Map<String, dynamic>)
+            : null,
+        fatherPerson: json['father_person'] is Map<String, dynamic>
+            ? PersonModel.fromJson(json['father_person'] as Map<String, dynamic>)
+            : null,
+        motherPerson: json['mother_person'] is Map<String, dynamic>
+            ? PersonModel.fromJson(json['mother_person'] as Map<String, dynamic>)
+            : null,
         siblings: (json['siblings'] as List<dynamic>? ?? [])
             .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
             .toList(),
@@ -575,6 +606,7 @@ class AppChoices {
   final List<ChoiceOption> scoreTypes;
   final List<ChoiceOption> degreeChoices;
   final List<ChoiceOption> vaccineChoices;
+  final List<ChoiceOption> relationChoices;
 
   const AppChoices({
     required this.idTypes,
@@ -584,6 +616,7 @@ class AppChoices {
     required this.scoreTypes,
     required this.degreeChoices,
     required this.vaccineChoices,
+    this.relationChoices = const [],
   });
 
   factory AppChoices.fromJson(Map<String, dynamic> json) {
@@ -598,6 +631,7 @@ class AppChoices {
       scoreTypes: parseList('score_types'),
       degreeChoices: parseList('degree_choices'),
       vaccineChoices: parseList('vaccine_choices'),
+      relationChoices: parseList('relation_choices'),
     );
   }
 
@@ -609,5 +643,6 @@ class AppChoices {
         'score_types': scoreTypes.map((e) => e.toJson()).toList(),
         'degree_choices': degreeChoices.map((e) => e.toJson()).toList(),
         'vaccine_choices': vaccineChoices.map((e) => e.toJson()).toList(),
+        'relation_choices': relationChoices.map((e) => e.toJson()).toList(),
       };
 }

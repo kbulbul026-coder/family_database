@@ -33,6 +33,7 @@ from .services import (
     get_user_person as _get_user_person,
     log_activity as _log_activity,
     move_uploaded_document,
+    sync_person_relationships,
     user_can_access_person,
 )
 
@@ -136,6 +137,12 @@ class PersonListView(LoginRequiredMixin, UserPassesTestMixin, generic.ListView):
             qs = qs.exclude(identy__id_type='uida')
         elif status_filter == 'missing_pan':
             qs = qs.exclude(identy__id_type='pan')
+        elif status_filter == 'spouse':
+            qs = qs.filter(Q(relation__in=['wife', 'husband']) | Q(spouse__isnull=False))
+        elif status_filter == 'parents':
+            qs = qs.filter(relation__in=['father', 'mother'])
+        elif status_filter == 'children':
+            qs = qs.filter(relation__in=['son', 'daughter'])
         return qs.distinct()
 
     def get_context_data(self, **kwargs):
@@ -194,35 +201,49 @@ def profile(request):
     person = _get_user_person(request.user)
     if request.method == 'POST':
         u_form = UserUpdateForm(request.POST, instance=request.user)
-        p_form = ProfileUpdateForm(request.POST, request.FILES, instance=person)
+        p_form = ProfileUpdateForm(request.POST, request.FILES, instance=person, user=request.user)
         if u_form.is_valid() and p_form.is_valid():
             updated_person = p_form.save(commit=False)
             updated_person.django_username = request.user
             updated_person.save()
+            sync_person_relationships(
+                request.user,
+                updated_person,
+                previous_spouse_id=p_form._previous_spouse_id,
+            )
             u_form.save()
             _log_activity(request.user, updated_person, 'update', 'Updated profile details')
             messages.success(request, 'Your account has been updated!')
             return redirect('home')
     else:
         u_form = UserUpdateForm(instance=request.user)
-        p_form = ProfileUpdateForm(instance=person)
+        p_form = ProfileUpdateForm(instance=person, user=request.user)
 
     return render(request, 'person/profile.html', {'u_form': u_form, 'p_form': p_form})
 
 
 @login_required
 def family_member_add(request):
+    initial = {}
+    prefill_rel = (request.GET.get('relation') or '').strip()
+    if prefill_rel in dict(Person.RELATION_CHOICES):
+        initial['relation'] = prefill_rel
     if request.method == 'POST':
-        form = FamilyMemberForm(request.POST, request.FILES)
+        form = FamilyMemberForm(request.POST, request.FILES, user=request.user)
         if form.is_valid():
             member = form.save(commit=False)
             member.managed_by = request.user
             member.save()
+            sync_person_relationships(
+                request.user,
+                member,
+                previous_spouse_id=form._previous_spouse_id,
+            )
             _log_activity(request.user, member, 'create', f'Added family member: {member.name}')
             messages.success(request, f'{member.name} has been added to your managed family members!')
             return redirect('person-detail', pk=member.pk)
     else:
-        form = FamilyMemberForm()
+        form = FamilyMemberForm(user=request.user, initial=initial)
     return render(request, 'person/family_member_form.html', {'form': form, 'is_edit': False})
 
 
@@ -230,14 +251,14 @@ def family_member_add(request):
 def family_member_edit(request, pk):
     member = get_object_or_404(_accessible_people_qs(request.user), pk=pk)
     if request.method == 'POST':
-        form = FamilyMemberForm(request.POST, request.FILES, instance=member)
+        form = FamilyMemberForm(request.POST, request.FILES, instance=member, user=request.user)
         if form.is_valid():
             updated = form.save()
             _log_activity(request.user, updated, 'update', f'Updated family member: {updated.name}')
             messages.success(request, f'{updated.name} has been updated!')
             return _redirect_for_person(request, updated)
     else:
-        form = FamilyMemberForm(instance=member)
+        form = FamilyMemberForm(instance=member, user=request.user)
     return render(request, 'person/family_member_form.html', {'form': form, 'member': member, 'is_edit': True})
 
 

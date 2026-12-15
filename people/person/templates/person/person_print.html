@@ -20,6 +20,7 @@
   <p class="text-muted">Family Digilocker — Member Summary</p>
 
   <table class="table table-bordered mb-4">
+    <tr><th>Relationship</th><td>{{ person.get_relation_display|default:"N/A" }}</td><th>Spouse</th><td>{{ person.spouse|default:"N/A" }}</td></tr>
     <tr><th>Phone Number</th><td>{{ person.phone|default:"N/A" }}</td><th>Date of Birth</th><td>{{ person.dob|default:"N/A" }}</td></tr>
     <tr><th>Father's Name</th><td>{{ person.father|default:"N/A" }}</td><th>Mother's Name</th><td>{{ person.mother|default:"N/A" }}</td></tr>
     <tr><th>Vaccination</th><td colspan="3">{{ person.get_vaccine_display|default:"N/A" }}</td></tr>

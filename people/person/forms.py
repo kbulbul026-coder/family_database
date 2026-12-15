@@ -12,7 +12,7 @@ from .models import (
     Special,
     normalize_and_validate_id_number,
 )
-from .services import accessible_people_qs, resolve_parent as _resolve_parent
+from .services import accessible_people_qs, resolve_parent as _resolve_parent, sync_person_relationships
 
 
 class DateInput(forms.DateInput):
@@ -133,6 +133,8 @@ class ProfileUpdateForm(forms.ModelForm):
         model = Person
         fields = [
             'name',
+            'relation',
+            'spouse',
             'image',
             'father',
             'father_name',
@@ -146,12 +148,30 @@ class ProfileUpdateForm(forms.ModelForm):
             'dob': DateInput(),
         }
 
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self._previous_spouse_id = self.instance.spouse_id if self.instance and self.instance.pk else None
+        if 'relation' in self.fields:
+            self.fields['relation'].required = False
+        if 'spouse' in self.fields:
+            if user is not None:
+                qs = accessible_people_qs(user).order_by('name', 'id')
+                if self.instance and self.instance.pk:
+                    qs = qs.exclude(pk=self.instance.pk)
+                self.fields['spouse'].queryset = qs
+            else:
+                self.fields['spouse'].queryset = Person.objects.none()
+            self.fields['spouse'].required = False
+            self.fields['spouse'].empty_label = '--- None ---'
+
     def save(self, commit=True):
         person = super().save(commit=False)
         person.father = _resolve_parent(self.cleaned_data.get('father_name'), self.cleaned_data.get('father'))
         person.mother = _resolve_parent(self.cleaned_data.get('mother_name'), self.cleaned_data.get('mother'))
         if commit:
             person.save()
+            sync_person_relationships(self.user, person, previous_spouse_id=self._previous_spouse_id)
         return person
 
 

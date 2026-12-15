@@ -178,8 +178,83 @@ def build_person_dashboard_context(user, person):
     }
 
 
+def sync_person_relationships(user, person, *, previous_spouse_id=None):
+    """Synchronize bidirectional spouse links and primary parent links when saving a Person."""
+    if not person or not person.pk:
+        return
+
+    if person.spouse_id == person.pk:
+        person.spouse = None
+        person.save(update_fields=['spouse'])
+
+    if previous_spouse_id and previous_spouse_id != person.spouse_id:
+        old_spouse = Person.objects.filter(pk=previous_spouse_id, spouse_id=person.pk).first()
+        if old_spouse and user_can_access_person(user, old_spouse):
+            old_spouse.spouse = None
+            old_spouse.save(update_fields=['spouse'])
+
+    if person.spouse_id:
+        target_spouse = person.spouse
+        if user_can_access_person(user, target_spouse) and target_spouse.spouse_id != person.pk:
+            if target_spouse.spouse_id is None:
+                target_spouse.spouse = person
+                target_spouse.save(update_fields=['spouse'])
+
+    if user and getattr(user, 'is_authenticated', False):
+        primary_person = Person.objects.filter(django_username=user).first()
+        if primary_person and primary_person.pk != person.pk:
+            if person.relation in {'wife', 'husband'} and person.spouse_id is None:
+                if primary_person.spouse_id in (None, person.pk):
+                    person.spouse = primary_person
+                    person.save(update_fields=['spouse'])
+                    if primary_person.spouse_id != person.pk:
+                        primary_person.spouse = person
+                        primary_person.save(update_fields=['spouse'])
+            elif person.relation == 'father' and person.name and not primary_person.father_id:
+                primary_person.father = resolve_parent(person.name, None)
+                primary_person.save(update_fields=['father'])
+            elif person.relation == 'mother' and person.name and not primary_person.mother_id:
+                primary_person.mother = resolve_parent(person.name, None)
+                primary_person.save(update_fields=['mother'])
+
+
+def _resolve_spouse_for_tree(accessible, person):
+    """Find the accessible spouse Person via direct link, reverse link, or wife/husband relation."""
+    if person.spouse_id:
+        direct = accessible.filter(pk=person.spouse_id).exclude(pk=person.pk).first()
+        if direct is not None:
+            return direct
+    reverse = accessible.filter(spouse_id=person.pk).exclude(pk=person.pk).first()
+    if reverse is not None:
+        return reverse
+    if person.django_username_id:
+        return (
+            accessible.filter(managed_by_id=person.django_username_id, relation__in=['wife', 'husband'])
+            .exclude(pk=person.pk)
+            .first()
+        )
+    if person.relation in {'wife', 'husband'} and person.managed_by_id:
+        return accessible.filter(django_username_id=person.managed_by_id).exclude(pk=person.pk).first()
+    return None
+
+
 def get_family_tree_data(user, person):
-    """Return siblings, children, and accessible_people querysets for a Person."""
+    """Return spouse, parent profiles, siblings, children, and accessible_people for a Person."""
+    accessible = accessible_people_qs(user)
+    spouse = _resolve_spouse_for_tree(accessible, person)
+
+    father_person = None
+    if person.father and person.father.name:
+        father_person = accessible.filter(name__iexact=person.father.name).exclude(pk=person.pk).first()
+    if father_person is None and person.django_username_id:
+        father_person = accessible.filter(managed_by_id=person.django_username_id, relation='father').exclude(pk=person.pk).first()
+
+    mother_person = None
+    if person.mother and person.mother.name:
+        mother_person = accessible.filter(name__iexact=person.mother.name).exclude(pk=person.pk).first()
+    if mother_person is None and person.django_username_id:
+        mother_person = accessible.filter(managed_by_id=person.django_username_id, relation='mother').exclude(pk=person.pk).first()
+
     siblings_q = Q()
     if person.father_id:
         siblings_q |= Q(father_id=person.father_id)
@@ -187,26 +262,35 @@ def get_family_tree_data(user, person):
         siblings_q |= Q(mother_id=person.mother_id)
 
     siblings = (
-        accessible_people_qs(user).filter(siblings_q).exclude(pk=person.pk).distinct()
+        accessible.filter(siblings_q).exclude(pk=person.pk).distinct()
         if siblings_q
         else Person.objects.none()
     )
 
+    children_q = Q()
     if person.name:
-        children = (
-            accessible_people_qs(user)
-            .filter(Q(father__name__iexact=person.name) | Q(mother__name__iexact=person.name))
-            .exclude(pk=person.pk)
-            .distinct()
-        )
-    else:
-        children = Person.objects.none()
+        children_q |= Q(father__name__iexact=person.name) | Q(mother__name__iexact=person.name)
+    if spouse and spouse.name:
+        children_q |= Q(father__name__iexact=spouse.name) | Q(mother__name__iexact=spouse.name)
+    if person.django_username_id:
+        children_q |= Q(managed_by_id=person.django_username_id, relation__in=['son', 'daughter'])
+    elif spouse and spouse.django_username_id:
+        children_q |= Q(managed_by_id=spouse.django_username_id, relation__in=['son', 'daughter'])
+
+    children = (
+        accessible.filter(children_q).exclude(pk=person.pk).distinct()
+        if children_q
+        else Person.objects.none()
+    )
 
     return {
         'person': person,
+        'spouse': spouse,
+        'father_person': father_person,
+        'mother_person': mother_person,
         'siblings': siblings,
         'children': children,
-        'accessible_people': accessible_people_qs(user).order_by('name', 'id'),
+        'accessible_people': accessible.order_by('name', 'id'),
     }
 
 
@@ -215,6 +299,8 @@ def build_person_export_zip_bytes(user, person):
     buffer = io.BytesIO()
     summary_lines = [
         f'Name: {person.name or ""}',
+        f'Relationship: {person.get_relation_display() or ""}',
+        f'Spouse: {person.spouse or ""}',
         f'Phone: {person.phone or ""}',
         f'Date of Birth: {person.dob or ""}',
         f"Father: {person.father or ''}",

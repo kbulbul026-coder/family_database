@@ -10,6 +10,9 @@
       <div class="col-md-4">
         <select name="filter" class="form-select">
           <option value="" {% if not status_filter %}selected{% endif %}>All Members</option>
+          <option value="spouse" {% if status_filter == 'spouse' %}selected{% endif %}>Spouse (Wife / Husband)</option>
+          <option value="parents" {% if status_filter == 'parents' %}selected{% endif %}>Parents (Father / Mother)</option>
+          <option value="children" {% if status_filter == 'children' %}selected{% endif %}>Children (Son / Daughter)</option>
           <option value="unvaccinated" {% if status_filter == 'unvaccinated' %}selected{% endif %}>Not Vaccinated</option>
           <option value="missing_aadhaar" {% if status_filter == 'missing_aadhaar' %}selected{% endif %}>Missing Aadhaar</option>
           <option value="missing_pan" {% if status_filter == 'missing_pan' %}selected{% endif %}>Missing PAN</option>
@@ -26,6 +29,7 @@
         {% for person in person_list %}
           <li style="color:green;" class="mb-1">
             <a href="{% url 'person-detail' person.id %}">{{ person.name|default:person.django_username }}</a>
+            {% if person.relation %}<span class="badge bg-info text-dark">{{ person.get_relation_display }}</span>{% endif %}
             {% if person.vaccine and person.vaccine != 'unknown' %}
               (&#x2714; Vaccinated: {{ person.get_vaccine_display }})
             {% else %}
