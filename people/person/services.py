@@ -6,6 +6,7 @@ import zipfile
 from datetime import date, timedelta
 
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
@@ -18,6 +19,7 @@ from .models import (
     ActivityLog,
     Education,
     FamilyConnection,
+    FamilyMemberLink,
     Identy,
     Jharsewa,
     Parent,
@@ -55,10 +57,13 @@ def get_user_person(user):
 
 
 def accessible_people_qs(user):
-    """Return queryset of Person records the user is allowed to edit/manage."""
+    """Return queryset of Person records the user is allowed to edit/manage (own, managed, or allow_edit connections)."""
     if user.is_superuser:
         return Person.objects.all()
-    return Person.objects.filter(Q(django_username=user) | Q(managed_by=user))
+    edit_ids = editable_connected_person_ids(user)
+    if not edit_ids:
+        return Person.objects.filter(Q(django_username=user) | Q(managed_by=user))
+    return Person.objects.filter(Q(django_username=user) | Q(managed_by=user) | Q(pk__in=edit_ids))
 
 
 def accepted_connections_for_user(user):
@@ -92,14 +97,18 @@ def get_connection_metadata_map(user):
         if conn.from_user_id == user.id:
             other_user = conn.to_user
             my_rel = conn.from_relation
-            can_view_docs = conn.share_docs_to
+            can_edit_other = conn.allow_edit_to
+            i_allow_edit = conn.allow_edit_from
+            can_view_docs = conn.share_docs_to or can_edit_other
             i_share_docs = conn.share_docs_from
             can_view_tree = conn.share_tree_to
             i_share_tree = conn.share_tree_from
         else:
             other_user = conn.from_user
             my_rel = conn.to_relation
-            can_view_docs = conn.share_docs_from
+            can_edit_other = conn.allow_edit_from
+            i_allow_edit = conn.allow_edit_to
+            can_view_docs = conn.share_docs_from or can_edit_other
             i_share_docs = conn.share_docs_to
             can_view_tree = conn.share_tree_from
             i_share_tree = conn.share_tree_to
@@ -116,12 +125,14 @@ def get_connection_metadata_map(user):
             'i_share_docs': i_share_docs,
             'can_view_tree': can_view_tree,
             'i_share_tree': i_share_tree,
+            'can_edit_other': can_edit_other,
+            'i_allow_edit': i_allow_edit,
         }
     return result
 
 
 def get_connected_tree_owner_map(user):
-    """Map every connected Person.pk (primary login + their managed tree members if share_tree=True) -> connection metadata."""
+    """Map every connected Person.pk (primary login + their managed tree members + imported links) -> metadata."""
     conn_map = get_connection_metadata_map(user)
     if not conn_map:
         return {}
@@ -142,7 +153,28 @@ def get_connected_tree_owner_map(user):
                     'relation': member.relation,
                     'relation_display': member.get_relation_display() if member.relation else '',
                 }
+
+    # Apply any explicit FamilyMemberLink imports for members belonging to connected logins.
+    rel_labels = dict(Person.RELATION_CHOICES)
+    for link in FamilyMemberLink.objects.filter(user=user, person_id__in=expanded.keys()).select_related('person'):
+        meta = expanded.get(link.person_id)
+        if meta is not None:
+            meta = dict(meta)
+            meta['is_imported'] = True
+            meta['import_link_id'] = link.id
+            if link.relation:
+                meta['relation'] = link.relation
+                meta['relation_display'] = rel_labels.get(link.relation, '')
+            expanded[link.person_id] = meta
+
     return expanded
+
+
+def editable_connected_person_ids(user):
+    """Return list of connected Person IDs that granted `user` edit access."""
+    if not user or not getattr(user, 'is_authenticated', False):
+        return []
+    return [pid for pid, meta in get_connected_tree_owner_map(user).items() if meta.get('can_edit_other')]
 
 
 def connected_person_ids(user):
@@ -151,7 +183,7 @@ def connected_person_ids(user):
 
 
 def doc_shared_person_ids(user):
-    """Return list of connected Person IDs whose documents `user` may view read-only."""
+    """Return list of connected Person IDs whose documents `user` may view read-only or edit."""
     return [pid for pid, meta in get_connected_tree_owner_map(user).items() if meta['can_view_docs']]
 
 
@@ -168,7 +200,7 @@ def tree_visible_people_qs(user):
 
 
 def doc_viewable_people_qs(user):
-    """Return manageable people plus connected accounts that enabled document sharing."""
+    """Return manageable people plus connected accounts that enabled document sharing or edit access."""
     if user.is_superuser:
         return Person.objects.all()
     shared_ids = doc_shared_person_ids(user)
@@ -180,12 +212,14 @@ def doc_viewable_people_qs(user):
 
 
 def user_can_access_person(user, person):
-    """Return True if `user` owns, manages, or is superuser for `person` (write/manage access)."""
+    """Return True if `user` owns, manages, is superuser, or has allow_edit permission for `person`."""
     if person is None:
         return user.is_superuser
     if user.is_superuser:
         return True
-    return person.django_username_id == user.id or person.managed_by_id == user.id
+    if person.django_username_id == user.id or person.managed_by_id == user.id:
+        return True
+    return person.pk in editable_connected_person_ids(user)
 
 
 def user_can_link_person(user, person):
@@ -203,14 +237,14 @@ def user_can_view_person_docs(user, person):
 
 
 def get_owned_object_or_404(model_class, user, pk):
-    """Fetch `model_class` record owned by or managed by `user` (or any if superuser)."""
+    """Fetch `model_class` record owned/managed by `user` or editable via connection (or any if superuser)."""
     if user.is_superuser:
         return get_object_or_404(model_class, pk=pk)
-    return get_object_or_404(
-        model_class,
-        Q(person__django_username=user) | Q(person__managed_by=user),
-        pk=pk,
-    )
+    edit_ids = editable_connected_person_ids(user)
+    q = Q(person__django_username=user) | Q(person__managed_by=user)
+    if edit_ids:
+        q |= Q(person_id__in=edit_ids)
+    return get_object_or_404(model_class, q, pk=pk)
 
 
 def log_activity(user, person, action, detail):
@@ -514,8 +548,9 @@ def sync_person_relationships(user, person, *, previous_spouse_id=None):
                 target_spouse.spouse = person
                 target_spouse.save(update_fields=['spouse'])
 
-    if user and getattr(user, 'is_authenticated', False):
-        primary_person = Person.objects.filter(django_username=user).first()
+    owner_user_id = person.managed_by_id or (user.id if user and getattr(user, 'is_authenticated', False) else None)
+    if owner_user_id and person.django_username_id != owner_user_id:
+        primary_person = Person.objects.filter(django_username_id=owner_user_id).first()
         if primary_person and primary_person.pk != person.pk:
             if person.relation in {'wife', 'husband'} and person.spouse_id is None:
                 if primary_person.spouse_id in (None, person.pk):
@@ -691,7 +726,7 @@ def get_family_tree_data(user, person):
     viewable_doc_ids = set(doc_viewable_people_qs(user).values_list('pk', flat=True))
     relation_overrides = {
         pid: meta['relation_display']
-        for pid, meta in conn_map.items()
+        for pid, meta in tree_conn_map.items()
         if meta.get('relation_display')
     }
     connected_owner_usernames = {
@@ -1410,7 +1445,7 @@ def cancel_profile_handover(user, handover):
     return handover
 
 
-def create_family_connection_request(user, *, target_username, relation='', share_docs=False, share_tree=True):
+def create_family_connection_request(user, *, target_username, relation='', share_docs=False, share_tree=True, allow_edit=False):
     """Send a mutual family link request to another registered user account."""
     clean_username = (target_username or '').strip()
     if not clean_username:
@@ -1425,6 +1460,7 @@ def create_family_connection_request(user, *, target_username, relation='', shar
     if clean_rel and clean_rel not in dict(Person.RELATION_CHOICES):
         raise ValidationError('Invalid relationship choice.')
 
+    effective_share_docs = bool(share_docs) or bool(allow_edit)
     existing = FamilyConnection.objects.filter(
         Q(from_user=user, to_user=target_user) | Q(from_user=target_user, to_user=user)
     ).first()
@@ -1438,8 +1474,9 @@ def create_family_connection_request(user, *, target_username, relation='', shar
                     existing,
                     action='accept',
                     relation=clean_rel,
-                    share_docs=share_docs,
+                    share_docs=effective_share_docs,
                     share_tree=share_tree,
+                    allow_edit=allow_edit,
                 )
             raise ValidationError(f'A connection request to {target_user.username} is already pending.')
         # Previously declined: allow re-sending cleanly.
@@ -1447,10 +1484,12 @@ def create_family_connection_request(user, *, target_username, relation='', shar
         existing.to_user = target_user
         existing.from_relation = clean_rel
         existing.to_relation = ''
-        existing.share_docs_from = bool(share_docs)
+        existing.share_docs_from = effective_share_docs
         existing.share_docs_to = False
         existing.share_tree_from = bool(share_tree)
         existing.share_tree_to = True
+        existing.allow_edit_from = bool(allow_edit)
+        existing.allow_edit_to = False
         existing.status = 'pending'
         existing.save()
         conn = existing
@@ -1459,8 +1498,9 @@ def create_family_connection_request(user, *, target_username, relation='', shar
             from_user=user,
             to_user=target_user,
             from_relation=clean_rel,
-            share_docs_from=bool(share_docs),
+            share_docs_from=effective_share_docs,
             share_tree_from=bool(share_tree),
+            allow_edit_from=bool(allow_edit),
             status='pending',
         )
 
@@ -1468,7 +1508,7 @@ def create_family_connection_request(user, *, target_username, relation='', shar
     return conn
 
 
-def respond_family_connection(user, connection, *, action, relation='', share_docs=False, share_tree=True):
+def respond_family_connection(user, connection, *, action, relation='', share_docs=False, share_tree=True, allow_edit=False):
     """Accept or decline a pending incoming FamilyConnection request."""
     if connection.status != 'pending':
         raise ValidationError('This connection request is no longer pending.')
@@ -1493,12 +1533,14 @@ def respond_family_connection(user, connection, *, action, relation='', share_do
     if not clean_rel:
         clean_rel = suggest_inverse_relation(connection.from_relation, sender_person.gender)
 
+    effective_share_docs = bool(share_docs) or bool(allow_edit)
     with transaction.atomic():
         connection.status = 'accepted'
         connection.to_relation = clean_rel
-        connection.share_docs_to = bool(share_docs)
+        connection.share_docs_to = effective_share_docs
         connection.share_tree_to = bool(share_tree)
-        connection.save(update_fields=['status', 'to_relation', 'share_docs_to', 'share_tree_to', 'updated_at'])
+        connection.allow_edit_to = bool(allow_edit)
+        connection.save(update_fields=['status', 'to_relation', 'share_docs_to', 'share_tree_to', 'allow_edit_to', 'updated_at'])
 
         _apply_connection_tree_links(user, connection.from_user, clean_rel)
         _apply_connection_tree_links(connection.from_user, user, connection.from_relation)
@@ -1507,8 +1549,8 @@ def respond_family_connection(user, connection, *, action, relation='', share_do
     return connection
 
 
-def update_family_connection(user, connection, *, share_docs=None, share_tree=None, relation=None):
-    """Allow either connected user to update their relation label, tree sharing, or document sharing toggle."""
+def update_family_connection(user, connection, *, share_docs=None, share_tree=None, allow_edit=None, relation=None):
+    """Allow either connected user to update their relation label, tree/doc sharing, or edit permission."""
     if connection.status != 'accepted':
         raise ValidationError('Only accepted connections can be updated.')
     if user.id not in (connection.from_user_id, connection.to_user_id):
@@ -1532,6 +1574,21 @@ def update_family_connection(user, connection, *, share_docs=None, share_tree=No
             connection.share_tree_to = bool(share_tree)
             fields.append('share_tree_to')
 
+    if allow_edit is not None:
+        allow_val = bool(allow_edit)
+        if is_sender:
+            connection.allow_edit_from = allow_val
+            fields.append('allow_edit_from')
+            if allow_val and not connection.share_docs_from:
+                connection.share_docs_from = True
+                fields.append('share_docs_from')
+        else:
+            connection.allow_edit_to = allow_val
+            fields.append('allow_edit_to')
+            if allow_val and not connection.share_docs_to:
+                connection.share_docs_to = True
+                fields.append('share_docs_to')
+
     if relation is not None:
         clean_rel = str(relation).strip()
         if clean_rel and clean_rel not in dict(Person.RELATION_CHOICES):
@@ -1545,12 +1602,12 @@ def update_family_connection(user, connection, *, share_docs=None, share_tree=No
             fields.append('to_relation')
             _apply_connection_tree_links(user, connection.from_user, clean_rel)
 
-    connection.save(update_fields=fields)
+    connection.save(update_fields=list(dict.fromkeys(fields)))
     return connection
 
 
 def remove_family_connection(user, connection):
-    """Disconnect a FamilyConnection and clear direct tree FK references on both sides."""
+    """Disconnect a FamilyConnection and clear direct tree FK references & imported links on both sides."""
     if user.id not in (connection.from_user_id, connection.to_user_id) and not user.is_superuser:
         raise ValidationError('You are not part of this family connection.')
     from_user = connection.from_user
@@ -1560,5 +1617,157 @@ def remove_family_connection(user, connection):
     with transaction.atomic():
         _clear_connection_tree_links(from_user, to_person)
         _clear_connection_tree_links(to_user, from_person)
+        FamilyMemberLink.objects.filter(user=from_user).filter(
+            Q(person__django_username=to_user) | Q(person__managed_by=to_user)
+        ).delete()
+        FamilyMemberLink.objects.filter(user=to_user).filter(
+            Q(person__django_username=from_user) | Q(person__managed_by=from_user)
+        ).delete()
         connection.delete()
     log_activity(user, get_user_person(user), 'connect_remove', f'Disconnected family link ({from_user.username} <-> {to_user.username})')
+
+
+def import_connected_family_member(user, target_person, *, relation=''):
+    """Import/link a family member from a connected login into `user`'s own family tree with a chosen relation."""
+    if target_person is None or not user_can_link_person(user, target_person):
+        raise ValidationError('You can only import family members from your connected family network.')
+    if target_person.django_username_id == user.id or target_person.managed_by_id == user.id:
+        raise ValidationError('This member is already in your own account.')
+
+    clean_rel = (relation or '').strip()
+    if clean_rel and clean_rel not in dict(Person.RELATION_CHOICES):
+        raise ValidationError('Invalid relationship choice.')
+
+    with transaction.atomic():
+        link, _ = FamilyMemberLink.objects.update_or_create(
+            user=user,
+            person=target_person,
+            defaults={'relation': clean_rel},
+        )
+        if target_person.django_username_id:
+            conn = FamilyConnection.objects.filter(status='accepted').filter(
+                Q(from_user=user, to_user=target_person.django_username)
+                | Q(from_user=target_person.django_username, to_user=user)
+            ).first()
+            if conn and clean_rel:
+                update_family_connection(user, conn, relation=clean_rel)
+        elif clean_rel in {'wife', 'husband', 'father', 'mother'}:
+            my_person = get_user_person(user)
+            updates = []
+            if clean_rel in {'wife', 'husband'} and not my_person.spouse_id:
+                my_person.spouse = target_person
+                updates.append('spouse')
+            elif clean_rel == 'father' and not my_person.father_person_id:
+                my_person.father_person = target_person
+                updates.append('father_person')
+                fp = ensure_parent_for_person(target_person)
+                if fp and not my_person.father_id:
+                    my_person.father = fp
+                    updates.append('father')
+            elif clean_rel == 'mother' and not my_person.mother_person_id:
+                my_person.mother_person = target_person
+                updates.append('mother_person')
+                mp = ensure_parent_for_person(target_person)
+                if mp and not my_person.mother_id:
+                    my_person.mother = mp
+                    updates.append('mother')
+            if updates:
+                my_person.save(update_fields=updates)
+
+    log_activity(
+        user,
+        target_person,
+        'import_member',
+        f'Imported {target_person.name or target_person.pk} as {link.get_relation_display() or "Family Member"}',
+    )
+    return link
+
+
+def remove_imported_family_member(user, link):
+    """Remove an imported mutual family member link for `user`."""
+    if link.user_id != user.id and not user.is_superuser:
+        raise ValidationError('You cannot remove this imported member.')
+    target_person = link.person
+    with transaction.atomic():
+        _clear_connection_tree_links(user, target_person)
+        link.delete()
+    log_activity(user, target_person, 'import_remove', f'Removed imported family member link: {target_person.name or target_person.pk}')
+
+
+def create_login_for_managed_member(
+    user,
+    member,
+    *,
+    username,
+    password,
+    email='',
+    keep_connected=True,
+    allow_edit_by_creator=True,
+    share_docs_with_creator=True,
+    share_my_docs=False,
+    allow_member_edit_me=False,
+):
+    """Create a Django login account directly for a managed family member and connect both logins."""
+    if not user.is_superuser and member.managed_by_id != user.id:
+        raise ValidationError('Only the managing account can create a login for this family member.')
+    if member.django_username_id is not None:
+        raise ValidationError('This family member already has a login account.')
+
+    clean_username = (username or '').strip()
+    if not clean_username:
+        raise ValidationError('Username is required.')
+    if User.objects.filter(username__iexact=clean_username).exists():
+        raise ValidationError(f'Username "{clean_username}" is already taken.')
+    if not password:
+        raise ValidationError('Password is required.')
+    validate_password(password)
+
+    clean_email = (email or '').strip()
+    original_relation = member.relation or ''
+
+    with transaction.atomic():
+        new_user = User.objects.create_user(
+            username=clean_username,
+            email=clean_email,
+            password=password,
+        )
+        # Remove the empty auto-created shell Person so `member` keeps its ID and all documents/links.
+        Person.objects.filter(django_username=new_user).exclude(pk=member.pk).delete()
+
+        member.django_username = new_user
+        member.managed_by = None
+        member.relation = 'self'
+        member.save(update_fields=['django_username', 'managed_by', 'relation'])
+
+        # Cancel any pending handovers for this member since login is now created directly.
+        ProfileHandover.objects.filter(source_person=member, status='pending').update(status='cancelled')
+
+        connection = None
+        if keep_connected:
+            creator_person = get_user_person(user)
+            inverse_rel = suggest_inverse_relation(original_relation, creator_person.gender)
+            eff_share_docs_to = bool(share_docs_with_creator) or bool(allow_edit_by_creator)
+            eff_share_docs_from = bool(share_my_docs) or bool(allow_member_edit_me)
+            connection = FamilyConnection.objects.create(
+                from_user=user,
+                to_user=new_user,
+                from_relation=original_relation,
+                to_relation=inverse_rel,
+                share_docs_from=eff_share_docs_from,
+                share_docs_to=eff_share_docs_to,
+                share_tree_from=True,
+                share_tree_to=True,
+                allow_edit_from=bool(allow_member_edit_me),
+                allow_edit_to=bool(allow_edit_by_creator),
+                status='accepted',
+            )
+            _apply_connection_tree_links(new_user, user, inverse_rel)
+            _apply_connection_tree_links(user, new_user, original_relation)
+
+    log_activity(
+        user,
+        member,
+        'create_member_login',
+        f'Created login @{new_user.username} for {member.name or member.pk}',
+    )
+    return new_user, member, connection

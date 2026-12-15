@@ -1,9 +1,9 @@
 class AppConfig {
   static const String defaultBaseUrl = 'https://family-digilocker.onrender.com';
-  static const String appVersion = '1.0.7';
+  static const String appVersion = '1.0.8';
   static const String appUpdatedAt = String.fromEnvironment(
     'APP_UPDATED_AT',
-    defaultValue: '15 Dec 2026, 10:45 PM IST',
+    defaultValue: '15 Dec 2026, 11:18 PM IST',
   );
   static const String tutorialVideoUrl = 'https://youtu.be/ws_rcdSIyjA';
 

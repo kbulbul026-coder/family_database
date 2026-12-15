@@ -15,6 +15,7 @@ from person.models import (
     ActivityLog,
     Education,
     FamilyConnection,
+    FamilyMemberLink,
     Identy,
     Jharsewa,
     Parent,
@@ -33,15 +34,19 @@ from person.services import (
     convert_parent_to_person,
     convert_person_to_parent,
     create_family_connection_request,
+    create_login_for_managed_member,
     create_profile_handover,
     decline_profile_handover,
     doc_viewable_people_qs,
     get_all_expiring_documents_for_user,
+    get_connected_tree_owner_map,
     get_family_tree_data,
     get_user_person,
+    import_connected_family_member,
     log_activity,
     move_uploaded_document,
     remove_family_connection,
+    remove_imported_family_member,
     respond_family_connection,
     tree_visible_people_qs,
     update_family_connection,
@@ -53,6 +58,7 @@ from .serializers import (
     CustomTokenObtainPairSerializer,
     EducationSerializer,
     FamilyConnectionSerializer,
+    FamilyMemberLinkSerializer,
     IdentySerializer,
     JharsewaSerializer,
     PersonSerializer,
@@ -355,7 +361,7 @@ class BaseOwnedChildViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = self.model_class.objects.select_related('person')
         if not self.request.user.is_superuser:
-            qs = qs.filter(Q(person__django_username=self.request.user) | Q(person__managed_by=self.request.user))
+            qs = qs.filter(person__in=accessible_people_qs(self.request.user))
         person_id = self.request.query_params.get('person')
         if person_id:
             qs = qs.filter(person_id=person_id)
@@ -685,6 +691,7 @@ class FamilyConnectionListCreateAPIView(APIView):
         relation = str(request.data.get('relation') or '').strip()
         share_docs = _parse_bool_flag(request.data.get('share_docs'), default=False)
         share_tree = _parse_bool_flag(request.data.get('share_tree'), default=True)
+        allow_edit = _parse_bool_flag(request.data.get('allow_edit'), default=False)
         try:
             conn = create_family_connection_request(
                 request.user,
@@ -692,6 +699,7 @@ class FamilyConnectionListCreateAPIView(APIView):
                 relation=relation,
                 share_docs=share_docs,
                 share_tree=share_tree,
+                allow_edit=allow_edit,
             )
         except DjangoValidationError as exc:
             raise ValidationError({'detail': exc.messages}) from exc
@@ -710,6 +718,7 @@ class FamilyConnectionRespondAPIView(APIView):
         relation = str(request.data.get('relation') or '').strip()
         share_docs = _parse_bool_flag(request.data.get('share_docs'), default=False)
         share_tree = _parse_bool_flag(request.data.get('share_tree'), default=True)
+        allow_edit = _parse_bool_flag(request.data.get('allow_edit'), default=False)
         try:
             updated = respond_family_connection(
                 request.user,
@@ -718,6 +727,7 @@ class FamilyConnectionRespondAPIView(APIView):
                 relation=relation,
                 share_docs=share_docs,
                 share_tree=share_tree,
+                allow_edit=allow_edit,
             )
         except DjangoValidationError as exc:
             raise ValidationError({'detail': exc.messages}) from exc
@@ -731,6 +741,7 @@ class FamilyConnectionDetailAPIView(APIView):
         conn = get_object_or_404(FamilyConnection, pk=pk)
         share_docs = _parse_bool_flag(request.data.get('share_docs')) if 'share_docs' in request.data else None
         share_tree = _parse_bool_flag(request.data.get('share_tree')) if 'share_tree' in request.data else None
+        allow_edit = _parse_bool_flag(request.data.get('allow_edit')) if 'allow_edit' in request.data else None
         relation = request.data.get('relation') if 'relation' in request.data else None
         try:
             updated = update_family_connection(
@@ -738,6 +749,7 @@ class FamilyConnectionDetailAPIView(APIView):
                 conn,
                 share_docs=share_docs,
                 share_tree=share_tree,
+                allow_edit=allow_edit,
                 relation=relation,
             )
         except DjangoValidationError as exc:
@@ -748,6 +760,100 @@ class FamilyConnectionDetailAPIView(APIView):
         conn = get_object_or_404(FamilyConnection, pk=pk)
         try:
             remove_family_connection(request.user, conn)
+        except DjangoValidationError as exc:
+            raise ValidationError({'detail': exc.messages}) from exc
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CreateMemberLoginAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        qs = Person.objects.all() if request.user.is_superuser else Person.objects.filter(managed_by=request.user)
+        member = get_object_or_404(qs, pk=pk)
+        username = str(request.data.get('username') or '').strip()
+        password = str(request.data.get('password') or '')
+        email = str(request.data.get('email') or '').strip()
+        keep_connected = _parse_bool_flag(request.data.get('keep_connected'), default=True)
+        allow_edit_by_creator = _parse_bool_flag(request.data.get('allow_edit_by_creator'), default=True)
+        share_docs_with_creator = _parse_bool_flag(request.data.get('share_docs_with_creator'), default=True)
+        share_my_docs = _parse_bool_flag(request.data.get('share_my_docs'), default=False)
+        allow_member_edit_me = _parse_bool_flag(request.data.get('allow_member_edit_me'), default=False)
+        try:
+            new_user, updated_member, conn = create_login_for_managed_member(
+                request.user,
+                member,
+                username=username,
+                password=password,
+                email=email,
+                keep_connected=keep_connected,
+                allow_edit_by_creator=allow_edit_by_creator,
+                share_docs_with_creator=share_docs_with_creator,
+                share_my_docs=share_my_docs,
+                allow_member_edit_me=allow_member_edit_me,
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError({'detail': exc.messages}) from exc
+        ctx = {'request': request}
+        return Response(
+            {
+                'user': user_payload(new_user),
+                'person': PersonSerializer(updated_member, context=ctx).data,
+                'connection': FamilyConnectionSerializer(conn, context=ctx).data if conn else None,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class FamilyMemberLinkListCreateAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        links = FamilyMemberLink.objects.filter(user=request.user).select_related('person', 'person__django_username', 'person__managed_by')
+        imported_ids = {link.person_id for link in links}
+        conn_map = get_connected_tree_owner_map(request.user)
+        available = []
+        for pid, meta in conn_map.items():
+            if pid in imported_ids:
+                continue
+            p = meta['person']
+            available.append(
+                {
+                    'id': p.id,
+                    'name': p.name or meta['other_user'].username,
+                    'gender': p.gender or '',
+                    'gender_display': p.get_gender_display() if p.gender else '',
+                    'owner_username': meta['other_user'].username,
+                    'their_relation_display': meta.get('relation_display', ''),
+                }
+            )
+        return Response(
+            {
+                'imported': FamilyMemberLinkSerializer(links, many=True).data,
+                'available_to_import': available,
+            }
+        )
+
+    def post(self, request):
+        person_id = request.data.get('person_id')
+        if not person_id:
+            raise ValidationError({'person_id': 'person_id is required.'})
+        target_person = get_object_or_404(Person, pk=person_id)
+        relation = str(request.data.get('relation') or '').strip()
+        try:
+            link = import_connected_family_member(request.user, target_person, relation=relation)
+        except DjangoValidationError as exc:
+            raise ValidationError({'detail': exc.messages}) from exc
+        return Response(FamilyMemberLinkSerializer(link).data, status=status.HTTP_201_CREATED)
+
+
+class FamilyMemberLinkDeleteAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk):
+        link = get_object_or_404(FamilyMemberLink, pk=pk, user=request.user)
+        try:
+            remove_imported_family_member(request.user, link)
         except DjangoValidationError as exc:
             raise ValidationError({'detail': exc.messages}) from exc
         return Response(status=status.HTTP_204_NO_CONTENT)

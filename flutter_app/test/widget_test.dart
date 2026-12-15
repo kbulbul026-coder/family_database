@@ -459,6 +459,8 @@ void main() {
           'they_share_docs': false,
           'i_share_tree': true,
           'they_share_tree': true,
+          'i_allow_edit': false,
+          'they_allow_edit': true,
           'status': 'accepted',
         }
       ],
@@ -470,5 +472,32 @@ void main() {
     expect(conns.accepted.first.theyShareDocs, isFalse);
     expect(conns.accepted.first.iShareTree, isTrue);
     expect(conns.accepted.first.theyShareTree, isTrue);
+    expect(conns.accepted.first.iAllowEdit, isFalse);
+    expect(conns.accepted.first.theyAllowEdit, isTrue);
+
+    final importedSummary = ImportedMembersSummary.fromJson(const {
+      'imported': [
+        {
+          'id': 4,
+          'person': 11,
+          'person_name': 'Karan',
+          'person_gender': 'male',
+          'owner_username': 'meera',
+          'relation': 'other',
+          'relation_display': 'Other Relative',
+        }
+      ],
+      'available_to_import': [
+        {
+          'id': 12,
+          'name': 'Riya',
+          'gender': 'female',
+          'owner_username': 'meera',
+          'their_relation_display': 'Daughter',
+        }
+      ],
+    });
+    expect(importedSummary.imported.first.personName, 'Karan');
+    expect(importedSummary.availableToImport.first.ownerUsername, 'meera');
   });
 }

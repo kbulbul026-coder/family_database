@@ -278,6 +278,19 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                           ),
                         if (dash.canEdit && !person.isOwnAccount && !person.isConnected)
                           IconButton(
+                            icon: const Icon(Icons.key),
+                            tooltip: 'Create Login for Member',
+                            onPressed: () async {
+                              final ok = await showCreateMemberLoginDialog(
+                                context,
+                                service: widget.service,
+                                member: person,
+                              );
+                              if (ok) await loadData();
+                            },
+                          ),
+                        if (dash.canEdit && !person.isOwnAccount && !person.isConnected)
+                          IconButton(
                             icon: const Icon(Icons.swap_horiz),
                             tooltip: 'Hand Over to Login',
                             onPressed: () async {

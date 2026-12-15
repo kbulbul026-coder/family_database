@@ -245,6 +245,13 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                           people: _members,
                                         );
                                         if (ok) await _load();
+                                      } else if (v == 'create_login' && m.canEdit && !m.isOwnAccount && !m.isConnected) {
+                                        final ok = await showCreateMemberLoginDialog(
+                                          context,
+                                          service: widget.service,
+                                          member: m,
+                                        );
+                                        if (ok) await _load();
                                       } else if (v == 'handover' && m.canEdit && !m.isOwnAccount && !m.isConnected) {
                                         final ok = await showHandoverCreateDialog(
                                           context,
@@ -252,7 +259,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                           member: m,
                                         );
                                         if (ok) await _load();
-                                      } else if (v == 'delete' && m.canEdit && !m.isOwnAccount) {
+                                      } else if (v == 'delete' && m.canDelete && !m.isOwnAccount) {
                                         try {
                                           await widget.service.deleteFamilyMember(m.id);
                                           await _load();
@@ -267,8 +274,10 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                       if (m.canViewDocs) const PopupMenuItem(value: 'open', child: Text('Open Documents')),
                                       if (m.canEdit) const PopupMenuItem(value: 'edit', child: Text('Edit')),
                                       if (m.canEdit && !m.isOwnAccount && !m.isConnected)
+                                        const PopupMenuItem(value: 'create_login', child: Text('Create Login for Member')),
+                                      if (m.canEdit && !m.isOwnAccount && !m.isConnected)
                                         const PopupMenuItem(value: 'handover', child: Text('Hand Over to Login')),
-                                      if (m.canEdit && !m.isOwnAccount) const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                                      if (m.canDelete && !m.isOwnAccount) const PopupMenuItem(value: 'delete', child: Text('Delete')),
                                     ],
                                   ),
                                 ),

@@ -20,7 +20,7 @@ from .forms import (
     UserRegisterForm,
     UserUpdateForm,
 )
-from .models import ActivityLog, Education, FamilyConnection, Identy, Jharsewa, Parent, Person, ProfileHandover, Special
+from .models import ActivityLog, Education, FamilyConnection, FamilyMemberLink, Identy, Jharsewa, Parent, Person, ProfileHandover, Special
 from .services import (
     _get_protected_doc_spec_and_object,
     accept_profile_handover,
@@ -33,17 +33,21 @@ from .services import (
     convert_parent_to_person,
     convert_person_to_parent,
     create_family_connection_request,
+    create_login_for_managed_member,
     create_profile_handover,
     decline_profile_handover,
     detect_file_format,
     doc_viewable_people_qs,
+    get_connected_tree_owner_map,
     get_connection_metadata_map,
     get_family_tree_data,
     get_owned_object_or_404 as _get_owned_object_or_404,
     get_user_person as _get_user_person,
+    import_connected_family_member,
     log_activity as _log_activity,
     move_uploaded_document,
     remove_family_connection,
+    remove_imported_family_member,
     respond_family_connection,
     suggest_inverse_relation,
     sync_person_relationships,
@@ -657,6 +661,16 @@ def family_network(request):
 
     outgoing_connections = FamilyConnection.objects.filter(from_user=request.user, status='pending').select_related('to_user')
     conn_map = get_connection_metadata_map(request.user)
+    tree_owner_map = get_connected_tree_owner_map(request.user)
+    imported_links = list(
+        FamilyMemberLink.objects.filter(user=request.user).select_related('person', 'person__django_username', 'person__managed_by')
+    )
+    imported_ids = {link.person_id for link in imported_links}
+    available_to_import = [
+        meta
+        for pid, meta in tree_owner_map.items()
+        if pid not in imported_ids
+    ]
     managed_unlinked = Person.objects.filter(managed_by=request.user, django_username__isnull=True).order_by('name')
 
     return render(
@@ -668,10 +682,78 @@ def family_network(request):
             'incoming_connections': incoming_connections,
             'outgoing_connections': outgoing_connections,
             'connected_members': list(conn_map.values()),
+            'imported_links': imported_links,
+            'available_to_import': available_to_import,
             'managed_unlinked': managed_unlinked,
             'relation_choices': Person.RELATION_CHOICES,
         },
     )
+
+
+@login_required
+def create_member_login_view(request, pk):
+    """Create a login account directly for a managed family member."""
+    qs = Person.objects.all() if request.user.is_superuser else Person.objects.filter(managed_by=request.user)
+    member = get_object_or_404(qs, pk=pk)
+    if request.method == 'POST':
+        username = request.POST.get('username', '')
+        password = request.POST.get('password', '')
+        email = request.POST.get('email', '')
+        keep_connected = request.POST.get('keep_connected') == '1'
+        allow_edit_by_creator = request.POST.get('allow_edit_by_creator') == '1'
+        share_docs_with_creator = request.POST.get('share_docs_with_creator') == '1'
+        share_my_docs = request.POST.get('share_my_docs') == '1'
+        allow_member_edit_me = request.POST.get('allow_member_edit_me') == '1'
+        try:
+            new_user, updated_member, _ = create_login_for_managed_member(
+                request.user,
+                member,
+                username=username,
+                password=password,
+                email=email,
+                keep_connected=keep_connected,
+                allow_edit_by_creator=allow_edit_by_creator,
+                share_docs_with_creator=share_docs_with_creator,
+                share_my_docs=share_my_docs,
+                allow_member_edit_me=allow_member_edit_me,
+            )
+            messages.success(
+                request,
+                f'Created login @{new_user.username} for {updated_member.name or new_user.username}!',
+            )
+            return redirect('family-network')
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
+    return render(request, 'person/create_member_login.html', {'member': member})
+
+
+@login_required
+def import_member_view(request):
+    if request.method == 'POST':
+        person_id = request.POST.get('person_id')
+        relation = request.POST.get('relation', '')
+        target_person = get_object_or_404(Person, pk=person_id) if person_id else None
+        try:
+            link = import_connected_family_member(request.user, target_person, relation=relation)
+            messages.success(
+                request,
+                f'Imported {link.person.name or link.person.pk} into your family as {link.get_relation_display() or "Family Member"}!',
+            )
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
+    return redirect('family-network')
+
+
+@login_required
+def import_member_remove_view(request, pk):
+    if request.method == 'POST':
+        link = get_object_or_404(FamilyMemberLink, pk=pk, user=request.user)
+        try:
+            remove_imported_family_member(request.user, link)
+            messages.info(request, 'Removed imported family member link.')
+        except ValidationError as exc:
+            messages.error(request, '; '.join(exc.messages))
+    return redirect('family-network')
 
 
 @login_required
@@ -771,6 +853,7 @@ def connection_request(request):
         relation = request.POST.get('relation', '')
         share_docs = request.POST.get('share_docs') == '1'
         share_tree = True if 'has_share_tree' not in request.POST else (request.POST.get('share_tree') == '1')
+        allow_edit = False if 'has_allow_edit' not in request.POST else (request.POST.get('allow_edit') == '1')
         try:
             conn = create_family_connection_request(
                 request.user,
@@ -778,6 +861,7 @@ def connection_request(request):
                 relation=relation,
                 share_docs=share_docs,
                 share_tree=share_tree,
+                allow_edit=allow_edit,
             )
             if conn.status == 'accepted':
                 messages.success(request, f'Connected with {target_username}!')
@@ -796,6 +880,7 @@ def connection_respond(request, pk):
         relation = request.POST.get('relation', '')
         share_docs = request.POST.get('share_docs') == '1'
         share_tree = True if 'has_share_tree' not in request.POST else (request.POST.get('share_tree') == '1')
+        allow_edit = False if 'has_allow_edit' not in request.POST else (request.POST.get('allow_edit') == '1')
         try:
             respond_family_connection(
                 request.user,
@@ -804,6 +889,7 @@ def connection_respond(request, pk):
                 relation=relation,
                 share_docs=share_docs,
                 share_tree=share_tree,
+                allow_edit=allow_edit,
             )
             messages.success(request, 'Family connection updated.')
         except ValidationError as exc:
@@ -817,6 +903,7 @@ def connection_toggle_docs(request, pk):
         conn = get_object_or_404(FamilyConnection, pk=pk)
         share_docs = request.POST.get('share_docs') == '1'
         share_tree = (request.POST.get('share_tree') == '1') if 'has_share_tree' in request.POST else None
+        allow_edit = (request.POST.get('allow_edit') == '1') if 'has_allow_edit' in request.POST else None
         relation = request.POST.get('relation')
         try:
             update_family_connection(
@@ -824,6 +911,7 @@ def connection_toggle_docs(request, pk):
                 conn,
                 share_docs=share_docs,
                 share_tree=share_tree,
+                allow_edit=allow_edit,
                 relation=relation,
             )
             messages.success(request, 'Connection settings updated.')

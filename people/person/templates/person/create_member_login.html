@@ -1,0 +1,63 @@
+{% extends "base_generic.html" %}
+{% block title %}<title>Create Member Login - Family Digilocker</title>{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-header bg-success text-white">
+        <strong>Create Login Account for Family Member</strong>
+      </div>
+      <div class="card-body">
+        <p class="mb-2">
+          Creating a login for <strong>{{ member.name|default:"Unnamed Member" }}</strong>
+          {% if member.gender %}<span class="badge bg-secondary">{{ member.get_gender_display }}</span>{% endif %}
+          {% if member.relation %}<span class="badge bg-info text-dark">{{ member.get_relation_display }}</span>{% endif %}
+        </p>
+        <p class="text-muted small">
+          They will be able to sign in directly with this username &amp; password to access all their uploaded documents and family tree.
+        </p>
+        <form method="post">
+          {% csrf_token %}
+          <div class="mb-3">
+            <label for="id_username" class="form-label">New Username *</label>
+            <input type="text" name="username" id="id_username" class="form-control" required placeholder="e.g. rohit_kumar">
+          </div>
+          <div class="mb-3">
+            <label for="id_email" class="form-label">Email (optional)</label>
+            <input type="email" name="email" id="id_email" class="form-control" placeholder="rohit@example.com">
+          </div>
+          <div class="mb-3">
+            <label for="id_password" class="form-label">Password *</label>
+            <input type="password" name="password" id="id_password" class="form-control" required minlength="8">
+            <div class="form-text">Minimum 8 characters (not entirely numeric or too common).</div>
+          </div>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="keep_connected" value="1" id="id_keep_conn" checked>
+            <label class="form-check-label" for="id_keep_conn">Keep connected in the same Family Tree</label>
+          </div>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="share_docs_with_creator" value="1" id="id_share_docs" checked>
+            <label class="form-check-label" for="id_share_docs">Allow me to view their documents</label>
+          </div>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="allow_edit_by_creator" value="1" id="id_allow_edit" checked>
+            <label class="form-check-label" for="id_allow_edit">Allow me to update their profile &amp; documents</label>
+          </div>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="share_my_docs" value="1" id="id_share_my_docs">
+            <label class="form-check-label" for="id_share_my_docs">Allow them to view my documents (read-only)</label>
+          </div>
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" name="allow_member_edit_me" value="1" id="id_member_edit_me">
+            <label class="form-check-label" for="id_member_edit_me">Allow them to update my profile &amp; documents</label>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-success">Create Login</button>
+            <a href="{% url 'person-detail' member.id %}" class="btn btn-secondary">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

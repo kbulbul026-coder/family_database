@@ -85,8 +85,11 @@ class PersonModel {
   final String? imageUrl;
   final bool isOwnAccount;
   final bool canEdit;
+  final bool canDelete;
   final bool canViewDocs;
   final bool isConnected;
+  final bool isImported;
+  final int? importLinkId;
   final String connectedUsername;
   final int? connectionId;
   final String connectionRelation;
@@ -115,8 +118,11 @@ class PersonModel {
     this.imageUrl,
     required this.isOwnAccount,
     this.canEdit = true,
+    this.canDelete = true,
     this.canViewDocs = true,
     this.isConnected = false,
+    this.isImported = false,
+    this.importLinkId,
     this.connectedUsername = '',
     this.connectionId,
     this.connectionRelation = '',
@@ -146,8 +152,11 @@ class PersonModel {
         imageUrl: _asNullableStr(json['image_url']),
         isOwnAccount: _asBool(json['is_own_account']),
         canEdit: _asBool(json['can_edit'], true),
+        canDelete: _asBool(json['can_delete'], true),
         canViewDocs: _asBool(json['can_view_docs'], true),
         isConnected: _asBool(json['is_connected']),
+        isImported: _asBool(json['is_imported']),
+        importLinkId: _asNullableInt(json['import_link_id']),
         connectedUsername: _asStr(json['connected_username']),
         connectionId: _asNullableInt(json['connection_id']),
         connectionRelation: _asStr(json['connection_relation']),
@@ -177,8 +186,11 @@ class PersonModel {
         'image_url': imageUrl,
         'is_own_account': isOwnAccount,
         'can_edit': canEdit,
+        'can_delete': canDelete,
         'can_view_docs': canViewDocs,
         'is_connected': isConnected,
+        'is_imported': isImported,
+        'import_link_id': importLinkId,
         'connected_username': connectedUsername,
         'connection_id': connectionId,
         'connection_relation': connectionRelation,
@@ -837,6 +849,8 @@ class FamilyConnectionItem {
   final bool theyShareDocs;
   final bool iShareTree;
   final bool theyShareTree;
+  final bool iAllowEdit;
+  final bool theyAllowEdit;
   final String suggestedRelation;
   final String status;
 
@@ -853,6 +867,8 @@ class FamilyConnectionItem {
     this.theyShareDocs = false,
     this.iShareTree = true,
     this.theyShareTree = true,
+    this.iAllowEdit = false,
+    this.theyAllowEdit = false,
     this.suggestedRelation = '',
     required this.status,
   });
@@ -870,8 +886,83 @@ class FamilyConnectionItem {
         theyShareDocs: _asBool(json['they_share_docs']),
         iShareTree: _asBool(json['i_share_tree'], true),
         theyShareTree: _asBool(json['they_share_tree'], true),
+        iAllowEdit: _asBool(json['i_allow_edit']),
+        theyAllowEdit: _asBool(json['they_allow_edit']),
         suggestedRelation: _asStr(json['suggested_relation']),
         status: _asStr(json['status']),
+      );
+}
+
+class ImportedMemberLinkItem {
+  final int id;
+  final int personId;
+  final String personName;
+  final String personGender;
+  final String ownerUsername;
+  final String relation;
+  final String relationDisplay;
+
+  const ImportedMemberLinkItem({
+    required this.id,
+    required this.personId,
+    required this.personName,
+    this.personGender = '',
+    this.ownerUsername = '',
+    this.relation = '',
+    this.relationDisplay = '',
+  });
+
+  factory ImportedMemberLinkItem.fromJson(Map<String, dynamic> json) => ImportedMemberLinkItem(
+        id: _asInt(json['id']),
+        personId: _asInt(json['person']),
+        personName: _asStr(json['person_name']),
+        personGender: _asStr(json['person_gender']),
+        ownerUsername: _asStr(json['owner_username']),
+        relation: _asStr(json['relation']),
+        relationDisplay: _asStr(json['relation_display']),
+      );
+}
+
+class AvailableImportMember {
+  final int id;
+  final String name;
+  final String gender;
+  final String ownerUsername;
+  final String theirRelationDisplay;
+
+  const AvailableImportMember({
+    required this.id,
+    required this.name,
+    this.gender = '',
+    this.ownerUsername = '',
+    this.theirRelationDisplay = '',
+  });
+
+  factory AvailableImportMember.fromJson(Map<String, dynamic> json) => AvailableImportMember(
+        id: _asInt(json['id']),
+        name: _asStr(json['name']),
+        gender: _asStr(json['gender']),
+        ownerUsername: _asStr(json['owner_username']),
+        theirRelationDisplay: _asStr(json['their_relation_display']),
+      );
+}
+
+class ImportedMembersSummary {
+  final List<ImportedMemberLinkItem> imported;
+  final List<AvailableImportMember> availableToImport;
+
+  const ImportedMembersSummary({
+    this.imported = const [],
+    this.availableToImport = const [],
+  });
+
+  factory ImportedMembersSummary.fromJson(Map<String, dynamic> json) => ImportedMembersSummary(
+        imported: (json['imported'] as List<dynamic>? ?? [])
+            .map((e) => ImportedMemberLinkItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        availableToImport: (json['available_to_import'] as List<dynamic>? ?? [])
+            .map((e) => AvailableImportMember.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 }
 

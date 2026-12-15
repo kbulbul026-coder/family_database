@@ -148,6 +148,135 @@ Future<bool> showHandoverCreateDialog(
   return changed == true;
 }
 
+Future<bool> showCreateMemberLoginDialog(
+  BuildContext context, {
+  required FamilyService service,
+  required PersonModel member,
+}) async {
+  final usernameCtrl = TextEditingController();
+  final emailCtrl = TextEditingController();
+  final passwordCtrl = TextEditingController();
+  var keepConnected = true;
+  var shareDocsWithCreator = true;
+  var allowEditByCreator = true;
+  var shareMyDocs = false;
+  var allowMemberEditMe = false;
+  var saving = false;
+  String? error;
+
+  final created = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => AlertDialog(
+        title: Text('Create Login for ${member.name.isNotEmpty ? member.name : "Member"}'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Create a username and password so this family member can log in directly with all their records.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: usernameCtrl,
+                decoration: const InputDecoration(labelText: 'New Username *', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email (optional)', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: passwordCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Password * (min 8 chars)', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 6),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: keepConnected,
+                title: const Text('Keep connected in Family Tree'),
+                onChanged: saving ? null : (v) => setState(() => keepConnected = v ?? true),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: shareDocsWithCreator,
+                title: const Text('Allow me to view their docs'),
+                onChanged: saving ? null : (v) => setState(() => shareDocsWithCreator = v ?? true),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: allowEditByCreator,
+                title: const Text('Allow me to update their data'),
+                onChanged: saving ? null : (v) => setState(() => allowEditByCreator = v ?? true),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: shareMyDocs,
+                title: const Text('Share my docs with them'),
+                onChanged: saving ? null : (v) => setState(() => shareMyDocs = v ?? false),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: allowMemberEditMe,
+                title: const Text('Allow them to update my data'),
+                onChanged: saving ? null : (v) => setState(() => allowMemberEditMe = v ?? false),
+              ),
+              if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: saving ? null : () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: saving
+                ? null
+                : () async {
+                    if (usernameCtrl.text.trim().isEmpty || passwordCtrl.text.length < 8) {
+                      setState(() => error = 'Username and an 8+ character password are required.');
+                      return;
+                    }
+                    setState(() {
+                      saving = true;
+                      error = null;
+                    });
+                    try {
+                      await service.createMemberLogin(
+                        personId: member.id,
+                        username: usernameCtrl.text,
+                        password: passwordCtrl.text,
+                        email: emailCtrl.text,
+                        keepConnected: keepConnected,
+                        allowEditByCreator: allowEditByCreator,
+                        shareDocsWithCreator: shareDocsWithCreator,
+                        shareMyDocs: shareMyDocs,
+                        allowMemberEditMe: allowMemberEditMe,
+                      );
+                      if (ctx.mounted) Navigator.pop(ctx, true);
+                    } catch (e) {
+                      setState(() {
+                        error = e.toString();
+                        saving = false;
+                      });
+                    }
+                  },
+            child: saving
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Create Login'),
+          ),
+        ],
+      ),
+    ),
+  );
+  return created == true;
+}
+
 Future<bool> showFamilyNetworkSheet(
   BuildContext context, {
   required FamilyService service,
@@ -197,6 +326,7 @@ class _FamilyNetworkBody extends StatefulWidget {
 class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
   HandoversSummary _handovers = const HandoversSummary();
   ConnectionsSummary _connections = const ConnectionsSummary();
+  ImportedMembersSummary _importedSummary = const ImportedMembersSummary();
   bool _loading = true;
   String? _error;
 
@@ -208,6 +338,9 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
   String _connectRelation = '';
   bool _connectShareDocs = false;
   bool _connectShareTree = true;
+  bool _connectAllowEdit = false;
+  int? _importPersonId;
+  String _importRelation = '';
 
   @override
   void initState() {
@@ -236,11 +369,17 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
       final results = await Future.wait([
         widget.service.fetchHandovers(),
         widget.service.fetchConnections(),
+        widget.service.fetchImportedMembers(),
       ]);
       if (!mounted) return;
+      final imp = results[2] as ImportedMembersSummary;
       setState(() {
         _handovers = results[0] as HandoversSummary;
         _connections = results[1] as ConnectionsSummary;
+        _importedSummary = imp;
+        if (!imp.availableToImport.any((m) => m.id == _importPersonId)) {
+          _importPersonId = imp.availableToImport.isNotEmpty ? imp.availableToImport.first.id : null;
+        }
         _loading = false;
       });
     } catch (e) {
@@ -335,7 +474,7 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
                       ..._connections.incomingPending.map((c) => _IncomingConnectionCard(
                             connection: c,
                             relations: _relationOptions,
-                            onRespond: (action, rel, shareDocs, shareTree) async {
+                            onRespond: (action, rel, shareDocs, shareTree, allowEdit) async {
                               try {
                                 await widget.service.respondConnection(
                                   c.id,
@@ -343,6 +482,7 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
                                   relation: rel,
                                   shareDocs: shareDocs,
                                   shareTree: shareTree,
+                                  allowEdit: allowEdit,
                                 );
                                 widget.onChanged();
                                 _snack(action == 'accept' ? 'Connected with @${c.otherUsername}!' : 'Request declined.');
@@ -396,6 +536,12 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
                               title: const Text('Also share my documents (read-only)'),
                               onChanged: (v) => setState(() => _connectShareDocs = v ?? false),
                             ),
+                            CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              value: _connectAllowEdit,
+                              title: const Text('Allow them to update my profile & documents'),
+                              onChanged: (v) => setState(() => _connectAllowEdit = v ?? false),
+                            ),
                             FilledButton.icon(
                               icon: const Icon(Icons.person_add_alt_1),
                               label: const Text('Send Family Link Request'),
@@ -410,6 +556,7 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
                                     relation: _connectRelation,
                                     shareDocs: _connectShareDocs,
                                     shareTree: _connectShareTree,
+                                    allowEdit: _connectAllowEdit,
                                   );
                                   _connectUserCtrl.clear();
                                   widget.onChanged();
@@ -562,6 +709,22 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
                                       }
                                     },
                                   ),
+                                  SwitchListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    title: const Text('Allow them to update my data'),
+                                    subtitle: Text(c.theyAllowEdit ? 'You can edit their shared profile & docs' : 'Read-only access to their side'),
+                                    value: c.iAllowEdit,
+                                    onChanged: (v) async {
+                                      try {
+                                        await widget.service.updateConnection(c.id, allowEdit: v);
+                                        widget.onChanged();
+                                        await _load();
+                                      } catch (e) {
+                                        _snack(e.toString());
+                                      }
+                                    },
+                                  ),
                                   Align(
                                     alignment: Alignment.centerRight,
                                     child: TextButton.icon(
@@ -582,6 +745,96 @@ class _FamilyNetworkBodyState extends State<_FamilyNetworkBody> {
                               ),
                             ),
                           )),
+                    if (_importedSummary.availableToImport.isNotEmpty || _importedSummary.imported.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text('Import Mutual Family Members', style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 6),
+                      if (_importedSummary.availableToImport.isNotEmpty)
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                DropdownButtonFormField<int>(
+                                  value: _importPersonId,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Connected Family Member',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: _importedSummary.availableToImport
+                                      .map((m) => DropdownMenuItem<int>(
+                                            value: m.id,
+                                            child: Text(
+                                              '${m.name} (from @${m.ownerUsername}${m.theirRelationDisplay.isNotEmpty ? " - ${m.theirRelationDisplay}" : ""})',
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ))
+                                      .toList(),
+                                  onChanged: (v) => setState(() => _importPersonId = v),
+                                ),
+                                const SizedBox(height: 8),
+                                DropdownButtonFormField<String>(
+                                  value: _importRelation,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Import as my relation',
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: _relationOptions
+                                      .map((o) => DropdownMenuItem(value: o.value, child: Text(o.label)))
+                                      .toList(),
+                                  onChanged: (v) => setState(() => _importRelation = v ?? ''),
+                                ),
+                                const SizedBox(height: 8),
+                                FilledButton.icon(
+                                  icon: const Icon(Icons.group_add),
+                                  label: const Text('Import into My Family'),
+                                  onPressed: _importPersonId == null
+                                      ? null
+                                      : () async {
+                                          try {
+                                            await widget.service.importConnectedMember(
+                                              _importPersonId!,
+                                              relation: _importRelation,
+                                            );
+                                            widget.onChanged();
+                                            _snack('Imported family member!');
+                                            await _load();
+                                          } catch (e) {
+                                            _snack(e.toString());
+                                          }
+                                        },
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ..._importedSummary.imported.map((link) => Card(
+                            child: ListTile(
+                              title: Text(link.personName),
+                              subtitle: Text(
+                                [
+                                  if (link.relationDisplay.isNotEmpty) link.relationDisplay,
+                                  if (link.ownerUsername.isNotEmpty) 'From @${link.ownerUsername}',
+                                ].join(' • '),
+                              ),
+                              trailing: IconButton(
+                                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                                onPressed: () async {
+                                  try {
+                                    await widget.service.removeImportedMember(link.id);
+                                    widget.onChanged();
+                                    await _load();
+                                  } catch (e) {
+                                    _snack(e.toString());
+                                  }
+                                },
+                              ),
+                            ),
+                          )),
+                    ],
                     if (_handovers.outgoing.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Text('Sent Handovers', style: Theme.of(context).textTheme.titleMedium),
@@ -697,7 +950,7 @@ class _IncomingHandoverCardState extends State<_IncomingHandoverCard> {
 class _IncomingConnectionCard extends StatefulWidget {
   final FamilyConnectionItem connection;
   final List<ChoiceOption> relations;
-  final Future<void> Function(String action, String relation, bool shareDocs, bool shareTree) onRespond;
+  final Future<void> Function(String action, String relation, bool shareDocs, bool shareTree, bool allowEdit) onRespond;
 
   const _IncomingConnectionCard({
     required this.connection,
@@ -713,6 +966,7 @@ class _IncomingConnectionCardState extends State<_IncomingConnectionCard> {
   late String _relation;
   bool _shareDocs = false;
   bool _shareTree = true;
+  bool _allowEdit = false;
 
   @override
   void initState() {
@@ -758,16 +1012,22 @@ class _IncomingConnectionCardState extends State<_IncomingConnectionCard> {
               title: const Text('Share my docs (read-only)'),
               onChanged: (v) => setState(() => _shareDocs = v ?? false),
             ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _allowEdit,
+              title: const Text('Allow them to update my data'),
+              onChanged: (v) => setState(() => _allowEdit = v ?? false),
+            ),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton(
-                  onPressed: () => widget.onRespond('decline', _relation, _shareDocs, _shareTree),
+                  onPressed: () => widget.onRespond('decline', _relation, _shareDocs, _shareTree, _allowEdit),
                   child: const Text('Decline'),
                 ),
                 const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: () => widget.onRespond('accept', _relation, _shareDocs, _shareTree),
+                  onPressed: () => widget.onRespond('accept', _relation, _shareDocs, _shareTree, _allowEdit),
                   child: const Text('Accept'),
                 ),
               ],

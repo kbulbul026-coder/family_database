@@ -59,10 +59,9 @@
       <a href="{% url 'person-export-zip' person.id %}" class="btn btn-sm btn-outline-success"><i class="fa fa-file-archive-o"></i> Export ZIP</a>
       <a href="{% url 'family-tree-person' person.id %}" class="btn btn-sm btn-outline-primary"><i class="fa fa-sitemap"></i> Family Tree</a>
       {% if can_edit %}
-        {% if person.managed_by_id == user.id or user.is_superuser %}
-          <a href="{% url 'family-member-edit' person.id %}" class="btn btn-sm btn-outline-secondary"><i class="fa fa-edit"></i> Edit Member</a>
-        {% endif %}
+        <a href="{% url 'family-member-edit' person.id %}" class="btn btn-sm btn-outline-secondary"><i class="fa fa-edit"></i> Edit Member</a>
         {% if person.managed_by_id == user.id and not person.django_username_id %}
+          <a href="{% url 'family-member-create-login' person.id %}" class="btn btn-sm btn-outline-success"><i class="fa fa-key"></i> Create Login</a>
           <a href="{% url 'family-member-handover' person.id %}" class="btn btn-sm btn-outline-primary"><i class="fa fa-exchange"></i> Hand Over to Login</a>
         {% endif %}
         {% if person.managed_by_id == user.id or user.is_superuser and not person.django_username_id %}

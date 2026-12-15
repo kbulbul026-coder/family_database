@@ -540,6 +540,8 @@ class FamilyConnection(models.Model):
     share_docs_to = models.BooleanField(default=False)
     share_tree_from = models.BooleanField(default=True)
     share_tree_to = models.BooleanField(default=True)
+    allow_edit_from = models.BooleanField(default=False)
+    allow_edit_to = models.BooleanField(default=False)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default='pending')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -549,3 +551,33 @@ class FamilyConnection(models.Model):
 
     def __str__(self):
         return f'{self.from_user} <-> {self.to_user} ({self.status})'
+
+
+class FamilyMemberLink(models.Model):
+    """Allows a user to import/link a connected family member into their own family list with a custom relation."""
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='imported_member_links',
+    )
+    person = models.ForeignKey(
+        Person,
+        on_delete=models.CASCADE,
+        related_name='mutual_links',
+    )
+    relation = models.CharField(
+        max_length=32,
+        blank=True,
+        default='',
+        choices=Person.RELATION_CHOICES,
+        verbose_name='Relationship to You',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [('user', 'person')]
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.user.username} -> {self.person} ({self.relation or "linked"})'

@@ -85,9 +85,14 @@
         {% if managed_unlinked %}
           <div class="d-flex flex-wrap gap-2 mb-3">
             {% for m in managed_unlinked %}
-              <a href="{% url 'family-member-handover' m.id %}" class="btn btn-sm btn-outline-primary">
-                <i class="fa fa-exchange"></i> Hand Over {{ m.name|default:"Member" }}{% if m.relation %} ({{ m.get_relation_display }}){% endif %}
-              </a>
+              <div class="btn-group btn-group-sm" role="group">
+                <a href="{% url 'family-member-create-login' m.id %}" class="btn btn-outline-success">
+                  <i class="fa fa-key"></i> Create Login: {{ m.name|default:"Member" }}
+                </a>
+                <a href="{% url 'family-member-handover' m.id %}" class="btn btn-outline-primary">
+                  <i class="fa fa-exchange"></i> Hand Over
+                </a>
+              </div>
             {% endfor %}
           </div>
         {% else %}
@@ -140,6 +145,7 @@
           </div>
           <div class="col-12">
             <input type="hidden" name="has_share_tree" value="1">
+            <input type="hidden" name="has_allow_edit" value="1">
             <div class="form-check">
               <input class="form-check-input" type="checkbox" name="share_tree" value="1" id="conn_share_tree" checked>
               <label class="form-check-label small" for="conn_share_tree">Connect whole family tree (share my family tree members)</label>
@@ -147,6 +153,10 @@
             <div class="form-check">
               <input class="form-check-input" type="checkbox" name="share_docs" value="1" id="conn_share_docs">
               <label class="form-check-label small" for="conn_share_docs">Also share my documents with them (read-only)</label>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="allow_edit" value="1" id="conn_allow_edit">
+              <label class="form-check-label small" for="conn_allow_edit">Allow them to update my profile &amp; documents</label>
             </div>
           </div>
           <div class="col-12">
@@ -183,6 +193,7 @@
               </div>
               <div class="col-sm-6">
                 <input type="hidden" name="has_share_tree" value="1">
+                <input type="hidden" name="has_allow_edit" value="1">
                 <div class="form-check">
                   <input class="form-check-input" type="checkbox" name="share_tree" value="1" id="acc_tree_{{ c.id }}" checked>
                   <label class="form-check-label small" for="acc_tree_{{ c.id }}">Connect whole family tree</label>
@@ -190,6 +201,10 @@
                 <div class="form-check">
                   <input class="form-check-input" type="checkbox" name="share_docs" value="1" id="acc_share_{{ c.id }}">
                   <label class="form-check-label small" for="acc_share_{{ c.id }}">Share my docs (read-only)</label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" name="allow_edit" value="1" id="acc_edit_{{ c.id }}">
+                  <label class="form-check-label small" for="acc_edit_{{ c.id }}">Allow them to update my data</label>
                 </div>
               </div>
               <div class="col-12 d-flex gap-2">
@@ -242,6 +257,7 @@
                 <form method="post" action="{% url 'connection-toggle-docs' cm.connection.id %}" class="d-flex flex-wrap align-items-center gap-2">
                   {% csrf_token %}
                   <input type="hidden" name="has_share_tree" value="1">
+                  <input type="hidden" name="has_allow_edit" value="1">
                   <select name="relation" class="form-select form-select-sm" style="width:auto;">
                     <option value="">Relation...</option>
                     {% for val, label in relation_choices %}
@@ -258,6 +274,10 @@
                     <input class="form-check-input" type="checkbox" name="share_docs" value="1" id="toggle_doc_{{ cm.connection.id }}" {% if cm.i_share_docs %}checked{% endif %}>
                     <label class="form-check-label small" for="toggle_doc_{{ cm.connection.id }}">Share my docs</label>
                   </div>
+                  <div class="form-check m-0">
+                    <input class="form-check-input" type="checkbox" name="allow_edit" value="1" id="toggle_edit_{{ cm.connection.id }}" {% if cm.i_allow_edit %}checked{% endif %}>
+                    <label class="form-check-label small" for="toggle_edit_{{ cm.connection.id }}">Allow them to edit</label>
+                  </div>
                   <button type="submit" class="btn btn-sm btn-outline-secondary">Save</button>
                 </form>
                 <form method="post" action="{% url 'connection-remove' cm.connection.id %}">
@@ -269,6 +289,57 @@
           {% endfor %}
         {% else %}
           <p class="text-muted small mb-0">No connected family login accounts yet.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card mt-3">
+      <div class="card-header bg-light"><strong>Import Mutual Family Members from Connected Logins</strong></div>
+      <div class="card-body">
+        {% if available_to_import %}
+          <form method="post" action="{% url 'family-member-import' %}" class="row g-2 mb-3">
+            {% csrf_token %}
+            <div class="col-sm-5">
+              <select name="person_id" class="form-select form-select-sm" required>
+                <option value="">Select connected member...</option>
+                {% for item in available_to_import %}
+                  <option value="{{ item.person.id }}">
+                    {{ item.person.name|default:item.other_user.username }} (from @{{ item.other_user.username }}{% if item.relation_display %} - {{ item.relation_display }}{% endif %})
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-sm-4">
+              <select name="relation" class="form-select form-select-sm">
+                <option value="">Your relation...</option>
+                {% for val, label in relation_choices %}
+                  {% if val != 'self' %}<option value="{{ val }}">{{ label }}</option>{% endif %}
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-sm-3">
+              <button type="submit" class="btn btn-sm btn-primary w-100">Import</button>
+            </div>
+          </form>
+        {% endif %}
+
+        {% if imported_links %}
+          <div class="list-group list-group-flush">
+            {% for link in imported_links %}
+              <div class="list-group-item px-0 d-flex justify-content-between align-items-center gap-2">
+                <div>
+                  <strong>{{ link.person.name|default:link.person.pk }}</strong>
+                  {% if link.relation %}<span class="badge bg-info text-dark">{{ link.get_relation_display }}</span>{% endif %}
+                </div>
+                <form method="post" action="{% url 'family-member-import-remove' link.id %}">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                </form>
+              </div>
+            {% endfor %}
+          </div>
+        {% elif not available_to_import %}
+          <p class="text-muted small mb-0">Connect with another family login first to import mutual members.</p>
         {% endif %}
       </div>
     </div>

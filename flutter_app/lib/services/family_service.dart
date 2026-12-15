@@ -310,6 +310,7 @@ class FamilyService {
     String relation = '',
     bool shareDocs = false,
     bool shareTree = true,
+    bool allowEdit = false,
   }) async {
     await api.requestJson(
       'POST',
@@ -319,6 +320,7 @@ class FamilyService {
         'relation': relation,
         'share_docs': shareDocs,
         'share_tree': shareTree,
+        'allow_edit': allowEdit,
       },
     );
   }
@@ -329,6 +331,7 @@ class FamilyService {
     String relation = '',
     bool shareDocs = false,
     bool shareTree = true,
+    bool allowEdit = false,
   }) async {
     await api.requestJson(
       'POST',
@@ -338,6 +341,7 @@ class FamilyService {
         'relation': relation,
         'share_docs': shareDocs,
         'share_tree': shareTree,
+        'allow_edit': allowEdit,
       },
     );
   }
@@ -346,16 +350,66 @@ class FamilyService {
     int connectionId, {
     bool? shareDocs,
     bool? shareTree,
+    bool? allowEdit,
     String? relation,
   }) async {
     final body = <String, dynamic>{};
     if (shareDocs != null) body['share_docs'] = shareDocs;
     if (shareTree != null) body['share_tree'] = shareTree;
+    if (allowEdit != null) body['allow_edit'] = allowEdit;
     if (relation != null) body['relation'] = relation;
     await api.requestJson('PATCH', '/api/connections/$connectionId/', body: body);
   }
 
   Future<void> removeConnection(int connectionId) async {
     await api.requestJson('DELETE', '/api/connections/$connectionId/');
+  }
+
+  Future<UserProfile> createMemberLogin({
+    required int personId,
+    required String username,
+    required String password,
+    String email = '',
+    bool keepConnected = true,
+    bool allowEditByCreator = true,
+    bool shareDocsWithCreator = true,
+    bool shareMyDocs = false,
+    bool allowMemberEditMe = false,
+  }) async {
+    final data = await api.requestJson(
+      'POST',
+      '/api/people/$personId/create-login/',
+      body: {
+        'username': username.trim(),
+        'password': password,
+        'email': email.trim(),
+        'keep_connected': keepConnected,
+        'allow_edit_by_creator': allowEditByCreator,
+        'share_docs_with_creator': shareDocsWithCreator,
+        'share_my_docs': shareMyDocs,
+        'allow_member_edit_me': allowMemberEditMe,
+      },
+    ) as Map<String, dynamic>;
+    return UserProfile.fromJson(data['user'] as Map<String, dynamic>);
+  }
+
+  Future<ImportedMembersSummary> fetchImportedMembers() async {
+    final data = await api.requestJson('GET', '/api/imported-members/') as Map<String, dynamic>;
+    return ImportedMembersSummary.fromJson(data);
+  }
+
+  Future<void> importConnectedMember(int personId, {String relation = ''}) async {
+    await api.requestJson(
+      'POST',
+      '/api/imported-members/',
+      body: {
+        'person_id': personId,
+        'relation': relation,
+      },
+    );
+  }
+
+  Future<void> removeImportedMember(int linkId) async {
+    await api.requestJson('DELETE', '/api/imported-members/$linkId/');
   }
 }

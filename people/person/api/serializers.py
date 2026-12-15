@@ -10,6 +10,7 @@ from person.models import (
     ActivityLog,
     Education,
     FamilyConnection,
+    FamilyMemberLink,
     Identy,
     Jharsewa,
     Parent,
@@ -126,8 +127,11 @@ class PersonSerializer(serializers.ModelSerializer):
     image_url = serializers.SerializerMethodField()
     is_own_account = serializers.SerializerMethodField()
     can_edit = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
     can_view_docs = serializers.SerializerMethodField()
     is_connected = serializers.SerializerMethodField()
+    is_imported = serializers.SerializerMethodField()
+    import_link_id = serializers.SerializerMethodField()
     connected_username = serializers.SerializerMethodField()
     connection_id = serializers.SerializerMethodField()
     connection_relation = serializers.SerializerMethodField()
@@ -163,8 +167,11 @@ class PersonSerializer(serializers.ModelSerializer):
             'image_url',
             'is_own_account',
             'can_edit',
+            'can_delete',
             'can_view_docs',
             'is_connected',
+            'is_imported',
+            'import_link_id',
             'connected_username',
             'connection_id',
             'connection_relation',
@@ -204,12 +211,24 @@ class PersonSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         return bool(request and user_can_access_person(request.user, obj))
 
+    def get_can_delete(self, obj):
+        request = self.context.get('request')
+        return bool(request and (request.user.is_superuser or obj.managed_by_id == request.user.id))
+
     def get_can_view_docs(self, obj):
         request = self.context.get('request')
         return bool(request and user_can_view_person_docs(request.user, obj))
 
     def get_is_connected(self, obj):
         return self._conn_meta(obj) is not None
+
+    def get_is_imported(self, obj):
+        meta = self._conn_meta(obj)
+        return bool(meta and meta.get('is_imported'))
+
+    def get_import_link_id(self, obj):
+        meta = self._conn_meta(obj)
+        return meta.get('import_link_id') if meta else None
 
     def get_connected_username(self, obj):
         meta = self._conn_meta(obj)
@@ -525,6 +544,8 @@ class FamilyConnectionSerializer(serializers.ModelSerializer):
     they_share_docs = serializers.SerializerMethodField()
     i_share_tree = serializers.SerializerMethodField()
     they_share_tree = serializers.SerializerMethodField()
+    i_allow_edit = serializers.SerializerMethodField()
+    they_allow_edit = serializers.SerializerMethodField()
     suggested_relation = serializers.SerializerMethodField()
 
     class Meta:
@@ -548,6 +569,8 @@ class FamilyConnectionSerializer(serializers.ModelSerializer):
             'they_share_docs',
             'i_share_tree',
             'they_share_tree',
+            'i_allow_edit',
+            'they_allow_edit',
             'suggested_relation',
             'status',
             'created_at',
@@ -609,9 +632,46 @@ class FamilyConnectionSerializer(serializers.ModelSerializer):
         _, is_sender = self._other_user(obj)
         return obj.share_tree_to if is_sender else obj.share_tree_from
 
+    def get_i_allow_edit(self, obj):
+        _, is_sender = self._other_user(obj)
+        return obj.allow_edit_from if is_sender else obj.allow_edit_to
+
+    def get_they_allow_edit(self, obj):
+        _, is_sender = self._other_user(obj)
+        return obj.allow_edit_to if is_sender else obj.allow_edit_from
+
     def get_suggested_relation(self, obj):
         _, is_sender = self._other_user(obj)
         if is_sender:
             return obj.from_relation
         p = self._other_person(obj)
         return suggest_inverse_relation(obj.from_relation, p.gender if p else '')
+
+
+class FamilyMemberLinkSerializer(serializers.ModelSerializer):
+    person_name = serializers.CharField(source='person.name', read_only=True, default='')
+    person_gender = serializers.CharField(source='person.gender', read_only=True, default='')
+    person_gender_display = serializers.CharField(source='person.get_gender_display', read_only=True, default='')
+    relation_display = serializers.CharField(source='get_relation_display', read_only=True, default='')
+    owner_username = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FamilyMemberLink
+        fields = [
+            'id',
+            'person',
+            'person_name',
+            'person_gender',
+            'person_gender_display',
+            'owner_username',
+            'relation',
+            'relation_display',
+            'created_at',
+        ]
+
+    def get_owner_username(self, obj):
+        if obj.person.django_username_id and obj.person.django_username:
+            return obj.person.django_username.username
+        if obj.person.managed_by_id and obj.person.managed_by:
+            return obj.person.managed_by.username
+        return ''

@@ -670,4 +670,103 @@ class FamilyDigilockerApiTests(APITestCase):
         self.assertIsNone(alice_tree_limited.data['spouse_mother_person'])
         self.assertEqual({c['id'] for c in alice_tree_limited.data['children']}, {maya.pk})
 
+    def test_api_create_member_login_allow_edit_and_import_mutual_member(self):
+        # 1. Alice creates managed daughter Meera with an ID, then creates Meera's login directly
+        self._auth_as('api_alice')
+        meera_res = self.client.post(
+            reverse('api-people-list'),
+            {'name': 'Meera', 'relation': 'daughter', 'gender': 'female'},
+            format='json',
+        )
+        self.assertEqual(meera_res.status_code, status.HTTP_201_CREATED)
+        meera_id = meera_res.data['id']
+
+        id_res = self.client.post(
+            reverse('api-identies-list'),
+            {'person': meera_id, 'id_type': 'pan', 'cert_no': 'MEERA1234F'},
+            format='json',
+        )
+        self.assertEqual(id_res.status_code, status.HTTP_201_CREATED)
+        pan_id = id_res.data['id']
+
+        login_res = self.client.post(
+            reverse('api_create_member_login', args=[meera_id]),
+            {
+                'username': 'meera_login',
+                'password': 'StrongPassword123!',
+                'email': 'meera@example.com',
+                'keep_connected': True,
+                'allow_edit_by_creator': True,
+                'share_docs_with_creator': True,
+            },
+            format='json',
+        )
+        self.assertEqual(login_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(login_res.data['user']['username'], 'meera_login')
+        self.assertEqual(login_res.data['person']['id'], meera_id)
+        self.assertTrue(login_res.data['connection']['they_allow_edit'])
+
+        # 2. Meera logs in and adds her husband Karan
+        self._auth_as('meera_login', password='StrongPassword123!')
+        meera_dash = self.client.get(reverse('api_my_dashboard'))
+        self.assertTrue(any(i['id'] == pan_id for i in meera_dash.data['identies']))
+        karan_res = self.client.post(
+            reverse('api-people-list'),
+            {'name': 'Karan', 'relation': 'husband', 'gender': 'male'},
+            format='json',
+        )
+        self.assertEqual(karan_res.status_code, status.HTTP_201_CREATED)
+        karan_id = karan_res.data['id']
+
+        # 3. Alice (with allow_edit_by_creator=True) can update Meera's profile & PAN, AND import Karan as her relation
+        self._auth_as('api_alice')
+        upd_meera = self.client.patch(
+            reverse('api-people-detail', args=[meera_id]),
+            {'phone': '9111222333'},
+            format='json',
+        )
+        self.assertEqual(upd_meera.status_code, status.HTTP_200_OK)
+        self.assertEqual(upd_meera.data['phone'], '9111222333')
+        self.assertTrue(upd_meera.data['can_edit'])
+        self.assertFalse(upd_meera.data['can_delete'])
+
+        upd_pan = self.client.patch(
+            reverse('api-identies-detail', args=[pan_id]),
+            {'remark': 'Verified by Mom'},
+            format='json',
+        )
+        self.assertEqual(upd_pan.status_code, status.HTTP_200_OK)
+        self.assertEqual(upd_pan.data['remark'], 'Verified by Mom')
+
+        imp_list = self.client.get(reverse('api_imported_members'))
+        self.assertTrue(any(m['id'] == karan_id for m in imp_list.data['available_to_import']))
+        imp_res = self.client.post(
+            reverse('api_imported_members'),
+            {'person_id': karan_id, 'relation': 'other'},
+            format='json',
+        )
+        self.assertEqual(imp_res.status_code, status.HTTP_201_CREATED)
+        link_id = imp_res.data['id']
+
+        people_after = self.client.get(reverse('api-people-list'))
+        karan_item = next(p for p in people_after.data if p['id'] == karan_id)
+        self.assertTrue(karan_item['is_imported'])
+        self.assertEqual(karan_item['connection_relation'], 'other')
+
+        # 4. Meera revokes allow_edit -> Alice can no longer edit Meera
+        conn_id = login_res.data['connection']['id']
+        self._auth_as('meera_login', password='StrongPassword123!')
+        self.client.patch(reverse('api_connection_detail', args=[conn_id]), {'allow_edit': False}, format='json')
+        self._auth_as('api_alice')
+        self.assertEqual(
+            self.client.patch(reverse('api-people-detail', args=[meera_id]), {'phone': '000'}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Clean up import link
+        self.assertEqual(
+            self.client.delete(reverse('api_imported_member_delete', args=[link_id])).status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+
 

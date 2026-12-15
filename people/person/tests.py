@@ -871,6 +871,74 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         self.assertContains(shared_detail, 'Read-only shared view')
         self.assertEqual(self.client.post(reverse('id_del', args=[bob_pan.pk])).status_code, 404)
 
+    def test_web_create_member_login_allow_edit_and_import_mutual_member(self):
+        from .models import FamilyConnection, FamilyMemberLink
+
+        # 1. Alice creates a managed member (brother Rohit) with an ID card, then creates a login for him directly
+        self.client.force_login(self.user1)
+        rohit = Person.objects.create(
+            name='Rohit',
+            managed_by=self.user1,
+            relation='brother',
+            gender='male',
+            phone='9888777666',
+        )
+        rohit_pan = Identy.objects.create(person=rohit, id_type='pan', cert_no='ROHIT5678L')
+
+        cl_resp = self.client.post(
+            reverse('family-member-create-login', args=[rohit.pk]),
+            {
+                'username': 'rohit_login',
+                'email': 'rohit@example.com',
+                'password': 'StrongPassword123!',
+                'keep_connected': '1',
+                'share_docs_with_creator': '1',
+                'allow_edit_by_creator': '1',
+            },
+        )
+        self.assertRedirects(cl_resp, reverse('family-network'))
+
+        rohit_user = User.objects.get(username='rohit_login')
+        rohit.refresh_from_db()
+        self.assertEqual(rohit.django_username_id, rohit_user.pk)
+        self.assertIsNone(rohit.managed_by_id)
+
+        # Rohit can log in and see his own PAN card immediately
+        self.client.force_login(rohit_user)
+        self.assertContains(self.client.get(reverse('home')), '5678L')
+
+        # 2. Because allow_edit_by_creator=1, Alice can update Rohit's profile & ID card
+        self.client.force_login(self.user1)
+        edit_resp = self.client.post(
+            reverse('family-member-edit', args=[rohit.pk]),
+            {'name': 'Rohit Kumar', 'gender': 'male', 'phone': '9000111222', 'vaccine': 'CS2nd'},
+        )
+        self.assertRedirects(edit_resp, reverse('person-detail', args=[rohit.pk]))
+        rohit.refresh_from_db()
+        self.assertEqual(rohit.name, 'Rohit Kumar')
+
+        id_upd = self.client.post(
+            reverse('idupdate', args=[rohit_pan.pk]),
+            {'person': rohit.pk, 'id_type': 'pan', 'cert_no': 'ROHIT5678L', 'remark': 'Updated by Alice'},
+        )
+        self.assertRedirects(id_upd, reverse('person-detail', args=[rohit.pk]))
+        rohit_pan.refresh_from_db()
+        self.assertEqual(rohit_pan.remark, 'Updated by Alice')
+
+        # 3. Rohit adds a child Aarav under his login, and Alice imports Aarav as her Nephew/Other Relative
+        aarav = Person.objects.create(name='Aarav', managed_by=rohit_user, relation='son', gender='male', father_person=rohit)
+        imp_resp = self.client.post(
+            reverse('family-member-import'),
+            {'person_id': aarav.pk, 'relation': 'other'},
+        )
+        self.assertRedirects(imp_resp, reverse('family-network'))
+        self.assertTrue(FamilyMemberLink.objects.filter(user=self.user1, person=aarav, relation='other').exists())
+
+        # Remove imported link cleanly
+        link = FamilyMemberLink.objects.get(user=self.user1, person=aarav)
+        self.client.post(reverse('family-member-import-remove', args=[link.pk]))
+        self.assertFalse(FamilyMemberLink.objects.filter(pk=link.pk).exists())
+
 
 
 
