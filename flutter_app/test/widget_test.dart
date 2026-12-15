@@ -13,6 +13,7 @@ import 'package:family_digilocker/services/biometric_service.dart';
 import 'package:family_digilocker/services/family_service.dart';
 import 'package:family_digilocker/services/notification_service.dart';
 import 'package:family_digilocker/services/offline_cache_service.dart';
+import 'package:family_digilocker/widgets/document_viewer.dart';
 import 'package:family_digilocker/widgets/manual_crop_screen.dart';
 import 'package:family_digilocker/widgets/record_forms.dart';
 
@@ -143,23 +144,67 @@ void main() {
     expect(dash.identies.first.maskedCertNo, 'XXXX XXXX 9012');
   });
 
-  test('OfflineCacheService detects true file extension from bytes and headers', () {
+  test('OfflineCacheService detects true file extension and format from bytes and headers', () {
     final jpgBytes = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0]);
     final pngBytes = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A]);
+    final webpBytes = Uint8List.fromList([
+      0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+    ]);
     final pdfBytes = Uint8List.fromList([0x25, 0x50, 0x44, 0x46, 0x2D]);
+    final pdfWithBomAndSpace = Uint8List.fromList([0xEF, 0xBB, 0xBF, 0x20, 0x25, 0x50, 0x44, 0x46, 0x2D]);
 
     expect(
       OfflineCacheService.detectExtension(jpgBytes, filename: 'id_1.pdf'),
       '.jpg',
     );
     expect(
+      OfflineCacheService.detectFormat(jpgBytes, filename: 'id_1.pdf').isImage,
+      isTrue,
+    );
+    expect(
       OfflineCacheService.detectExtension(pngBytes, filename: 'id_2'),
       '.png',
+    );
+    expect(
+      OfflineCacheService.detectFormat(webpBytes, filename: 'id_4.pdf').mimeType,
+      'image/webp',
     );
     expect(
       OfflineCacheService.detectExtension(pdfBytes, filename: 'id_3'),
       '.pdf',
     );
+    final shiftedPdf = OfflineCacheService.detectFormat(
+      pdfWithBomAndSpace,
+      filename: 'scan.jpg',
+    );
+    expect(shiftedPdf.isPdf, isTrue);
+    expect(shiftedPdf.extension, '.pdf');
+  });
+
+  testWidgets('DocumentViewerScreen displays detected format label for image documents', (WidgetTester tester) async {
+    final tempFile = File('${Directory.systemTemp.path}/viewer_test_photo.pdf');
+    const format = DetectedFileFormat(
+      kind: DocumentKind.image,
+      extension: '.jpg',
+      mimeType: 'image/jpeg',
+      label: 'JPEG Photo',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DocumentViewerScreen(
+          file: tempFile,
+          displayName: 'aadhaar_front.jpg',
+          format: format,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('aadhaar_front.jpg'), findsOneWidget);
+    expect(find.text('JPEG Photo'), findsOneWidget);
+    expect(find.byTooltip('Open in External App'), findsOneWidget);
+    expect(find.byTooltip('Share'), findsOneWidget);
   });
 
   test('CropMath computes display rect, aspect ratio, hit test, and drag bounds', () {

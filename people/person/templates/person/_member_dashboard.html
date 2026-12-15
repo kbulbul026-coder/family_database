@@ -166,7 +166,7 @@
           <td>
             {% if id.idcard %}
               <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'identy' id.id 'idcard' %}', '{{ id.idcard.name|escapejs }}')">Preview</button>
-              <a href="{% url 'pdf' id.id %}" class="btn btn-sm"><i class="fa fa-file-pdf-o" style="color:MediumSeaGreen;"></i> Open</a>
+              <a href="{% url 'pdf' id.id %}" target="_blank" rel="noopener" class="btn btn-sm"><i class="fa fa-external-link" style="color:MediumSeaGreen;"></i> Open</a>
               <a href="{% url 'move-document' 'identy' id.id 'idcard' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move / Type</a>
             {% else %}
               N/A
@@ -211,6 +211,7 @@
           <td>{{ edu.scored }}</td>
           <td>
             {% if edu.passing %}
+              <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'education' edu.id 'passing' %}', '{{ edu.passing.name|escapejs }}')">Preview</button>
               <a href="{% url 'protected-document' 'education' edu.id 'passing' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
               <a href="{% url 'move-document' 'education' edu.id 'passing' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
             {% else %}
@@ -219,6 +220,7 @@
           </td>
           <td>
             {% if edu.marksheet %}
+              <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'education' edu.id 'marksheet' %}', '{{ edu.marksheet.name|escapejs }}')">Preview</button>
               <a href="{% url 'protected-document' 'education' edu.id 'marksheet' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
               <a href="{% url 'move-document' 'education' edu.id 'marksheet' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
             {% else %}
@@ -227,6 +229,7 @@
           </td>
           <td>
             {% if edu.admit %}
+              <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'education' edu.id 'admit' %}', '{{ edu.admit.name|escapejs }}')">Preview</button>
               <a href="{% url 'protected-document' 'education' edu.id 'admit' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
               <a href="{% url 'move-document' 'education' edu.id 'admit' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
             {% else %}
@@ -269,7 +272,8 @@
           <td>{{ sp.scored }}</td>
           <td>
             {% if sp.marksheet %}
-              <a href="{% url 'protected-document' 'special' sp.id 'marksheet' %}?download=1" class="btn btn-sm"><i class="fa fa-file-pdf-o" style="color:green;"></i> Download</a>
+              <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'special' sp.id 'marksheet' %}', '{{ sp.marksheet.name|escapejs }}')">Preview</button>
+              <a href="{% url 'protected-document' 'special' sp.id 'marksheet' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
               <a href="{% url 'move-document' 'special' sp.id 'marksheet' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
             {% else %}
               N/A
@@ -277,6 +281,7 @@
           </td>
           <td>
             {% if sp.admit %}
+              <button type="button" class="btn btn-sm" onclick="openPreview('{% url 'protected-document' 'special' sp.id 'admit' %}', '{{ sp.admit.name|escapejs }}')">Preview</button>
               <a href="{% url 'protected-document' 'special' sp.id 'admit' %}?download=1" class="btn btn-sm"><i class="fa fa-download" style="color:MediumSeaGreen;"></i> Download</a>
               <a href="{% url 'move-document' 'special' sp.id 'admit' %}" class="btn btn-sm"><i class="fa fa-exchange"></i> Move</a>
             {% else %}
@@ -294,12 +299,19 @@
 {% endif %}
 
 <div id="docPreviewModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:1050;padding:20px;">
-  <div style="background:#fff;max-width:900px;height:85vh;margin:0 auto;border-radius:8px;display:flex;flex-direction:column;overflow:hidden;">
-    <div class="d-flex justify-content-between align-items-center p-2 border-bottom">
-      <strong id="previewTitle">Document Preview</strong>
-      <button type="button" class="btn btn-sm btn-danger" onclick="closePreview()">Close</button>
+  <div style="background:#fff;max-width:920px;height:88vh;margin:0 auto;border-radius:8px;display:flex;flex-direction:column;overflow:hidden;">
+    <div class="d-flex justify-content-between align-items-center gap-2 p-2 border-bottom flex-wrap">
+      <div class="d-flex align-items-center gap-2" style="min-width:0;">
+        <strong id="previewTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Document Preview</strong>
+        <span id="previewFormatBadge" class="badge bg-secondary" style="display:none;"></span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <a id="previewOpenTab" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary" style="display:none;">Open in Tab</a>
+        <a id="previewDownload" href="#" class="btn btn-sm btn-outline-success" style="display:none;">Download</a>
+        <button type="button" class="btn btn-sm btn-danger" onclick="closePreview()">Close</button>
+      </div>
     </div>
-    <div id="previewBody" style="flex:1;overflow:auto;padding:10px;text-align:center;"></div>
+    <div id="previewBody" style="flex:1;overflow:auto;padding:10px;text-align:center;background:#f8f9fa;"></div>
   </div>
 </div>
 
@@ -335,33 +347,136 @@ function toggleMask(btn) {
   }
 }
 
-function openPreview(url, name) {
+var currentPreviewObjectUrl = null;
+
+function detectPreviewFormat(bytes, headerMime, name) {
+  if (bytes && bytes.length >= 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) {
+    return { kind: "image", mime: "image/jpeg", label: "JPEG Photo" };
+  }
+  if (bytes && bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) {
+    return { kind: "image", mime: "image/png", label: "PNG Image" };
+  }
+  if (
+    bytes && bytes.length >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) {
+    return { kind: "image", mime: "image/webp", label: "WebP Image" };
+  }
+  if (
+    bytes && bytes.length >= 6 &&
+    bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61
+  ) {
+    return { kind: "image", mime: "image/gif", label: "GIF Image" };
+  }
+  if (bytes && bytes.length >= 5) {
+    for (var i = 0; i <= bytes.length - 5; i++) {
+      if (bytes[i] === 0x25 && bytes[i + 1] === 0x50 && bytes[i + 2] === 0x44 && bytes[i + 3] === 0x46 && bytes[i + 4] === 0x2D) {
+        return { kind: "pdf", mime: "application/pdf", label: "PDF Document" };
+      }
+    }
+  }
+  var ct = (headerMime || "").split(";")[0].trim().toLowerCase();
+  if (ct.indexOf("image/") === 0) {
+    return { kind: "image", mime: ct, label: "Image" };
+  }
+  if (ct === "application/pdf") {
+    return { kind: "pdf", mime: "application/pdf", label: "PDF Document" };
+  }
+  var lower = (name || "").toLowerCase();
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp") || lower.endsWith(".gif")) {
+    return { kind: "image", mime: ct || "image/jpeg", label: "Image" };
+  }
+  if (lower.endsWith(".pdf")) {
+    return { kind: "pdf", mime: "application/pdf", label: "PDF Document" };
+  }
+  return { kind: "other", mime: ct || "application/octet-stream", label: "File" };
+}
+
+function revokePreviewObjectUrl() {
+  if (currentPreviewObjectUrl) {
+    URL.revokeObjectURL(currentPreviewObjectUrl);
+    currentPreviewObjectUrl = null;
+  }
+}
+
+async function openPreview(url, name) {
   var modal = document.getElementById("docPreviewModal");
   var body = document.getElementById("previewBody");
   var title = document.getElementById("previewTitle");
-  title.textContent = name || "Document Preview";
-  body.innerHTML = "";
-  var lower = (name || "").toLowerCase();
-  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp")) {
-    var img = document.createElement("img");
-    img.src = url;
-    img.style.maxWidth = "100%";
-    img.style.maxHeight = "100%";
-    body.appendChild(img);
-  } else {
-    var frame = document.createElement("iframe");
-    frame.src = url;
-    frame.style.width = "100%";
-    frame.style.height = "100%";
-    frame.style.border = "none";
-    body.appendChild(frame);
-  }
+  var badge = document.getElementById("previewFormatBadge");
+  var openTabLink = document.getElementById("previewOpenTab");
+  var downloadLink = document.getElementById("previewDownload");
+
+  revokePreviewObjectUrl();
+  var displayName = (name || "Document Preview").split("/").pop();
+  title.textContent = displayName;
+  badge.style.display = "none";
+  openTabLink.href = url;
+  openTabLink.style.display = "inline-block";
+  downloadLink.href = url + (url.indexOf("?") === -1 ? "?download=1" : "&download=1");
+  downloadLink.style.display = "inline-block";
+  body.innerHTML = "<div class='p-4 text-muted'>Detecting file format...</div>";
   modal.style.display = "block";
+
+  try {
+    var resp = await fetch(url, { credentials: "same-origin" });
+    if (!resp.ok) {
+      throw new Error("Server returned " + resp.status);
+    }
+    var rawBlob = await resp.blob();
+    var headBuffer = await rawBlob.slice(0, 1024).arrayBuffer();
+    var bytes = new Uint8Array(headBuffer);
+    var fmt = detectPreviewFormat(bytes, resp.headers.get("Content-Type"), displayName);
+
+    badge.textContent = fmt.label;
+    badge.className = fmt.kind === "pdf" ? "badge bg-danger" : (fmt.kind === "image" ? "badge bg-success" : "badge bg-secondary");
+    badge.style.display = "inline-block";
+
+    var typedBlob = rawBlob.type === fmt.mime ? rawBlob : new Blob([rawBlob], { type: fmt.mime });
+    currentPreviewObjectUrl = URL.createObjectURL(typedBlob);
+    body.innerHTML = "";
+
+    if (fmt.kind === "image") {
+      var img = document.createElement("img");
+      img.src = currentPreviewObjectUrl;
+      img.alt = displayName;
+      img.style.maxWidth = "100%";
+      img.style.maxHeight = "100%";
+      img.style.objectFit = "contain";
+      body.appendChild(img);
+    } else if (fmt.kind === "pdf") {
+      var hint = document.createElement("div");
+      hint.className = "small text-muted mb-2";
+      hint.textContent = "Detected PDF document. If your browser does not render PDFs inline, use Open in Tab or Download above.";
+      body.appendChild(hint);
+
+      var frame = document.createElement("iframe");
+      frame.src = currentPreviewObjectUrl + "#view=FitH";
+      frame.style.width = "100%";
+      frame.style.height = "calc(100% - 28px)";
+      frame.style.border = "none";
+      body.appendChild(frame);
+    } else {
+      var msg = document.createElement("div");
+      msg.className = "p-4";
+      msg.textContent = "Preview is not supported for this file format (" + fmt.mime + "). Use Download above to open it.";
+      body.appendChild(msg);
+    }
+  } catch (err) {
+    body.innerHTML = "";
+    var errBox = document.createElement("div");
+    errBox.className = "alert alert-warning m-3";
+    errBox.textContent = "Could not load inline preview (" + err.message + "). Try Open in Tab or Download above.";
+    body.appendChild(errBox);
+  }
 }
 
 function closePreview() {
   var modal = document.getElementById("docPreviewModal");
   document.getElementById("previewBody").innerHTML = "";
+  revokePreviewObjectUrl();
   modal.style.display = "none";
 }
 

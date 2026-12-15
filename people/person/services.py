@@ -305,6 +305,64 @@ def _parse_optional_date(raw_value, field_label, default_value=None):
         raise ValidationError(f'Invalid {field_label}. Expected YYYY-MM-DD.') from exc
 
 
+_EXTENSION_TO_MIME = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.bmp': 'image/bmp',
+    '.pdf': 'application/pdf',
+    '.zip': 'application/zip',
+}
+
+
+def detect_file_format(data, filename=''):
+    """Detect (content_type, extension, category) from file magic bytes, falling back to filename."""
+    head = bytes(data[:1024]) if data else b''
+    if head.startswith(b'\xff\xd8\xff'):
+        return 'image/jpeg', '.jpg', 'image'
+    if head.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'image/png', '.png', 'image'
+    if len(head) >= 12 and head[:4] == b'RIFF' and head[8:12] == b'WEBP':
+        return 'image/webp', '.webp', 'image'
+    if head[:6] in (b'GIF87a', b'GIF89a'):
+        return 'image/gif', '.gif', 'image'
+    if head.startswith(b'BM'):
+        return 'image/bmp', '.bmp', 'image'
+    if b'%PDF-' in head:
+        return 'application/pdf', '.pdf', 'pdf'
+    if head[:4] in (b'PK\x03\x04', b'PK\x05\x06', b'PK\x07\x08'):
+        return 'application/zip', '.zip', 'zip'
+
+    ext = os.path.splitext(filename or '')[1].lower()
+    content_type = _EXTENSION_TO_MIME.get(ext) or mimetypes.guess_type(filename or '')[0] or 'application/octet-stream'
+    if content_type.startswith('image/'):
+        category = 'image'
+    elif content_type == 'application/pdf' or ext == '.pdf':
+        category = 'pdf'
+        content_type = 'application/pdf'
+        ext = '.pdf'
+    elif content_type == 'application/zip' or ext == '.zip':
+        category = 'zip'
+    else:
+        category = 'other'
+    return content_type, ext, category
+
+
+def normalize_filename_extension(filename, detected_ext):
+    """Ensure filename ends with an extension matching the detected content format."""
+    base = os.path.basename(filename or 'document')
+    if not detected_ext:
+        return base
+    stem, cur_ext = os.path.splitext(base)
+    if cur_ext.lower() == detected_ext.lower():
+        return base
+    if cur_ext.lower() in {'.jpg', '.jpeg'} and detected_ext.lower() in {'.jpg', '.jpeg'}:
+        return base
+    return f'{stem or "document"}{detected_ext}'
+
+
 def build_protected_document_response(user, kind, pk, field, is_download=False):
     """Validate access and return an HttpResponse for a protected file field."""
     obj, owner_person = _get_protected_doc_spec_and_object(user, kind, pk, field)
@@ -313,29 +371,23 @@ def build_protected_document_response(user, kind, pk, field, is_download=False):
     if not file_field or not file_field.name or file_field.name == 'default.jpg':
         raise Http404('No document uploaded.')
 
-    content_type, _ = mimetypes.guess_type(file_field.name)
-    if not content_type:
-        ext = os.path.splitext(file_field.name)[1].lower()
-        content_type = {
-            '.jpg': 'image/jpeg',
-            '.jpeg': 'image/jpeg',
-            '.png': 'image/png',
-            '.webp': 'image/webp',
-            '.pdf': 'application/pdf',
-        }.get(ext, 'application/octet-stream')
     try:
         with file_field.open('rb') as doc_file:
             data = doc_file.read()
     except FileNotFoundError as exc:
         raise Http404('Document file not found.') from exc
 
-    if is_download:
-        log_activity(user, owner_person, 'download', f'Downloaded {kind}:{field} ({os.path.basename(file_field.name)})')
+    content_type, detected_ext, category = detect_file_format(data, file_field.name)
+    filename = normalize_filename_extension(file_field.name, detected_ext)
 
-    filename = os.path.basename(file_field.name)
+    if is_download:
+        log_activity(user, owner_person, 'download', f'Downloaded {kind}:{field} ({filename})')
+
     disposition = f'attachment; filename="{filename}"' if is_download else f'inline; filename="{filename}"'
-    response = HttpResponse(data, content_type=content_type or 'application/pdf')
+    response = HttpResponse(data, content_type=content_type)
     response['Content-Disposition'] = disposition
+    response['X-Content-Type-Options'] = 'nosniff'
+    response['X-Detected-Format'] = category
     return response
 
 

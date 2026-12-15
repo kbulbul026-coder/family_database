@@ -363,3 +363,36 @@ class FamilyDigilockerApiTests(APITestCase):
             ).status_code,
             status.HTTP_404_NOT_FOUND,
         )
+
+    def test_protected_document_sniffs_real_format_over_mismatched_extension(self):
+        self._auth_as('api_alice')
+
+        # JPEG bytes stored with a .pdf filename must be served as image/jpeg with .jpg disposition
+        misnamed_photo = Identy.objects.create(
+            person=self.person1,
+            id_type='dl',
+            cert_no='DL12345678',
+            idcard=SimpleUploadedFile('dl_scan.pdf', b'\xff\xd8\xff\xe0\x00\x10JFIF', content_type='application/pdf'),
+        )
+        photo_resp = self.client.get(
+            reverse('api_protected_document', args=['identy', misnamed_photo.pk, 'idcard'])
+        )
+        self.assertEqual(photo_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(photo_resp['Content-Type'], 'image/jpeg')
+        self.assertEqual(photo_resp['X-Detected-Format'], 'image')
+        self.assertIn('.jpg"', photo_resp['Content-Disposition'])
+
+        # PDF bytes (even with leading whitespace) stored with a .jpg filename must be served as application/pdf
+        misnamed_pdf = Identy.objects.create(
+            person=self.person1,
+            id_type='passport',
+            cert_no='P9988776',
+            idcard=SimpleUploadedFile('passport_photo.jpg', b'  \n%PDF-1.5 body', content_type='image/jpeg'),
+        )
+        pdf_resp = self.client.get(
+            reverse('api_protected_document', args=['identy', misnamed_pdf.pk, 'idcard'])
+        )
+        self.assertEqual(pdf_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(pdf_resp['Content-Type'], 'application/pdf')
+        self.assertEqual(pdf_resp['X-Detected-Format'], 'pdf')
+        self.assertIn('.pdf"', pdf_resp['Content-Disposition'])

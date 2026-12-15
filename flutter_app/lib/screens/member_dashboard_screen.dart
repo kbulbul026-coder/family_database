@@ -290,10 +290,18 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
 
   IconData _docIconForName(String? name) {
     final lower = (name ?? '').toLowerCase();
-    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.png') || lower.endsWith('.webp')) {
+    if (lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp') ||
+        lower.endsWith('.gif') ||
+        lower.endsWith('.bmp')) {
       return Icons.image_outlined;
     }
-    return Icons.picture_as_pdf;
+    if (lower.endsWith('.pdf')) {
+      return Icons.picture_as_pdf;
+    }
+    return Icons.description_outlined;
   }
 
   Widget _buildIdentiesTab(MemberDashboard dash, AppChoices choices, int personId) {

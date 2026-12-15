@@ -27,6 +27,7 @@ from .services import (
     build_person_dashboard_context as _build_person_dashboard_context,
     build_person_export_zip_bytes,
     build_protected_document_response,
+    detect_file_format,
     get_family_tree_data,
     get_owned_object_or_404 as _get_owned_object_or_404,
     get_user_person as _get_user_person,
@@ -415,8 +416,14 @@ def move_document(request, kind, pk, field):
         return HttpResponse(status=404)
 
     filename = os.path.basename(src_file.name)
-    ext = os.path.splitext(filename)[1].lower()
-    is_image = ext in {'.jpg', '.jpeg', '.png', '.webp'}
+    head = b''
+    try:
+        with src_file.open('rb') as doc_file:
+            head = doc_file.read(1024)
+    except OSError:
+        head = b''
+    _, _, category = detect_file_format(head, filename)
+    is_image = category == 'image'
     accessible_people = _accessible_people_qs(request.user).order_by('name', 'id')
     today_iso = timezone.localdate().isoformat()
     error = None

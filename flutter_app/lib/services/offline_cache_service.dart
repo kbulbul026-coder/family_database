@@ -5,6 +5,25 @@ import 'dart:typed_data';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+enum DocumentKind { image, pdf, zip, other }
+
+class DetectedFileFormat {
+  final DocumentKind kind;
+  final String extension;
+  final String mimeType;
+  final String label;
+
+  const DetectedFileFormat({
+    required this.kind,
+    required this.extension,
+    required this.mimeType,
+    required this.label,
+  });
+
+  bool get isImage => kind == DocumentKind.image;
+  bool get isPdf => kind == DocumentKind.pdf;
+}
+
 class OfflineCacheService {
   static const _prefix = 'offline_cache_v1_';
 
@@ -51,17 +70,42 @@ class OfflineCacheService {
 
   String _apiPrefix(String apiPath) => '${apiPath.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_')}__';
 
-  /// Detect the true file extension from magic bytes, Content-Type, or filename.
-  static String detectExtension(
+  static bool _containsPdfHeader(Uint8List bytes) {
+    final limit = bytes.length < 1024 ? bytes.length : 1024;
+    if (limit < 5) return false;
+    for (var i = 0; i <= limit - 5; i++) {
+      if (bytes[i] == 0x25 &&
+          bytes[i + 1] == 0x50 &&
+          bytes[i + 2] == 0x44 &&
+          bytes[i + 3] == 0x46 &&
+          bytes[i + 4] == 0x2D) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Detect the true document format from magic bytes first, then Content-Type, then filename.
+  static DetectedFileFormat detectFormat(
     Uint8List bytes, {
     String? contentType,
     String? filename,
   }) {
     if (bytes.length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
-      return '.jpg';
+      return const DetectedFileFormat(
+        kind: DocumentKind.image,
+        extension: '.jpg',
+        mimeType: 'image/jpeg',
+        label: 'JPEG Photo',
+      );
     }
     if (bytes.length >= 4 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47) {
-      return '.png';
+      return const DetectedFileFormat(
+        kind: DocumentKind.image,
+        extension: '.png',
+        mimeType: 'image/png',
+        label: 'PNG Image',
+      );
     }
     if (bytes.length >= 12 &&
         bytes[0] == 0x52 &&
@@ -72,28 +116,182 @@ class OfflineCacheService {
         bytes[9] == 0x45 &&
         bytes[10] == 0x42 &&
         bytes[11] == 0x50) {
-      return '.webp';
+      return const DetectedFileFormat(
+        kind: DocumentKind.image,
+        extension: '.webp',
+        mimeType: 'image/webp',
+        label: 'WebP Image',
+      );
     }
-    if (bytes.length >= 4 && bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46) {
-      return '.pdf';
+    if (bytes.length >= 6 &&
+        bytes[0] == 0x47 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x38 &&
+        (bytes[4] == 0x37 || bytes[4] == 0x39) &&
+        bytes[5] == 0x61) {
+      return const DetectedFileFormat(
+        kind: DocumentKind.image,
+        extension: '.gif',
+        mimeType: 'image/gif',
+        label: 'GIF Image',
+      );
+    }
+    if (bytes.length >= 2 && bytes[0] == 0x42 && bytes[1] == 0x4D) {
+      return const DetectedFileFormat(
+        kind: DocumentKind.image,
+        extension: '.bmp',
+        mimeType: 'image/bmp',
+        label: 'BMP Image',
+      );
+    }
+    if (_containsPdfHeader(bytes)) {
+      return const DetectedFileFormat(
+        kind: DocumentKind.pdf,
+        extension: '.pdf',
+        mimeType: 'application/pdf',
+        label: 'PDF Document',
+      );
     }
     if (bytes.length >= 4 && bytes[0] == 0x50 && bytes[1] == 0x4B && bytes[2] == 0x03 && bytes[3] == 0x04) {
-      return '.zip';
+      return const DetectedFileFormat(
+        kind: DocumentKind.zip,
+        extension: '.zip',
+        mimeType: 'application/zip',
+        label: 'ZIP Archive',
+      );
     }
 
-    final ct = (contentType ?? '').toLowerCase();
-    if (ct.contains('jpeg') || ct.contains('jpg')) return '.jpg';
-    if (ct.contains('png')) return '.png';
-    if (ct.contains('webp')) return '.webp';
-    if (ct.contains('pdf')) return '.pdf';
-    if (ct.contains('zip')) return '.zip';
+    final ct = (contentType ?? '').split(';').first.trim().toLowerCase();
+    if (ct.contains('jpeg') || ct.contains('jpg')) {
+      return const DetectedFileFormat(
+        kind: DocumentKind.image,
+        extension: '.jpg',
+        mimeType: 'image/jpeg',
+        label: 'JPEG Photo',
+      );
+    }
+    if (ct.contains('png')) {
+      return const DetectedFileFormat(
+        kind: DocumentKind.image,
+        extension: '.png',
+        mimeType: 'image/png',
+        label: 'PNG Image',
+      );
+    }
+    if (ct.contains('webp')) {
+      return const DetectedFileFormat(
+        kind: DocumentKind.image,
+        extension: '.webp',
+        mimeType: 'image/webp',
+        label: 'WebP Image',
+      );
+    }
+    if (ct.contains('gif')) {
+      return const DetectedFileFormat(
+        kind: DocumentKind.image,
+        extension: '.gif',
+        mimeType: 'image/gif',
+        label: 'GIF Image',
+      );
+    }
+    if (ct.startsWith('image/')) {
+      return DetectedFileFormat(
+        kind: DocumentKind.image,
+        extension: '.jpg',
+        mimeType: ct,
+        label: 'Image',
+      );
+    }
+    if (ct.contains('pdf')) {
+      return const DetectedFileFormat(
+        kind: DocumentKind.pdf,
+        extension: '.pdf',
+        mimeType: 'application/pdf',
+        label: 'PDF Document',
+      );
+    }
+    if (ct.contains('zip')) {
+      return const DetectedFileFormat(
+        kind: DocumentKind.zip,
+        extension: '.zip',
+        mimeType: 'application/zip',
+        label: 'ZIP Archive',
+      );
+    }
 
     final clean = (filename ?? '').toLowerCase();
     final dot = clean.lastIndexOf('.');
     if (dot != -1 && dot < clean.length - 1) {
-      return clean.substring(dot);
+      final ext = clean.substring(dot);
+      switch (ext) {
+        case '.jpg':
+        case '.jpeg':
+          return DetectedFileFormat(
+            kind: DocumentKind.image,
+            extension: ext,
+            mimeType: 'image/jpeg',
+            label: 'JPEG Photo',
+          );
+        case '.png':
+          return const DetectedFileFormat(
+            kind: DocumentKind.image,
+            extension: '.png',
+            mimeType: 'image/png',
+            label: 'PNG Image',
+          );
+        case '.webp':
+          return const DetectedFileFormat(
+            kind: DocumentKind.image,
+            extension: '.webp',
+            mimeType: 'image/webp',
+            label: 'WebP Image',
+          );
+        case '.gif':
+          return const DetectedFileFormat(
+            kind: DocumentKind.image,
+            extension: '.gif',
+            mimeType: 'image/gif',
+            label: 'GIF Image',
+          );
+        case '.pdf':
+          return const DetectedFileFormat(
+            kind: DocumentKind.pdf,
+            extension: '.pdf',
+            mimeType: 'application/pdf',
+            label: 'PDF Document',
+          );
+        case '.zip':
+          return const DetectedFileFormat(
+            kind: DocumentKind.zip,
+            extension: '.zip',
+            mimeType: 'application/zip',
+            label: 'ZIP Archive',
+          );
+        default:
+          return DetectedFileFormat(
+            kind: DocumentKind.other,
+            extension: ext,
+            mimeType: 'application/octet-stream',
+            label: 'File ($ext)',
+          );
+      }
     }
-    return '.pdf';
+    return const DetectedFileFormat(
+      kind: DocumentKind.other,
+      extension: '.bin',
+      mimeType: 'application/octet-stream',
+      label: 'Unknown File',
+    );
+  }
+
+  /// Detect the true file extension from magic bytes, Content-Type, or filename.
+  static String detectExtension(
+    Uint8List bytes, {
+    String? contentType,
+    String? filename,
+  }) {
+    return detectFormat(bytes, contentType: contentType, filename: filename).extension;
   }
 
   String _resolveSafeFilename(String filename, String detectedExt) {

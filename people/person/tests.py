@@ -621,6 +621,51 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
             404,
         )
 
+    def test_web_dashboard_preview_supports_all_sections_and_real_format_detection(self):
+        edu = Education.objects.create(
+            person=self.person1,
+            year_of_pass=date(2021, 6, 1),
+            board='cbse',
+            exam_passed='10',
+            roll_no='12345',
+            cgpa_perc='percentage',
+            scored='92',
+            marksheet=SimpleUploadedFile('tenth_marksheet.png', b'\x89PNG\r\n\x1a\npngdata', content_type='image/png'),
+        )
+        sp = Special.objects.create(
+            person=self.person1,
+            year_of_pass=date(2024, 6, 1),
+            exam_passed='sem4',
+            specialisation='CSE',
+            cgpa_perc='CGPA',
+            scored='8.7',
+            admit=SimpleUploadedFile('sem4_admit.pdf', b'%PDF-1.4 admit', content_type='application/pdf'),
+        )
+        misnamed = Identy.objects.create(
+            person=self.person1,
+            id_type='voter_id',
+            cert_no='VOT112233',
+            idcard=SimpleUploadedFile('voter_misnamed.pdf', b'\xff\xd8\xff\xe0jpegdata', content_type='application/pdf'),
+        )
+
+        self.client.force_login(self.user1)
+        home_resp = self.client.get(reverse('home'))
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertContains(home_resp, reverse('protected-document', args=['education', edu.pk, 'marksheet']))
+        self.assertContains(home_resp, reverse('protected-document', args=['special', sp.pk, 'admit']))
+        self.assertContains(home_resp, 'detectPreviewFormat')
+
+        # Web protected document endpoint sniffs real JPEG bytes even when stored as .pdf
+        doc_resp = self.client.get(reverse('protected-document', args=['identy', misnamed.pk, 'idcard']))
+        self.assertEqual(doc_resp.status_code, 200)
+        self.assertEqual(doc_resp['Content-Type'], 'image/jpeg')
+        self.assertEqual(doc_resp['X-Detected-Format'], 'image')
+
+        # move-document recognizes actual image format for Profile Photo option
+        move_resp = self.client.get(reverse('move-document', args=['identy', misnamed.pk, 'idcard']))
+        self.assertEqual(move_resp.status_code, 200)
+        self.assertContains(move_resp, 'Profile Photo')
+
 
 
 
