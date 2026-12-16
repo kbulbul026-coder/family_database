@@ -493,12 +493,15 @@
 {{ chart_data|json_script:"family-chart-payload" }}
 
 <div id="ftClassicSection" style="display:none;">
-<div class="d-flex flex-wrap gap-2 mb-2">
-  {% for p in accessible_people %}
-    <a href="{% url 'family-tree-person' p.id %}" class="btn btn-sm {% if p.id == person.id %}btn-primary{% else %}btn-outline-primary{% endif %}">
-      {{ p.name|default:p.django_username }}
-    </a>
-  {% endfor %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <label for="ftClassicMemberSelect" class="small fw-semibold mb-0">Focus Member:</label>
+  <select id="ftClassicMemberSelect" class="form-select form-select-sm" style="max-width:300px;" onchange="if (this.value) window.location.href = this.value;">
+    {% for p in accessible_people %}
+      <option value="{% url 'family-tree-person' p.id %}" {% if p.id == person.id %}selected{% endif %}>
+        {{ p.name|default:p.django_username }}{% if p.relation %} ({{ p.get_relation_display }}){% endif %}
+      </option>
+    {% endfor %}
+  </select>
 </div>
 <div class="ft-canvas mb-4">
   <div class="ft-tree">

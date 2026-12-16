@@ -152,38 +152,46 @@
 
   <div class="col-lg-7">
     <div class="fd-card h-100">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <strong>Family Members</strong>
-        <a href="{% url 'family-network' %}" class="btn btn-xs btn-outline-primary"><i class="fa fa-exchange"></i> Handover / Connect Login</a>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <strong><i class="fa fa-users text-primary"></i> Switch Family Member</strong>
+        <div class="d-flex flex-wrap gap-1">
+          <a href="{% url 'family-member-add' %}" class="btn btn-xs btn-success">+ Add Member</a>
+          <a href="{% url 'family-network' %}" class="btn btn-xs btn-outline-primary"><i class="fa fa-exchange"></i> Handover / Connect</a>
+        </div>
       </div>
-      <div class="d-flex flex-wrap gap-2 mt-2">
-        <a href="{% url 'home' %}" class="btn btn-sm btn-outline-dark">My Profile</a>
-        {% for member in managed_members %}
-          <a href="{% url 'person-detail' member.id %}" class="btn btn-sm {% if member.id == person.id %}btn-primary{% else %}btn-outline-primary{% endif %}">
-            {{ member.name|default:"Unnamed Member" }}{% if member.relation %} ({{ member.get_relation_display }}){% endif %}
-          </a>
-        {% endfor %}
-        <a href="{% url 'family-member-add' %}?relation=wife" class="btn btn-sm btn-outline-success">+ Add Wife</a>
-        <a href="{% url 'family-member-add' %}?relation=father" class="btn btn-sm btn-outline-success">+ Add Father</a>
-        <a href="{% url 'family-member-add' %}?relation=mother" class="btn btn-sm btn-outline-success">+ Add Mother</a>
-        <a href="{% url 'family-member-add' %}" class="btn btn-sm btn-success">+ Add Member</a>
-      </div>
-      {% if connected_members %}
-        <div class="mt-3 pt-2 border-top d-flex flex-wrap gap-2 align-items-center">
-          <span class="small text-muted fw-bold">Connected Accounts:</span>
+
+      <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+        <select class="form-select form-select-sm" aria-label="Switch family member" onchange="if (this.value) window.location.href = this.value;">
+          <option value="{% url 'home' %}" {% if person.django_username_id == user.id %}selected{% endif %}>My Profile ({{ user.username }})</option>
+          {% for member in managed_members %}
+            <option value="{% url 'person-detail' member.id %}" {% if member.id == person.id %}selected{% endif %}>
+              {{ member.name|default:"Unnamed Member" }}{% if member.relation %} ({{ member.get_relation_display }}){% endif %}
+            </option>
+          {% endfor %}
           {% for cm in connected_members %}
             {% if cm.can_view_docs %}
-              <a href="{% url 'person-detail' cm.person.id %}" class="btn btn-sm {% if cm.person.id == person.id %}btn-dark{% else %}btn-outline-dark{% endif %}">
-                {{ cm.person.name|default:cm.other_user.username }}{% if cm.relation_display %} ({{ cm.relation_display }}){% endif %}
-              </a>
+              <option value="{% url 'person-detail' cm.person.id %}" {% if cm.person.id == person.id %}selected{% endif %}>
+                {{ cm.person.name|default:cm.other_user.username }}{% if cm.relation_display %} ({{ cm.relation_display }}){% endif %} &mdash; @{{ cm.other_user.username }}
+              </option>
             {% else %}
-              <a href="{% url 'family-tree-person' cm.person.id %}" class="btn btn-sm btn-outline-secondary" title="Tree linked (documents private)">
-                {{ cm.person.name|default:cm.other_user.username }}{% if cm.relation_display %} ({{ cm.relation_display }}){% endif %} &bull; Tree Only
-              </a>
+              <option value="{% url 'family-tree-person' cm.person.id %}">
+                {{ cm.person.name|default:cm.other_user.username }}{% if cm.relation_display %} ({{ cm.relation_display }}){% endif %} (Tree Only)
+              </option>
             {% endif %}
           {% endfor %}
+        </select>
+      </div>
+
+      <details class="mt-2 small text-muted">
+        <summary style="cursor:pointer;">Quick add shortcuts (+ Wife / Father / Mother)</summary>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+          <a href="{% url 'home' %}" class="btn btn-xs btn-outline-dark">My Profile</a>
+          <a href="{% url 'family-member-add' %}?relation=wife" class="btn btn-xs btn-outline-success">+ Add Wife</a>
+          <a href="{% url 'family-member-add' %}?relation=husband" class="btn btn-xs btn-outline-success">+ Add Husband</a>
+          <a href="{% url 'family-member-add' %}?relation=father" class="btn btn-xs btn-outline-success">+ Add Father</a>
+          <a href="{% url 'family-member-add' %}?relation=mother" class="btn btn-xs btn-outline-success">+ Add Mother</a>
         </div>
-      {% endif %}
+      </details>
     </div>
   </div>
 </div>

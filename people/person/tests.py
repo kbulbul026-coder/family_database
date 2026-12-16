@@ -253,6 +253,7 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         self.assertIn('10th (Matric)', html)
         self.assertIn('CBSE', html)
         self.assertIn('Percentage (%)', html)
+        self.assertIn('Switch Family Member', html)
 
         detail_resp = self.client.get(reverse('person-detail', args=[self.person1.pk]))
         self.assertEqual(detail_resp.status_code, 200)
