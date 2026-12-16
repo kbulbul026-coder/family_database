@@ -769,4 +769,30 @@ class FamilyDigilockerApiTests(APITestCase):
             status.HTTP_204_NO_CONTENT,
         )
 
+    def test_api_family_tree_returns_co_parent_and_child_families_grandchildren(self):
+        self._auth_as('api_alice')
+        dad = Person.objects.create(name='Hira Lal', managed_by=self.user1, relation='father', gender='male')
+        mom = Person.objects.create(name='Sumitra', managed_by=self.user1, relation='mother', gender='female')
+        self.person1.father_person = dad
+        self.person1.mother_person = mom
+        self.person1.gender = 'male'
+        self.person1.save()
+
+        wife = Person.objects.create(name='Bulbul', managed_by=self.user1, relation='wife', gender='female', spouse=self.person1)
+        grandchild = Person.objects.create(
+            name='Vamika',
+            managed_by=self.user1,
+            relation='daughter',
+            gender='female',
+            father_person=self.person1,
+            mother_person=wife,
+        )
+
+        dad_tree = self.client.get(reverse('api_person_family_tree', args=[dad.pk]))
+        self.assertEqual(dad_tree.status_code, status.HTTP_200_OK)
+        self.assertEqual(dad_tree.data['spouse']['id'], mom.pk)
+        alice_cf = next(cf for cf in dad_tree.data['child_families'] if cf['person']['id'] == self.person1.pk)
+        self.assertEqual(alice_cf['spouse']['id'], wife.pk)
+        self.assertEqual([gc['id'] for gc in alice_cf['children']], [grandchild.pk])
+
 

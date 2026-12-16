@@ -578,7 +578,7 @@ def sync_person_relationships(user, person, *, previous_spouse_id=None):
 
 
 def _resolve_spouse_for_tree(accessible, person):
-    """Find the accessible spouse Person via direct link, reverse link, or wife/husband relation."""
+    """Find the accessible spouse Person via direct link, reverse link, co-parent link, or relation."""
     if person.spouse_id:
         direct = accessible.filter(pk=person.spouse_id).exclude(pk=person.pk).first()
         if direct is not None:
@@ -587,13 +587,52 @@ def _resolve_spouse_for_tree(accessible, person):
     if reverse is not None:
         return reverse
     if person.django_username_id:
-        return (
+        managed_spouse = (
             accessible.filter(managed_by_id=person.django_username_id, relation__in=['wife', 'husband'])
             .exclude(pk=person.pk)
             .first()
         )
+        if managed_spouse is not None:
+            return managed_spouse
     if person.relation in {'wife', 'husband'} and person.managed_by_id:
-        return accessible.filter(django_username_id=person.managed_by_id).exclude(pk=person.pk).first()
+        owner_spouse = accessible.filter(django_username_id=person.managed_by_id).exclude(pk=person.pk).first()
+        if owner_spouse is not None:
+            return owner_spouse
+
+    # Co-parent inference: if a child links both father_person and mother_person, resolve the co-parent.
+    co_mother_ids = list(
+        accessible.filter(
+            Q(father_person_id=person.pk) | Q(father__person_id=person.pk),
+            mother_person_id__isnull=False,
+        )
+        .exclude(mother_person_id=person.pk)
+        .values_list('mother_person_id', flat=True)
+    )
+    if co_mother_ids:
+        co_mother = accessible.filter(pk__in=co_mother_ids).first()
+        if co_mother is not None:
+            return co_mother
+    co_father_ids = list(
+        accessible.filter(
+            Q(mother_person_id=person.pk) | Q(mother__person_id=person.pk),
+            father_person_id__isnull=False,
+        )
+        .exclude(father_person_id=person.pk)
+        .values_list('father_person_id', flat=True)
+    )
+    if co_father_ids:
+        co_father = accessible.filter(pk__in=co_father_ids).first()
+        if co_father is not None:
+            return co_father
+
+    if person.managed_by_id and person.relation in {'father', 'mother'}:
+        pair_rel = 'mother' if person.relation == 'father' else 'father'
+        pair_candidates = list(
+            accessible.filter(managed_by_id=person.managed_by_id, relation=pair_rel)
+            .exclude(pk=person.pk)[:2]
+        )
+        if len(pair_candidates) == 1:
+            return pair_candidates[0]
     return None
 
 
@@ -623,8 +662,52 @@ def _resolve_parent_person_for_tree(accessible, person, role):
     return None
 
 
+def _resolve_children_for_person(user, visible, person, *, spouse=None, conn_map=None, tree_conn_map=None, exclude_ids=None):
+    """Resolve sorted direct children for `person` (and `spouse`) without cyclic or ancestor duplicates."""
+    excluded = set(exclude_ids or set()) | {person.pk}
+    if spouse is not None:
+        excluded.add(spouse.pk)
+
+    children_q = (
+        Q(father_person_id=person.pk)
+        | Q(mother_person_id=person.pk)
+        | Q(father__person_id=person.pk)
+        | Q(mother__person_id=person.pk)
+    )
+    if person.name:
+        children_q |= Q(father__name__iexact=person.name) | Q(mother__name__iexact=person.name)
+    if spouse is not None:
+        children_q |= (
+            Q(father_person_id=spouse.pk)
+            | Q(mother_person_id=spouse.pk)
+            | Q(father__person_id=spouse.pk)
+            | Q(mother__person_id=spouse.pk)
+        )
+        if spouse.name:
+            children_q |= Q(father__name__iexact=spouse.name) | Q(mother__name__iexact=spouse.name)
+    if person.django_username_id:
+        children_q |= Q(managed_by_id=person.django_username_id, relation__in=['son', 'daughter'])
+    if spouse is not None and spouse.django_username_id:
+        children_q |= Q(managed_by_id=spouse.django_username_id, relation__in=['son', 'daughter'])
+
+    children_list = list(visible.filter(children_q).exclude(pk__in=excluded).distinct())
+    seen_child = {c.pk for c in children_list}
+    if person.django_username_id == user.id:
+        for map_src in (conn_map or {}, tree_conn_map or {}):
+            for meta in map_src.values():
+                other_p = meta.get('person')
+                if not other_p or other_p.pk in seen_child or other_p.pk in excluded:
+                    continue
+                if meta.get('relation') in {'son', 'daughter'}:
+                    children_list.append(other_p)
+                    seen_child.add(other_p.pk)
+
+    children_list.sort(key=lambda c: ((c.name or '').lower(), c.pk))
+    return children_list
+
+
 def get_family_tree_data(user, person):
-    """Return spouse, parent profiles, convertible parent records, siblings, and related children."""
+    """Return spouse, parent profiles, convertible parent records, siblings, children, and child subtrees."""
     visible = tree_visible_people_qs(user)
     conn_map = get_connection_metadata_map(user)
     tree_conn_map = get_connected_tree_owner_map(user)
@@ -650,6 +733,65 @@ def get_family_tree_data(user, person):
     spouse_father_person = _resolve_parent_person_for_tree(visible, spouse, 'father') if spouse else None
     spouse_mother_person = _resolve_parent_person_for_tree(visible, spouse, 'mother') if spouse else None
 
+    grandparents = {
+        'paternal_grandfather': _resolve_parent_person_for_tree(visible, father_person, 'father') if father_person else None,
+        'paternal_grandmother': _resolve_parent_person_for_tree(visible, father_person, 'mother') if father_person else None,
+        'maternal_grandfather': _resolve_parent_person_for_tree(visible, mother_person, 'father') if mother_person else None,
+        'maternal_grandmother': _resolve_parent_person_for_tree(visible, mother_person, 'mother') if mother_person else None,
+    }
+
+    ancestor_and_focus_ids = {
+        p_obj.pk
+        for p_obj in [
+            person,
+            spouse,
+            father_person,
+            mother_person,
+            spouse_father_person,
+            spouse_mother_person,
+            *grandparents.values(),
+        ]
+        if p_obj is not None
+    }
+
+    children_list = _resolve_children_for_person(
+        user,
+        visible,
+        person,
+        spouse=spouse,
+        conn_map=conn_map,
+        tree_conn_map=tree_conn_map,
+        exclude_ids=ancestor_and_focus_ids,
+    )
+    child_ids = {c.pk for c in children_list}
+
+    child_families = []
+    used_grandchild_ids = set(ancestor_and_focus_ids) | child_ids
+    for child in children_list:
+        c_spouse = _resolve_spouse_for_tree(visible, child)
+        if c_spouse is not None and c_spouse.pk in used_grandchild_ids:
+            c_spouse = None
+        c_exclude = set(used_grandchild_ids)
+        if c_spouse is not None:
+            c_exclude.add(c_spouse.pk)
+        c_children = _resolve_children_for_person(
+            user,
+            visible,
+            child,
+            spouse=c_spouse,
+            conn_map=conn_map,
+            tree_conn_map=tree_conn_map,
+            exclude_ids=c_exclude,
+        )
+        used_grandchild_ids.update(gc.pk for gc in c_children)
+        child_families.append(
+            {
+                'person': child,
+                'spouse': c_spouse,
+                'children': c_children,
+            }
+        )
+
     siblings_q = Q()
     if person.father_person_id:
         siblings_q |= Q(father_person_id=person.father_person_id)
@@ -659,48 +801,26 @@ def get_family_tree_data(user, person):
         siblings_q |= Q(father_id=person.father_id)
     if person.mother_id:
         siblings_q |= Q(mother_id=person.mother_id)
+    if person.django_username_id:
+        siblings_q |= Q(managed_by_id=person.django_username_id, relation__in=['brother', 'sister'])
 
+    sib_exclude = set(ancestor_and_focus_ids) | child_ids
     siblings_list = (
-        list(visible.filter(siblings_q).exclude(pk=person.pk).distinct())
+        list(visible.filter(siblings_q).exclude(pk__in=sib_exclude).distinct())
         if siblings_q
         else []
     )
     if person.django_username_id == user.id:
         seen_sib = {s.pk for s in siblings_list}
-        for meta in conn_map.values():
-            if meta['relation'] in {'brother', 'sister'} and meta['person'].pk not in seen_sib and meta['person'].pk != person.pk:
-                siblings_list.append(meta['person'])
-                seen_sib.add(meta['person'].pk)
-
-    children_q = (
-        Q(father_person_id=person.pk)
-        | Q(mother_person_id=person.pk)
-        | Q(father__person_id=person.pk)
-        | Q(mother__person_id=person.pk)
-    )
-    if person.name:
-        children_q |= Q(father__name__iexact=person.name) | Q(mother__name__iexact=person.name)
-    if spouse:
-        children_q |= (
-            Q(father_person_id=spouse.pk)
-            | Q(mother_person_id=spouse.pk)
-            | Q(father__person_id=spouse.pk)
-            | Q(mother__person_id=spouse.pk)
-        )
-        if spouse.name:
-            children_q |= Q(father__name__iexact=spouse.name) | Q(mother__name__iexact=spouse.name)
-    if person.django_username_id:
-        children_q |= Q(managed_by_id=person.django_username_id, relation__in=['son', 'daughter'])
-    if spouse and spouse.django_username_id:
-        children_q |= Q(managed_by_id=spouse.django_username_id, relation__in=['son', 'daughter'])
-
-    children_list = list(visible.filter(children_q).exclude(pk=person.pk).distinct())
-    if person.django_username_id == user.id:
-        seen_child = {c.pk for c in children_list}
-        for meta in conn_map.values():
-            if meta['relation'] in {'son', 'daughter'} and meta['person'].pk not in seen_child and meta['person'].pk != person.pk:
-                children_list.append(meta['person'])
-                seen_child.add(meta['person'].pk)
+        for map_src in (conn_map, tree_conn_map):
+            for meta in map_src.values():
+                other_p = meta.get('person')
+                if not other_p or other_p.pk in seen_sib or other_p.pk in sib_exclude:
+                    continue
+                if meta.get('relation') in {'brother', 'sister'}:
+                    siblings_list.append(other_p)
+                    seen_sib.add(other_p.pk)
+    siblings_list.sort(key=lambda s: ((s.name or '').lower(), s.pk))
 
     unlinked_parents = (
         Parent.objects.filter(person__isnull=True)
@@ -710,13 +830,6 @@ def get_family_tree_data(user, person):
         .distinct()
         .order_by('name')
     )
-
-    grandparents = {
-        'paternal_grandfather': _resolve_parent_person_for_tree(visible, father_person, 'father') if father_person else None,
-        'paternal_grandmother': _resolve_parent_person_for_tree(visible, father_person, 'mother') if father_person else None,
-        'maternal_grandfather': _resolve_parent_person_for_tree(visible, mother_person, 'father') if mother_person else None,
-        'maternal_grandmother': _resolve_parent_person_for_tree(visible, mother_person, 'mother') if mother_person else None,
-    }
     viewable_doc_ids = set(doc_viewable_people_qs(user).values_list('pk', flat=True))
     editable_ids = set(accessible_people_qs(user).values_list('pk', flat=True))
     relation_overrides = {
@@ -744,6 +857,7 @@ def get_family_tree_data(user, person):
         'unlinked_parents': unlinked_parents,
         'siblings': siblings_list,
         'children': children_list,
+        'child_families': child_families,
         'accessible_people': visible.order_by('name', 'id'),
         'connection_map': tree_conn_map,
         'connected_owner_usernames': connected_owner_usernames,

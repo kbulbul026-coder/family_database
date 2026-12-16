@@ -450,28 +450,105 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     );
   }
 
+  Widget _coupleGroupBox(String tag, Widget child) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.75),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.blueGrey.shade300),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              tag.toUpperCase(),
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.7,
+                color: Colors.blueGrey.shade700,
+              ),
+            ),
+          ),
+          child,
+        ],
+      ),
+    );
+  }
+
   Widget _branchRow(List<Widget> items) {
     if (items.isEmpty) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < items.length; i++)
+          IntrinsicWidth(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: 18,
+                  width: double.infinity,
+                  child: CustomPaint(
+                    painter: _BranchItemConnectorPainter(
+                      isFirst: i == 0,
+                      isLast: i == items.length - 1,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                  child: items[i],
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildChildSubtree(ChildFamily cf) {
+    final childCard = cf.spouse != null
+        ? _coupleGroupBox(
+            cf.children.isNotEmpty ? 'Parents' : 'Couple',
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _personTreeNode(
+                  cf.person,
+                  roleLabel: cf.person.relationDisplay.isNotEmpty ? cf.person.relationDisplay : 'Child',
+                ),
+                _marriageBridge(),
+                _personTreeNode(cf.spouse!, roleLabel: 'Spouse'),
+              ],
+            ),
+          )
+        : _personTreeNode(
+            cf.person,
+            roleLabel: cf.person.relationDisplay.isNotEmpty ? cf.person.relationDisplay : 'Child',
+          );
+
+    if (cf.children.isEmpty) return childCard;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (items.length > 1)
-          SizedBox(
-            height: 18,
-            width: items.length * 172.0,
-            child: CustomPaint(painter: _TreeBranchPainter(count: items.length)),
-          )
-        else
-          _verticalStem(height: 16),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < items.length; i++) ...[
-              if (i > 0) const SizedBox(width: 14),
-              items[i],
-            ],
-          ],
+        childCard,
+        _verticalStem(height: 18),
+        _tierHeader('Children (${cf.children.length})'),
+        _branchRow(
+          cf.children
+              .map(
+                (gc) => _personTreeNode(
+                  gc,
+                  roleLabel: gc.relationDisplay.isNotEmpty ? gc.relationDisplay : 'Grandchild',
+                ),
+              )
+              .toList(),
         ),
       ],
     );
@@ -500,23 +577,53 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
     final mgf = tree.grandparents['maternal_grandfather'];
     final mgm = tree.grandparents['maternal_grandmother'];
     final hasGrandparents = pgf != null || pgm != null || mgf != null || mgm != null;
+    final childFamilies = tree.childFamilies.isNotEmpty
+        ? tree.childFamilies
+        : tree.children.map((c) => ChildFamily(person: c)).toList();
+
+    final focusCoupleWidget = tree.spouse != null
+        ? _coupleGroupBox(
+            childFamilies.isNotEmpty ? 'Parents & Selected' : 'Selected Couple',
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _personTreeNode(p, isFocus: true),
+                _marriageBridge(),
+                _personTreeNode(tree.spouse!, roleLabel: 'Spouse'),
+              ],
+            ),
+          )
+        : _personTreeNode(p, isFocus: true);
+
+    final focusSubtree = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        focusCoupleWidget,
+        _verticalStem(height: 18),
+        _tierHeader(
+          'Children of ${p.name.isNotEmpty ? p.name : "Member"}'
+          '${tree.spouse != null && tree.spouse!.name.isNotEmpty ? " & ${tree.spouse!.name}" : ""} (${childFamilies.length})',
+        ),
+        if (childFamilies.isEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.blueGrey.shade200),
+            ),
+            child: Text(
+              'No children linked yet',
+              style: TextStyle(fontSize: 11.5, color: Colors.blueGrey.shade600),
+            ),
+          )
+        else
+          _branchRow(childFamilies.map(_buildChildSubtree).toList()),
+      ],
+    );
 
     final currentGenItems = <Widget>[
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _personTreeNode(p, isFocus: true),
-          _marriageBridge(),
-          if (tree.spouse != null)
-            _personTreeNode(tree.spouse!, roleLabel: 'Spouse')
-          else
-            _placeholderTreeNode(
-              role: 'Spouse',
-              title: 'No spouse linked',
-              male: p.gender == 'female',
-            ),
-        ],
-      ),
+      focusSubtree,
       for (final sib in tree.siblings)
         _personTreeNode(sib, roleLabel: sib.relationDisplay.isNotEmpty ? sib.relationDisplay : 'Sibling'),
     ];
@@ -584,86 +691,102 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (hasGrandparents) ...[
-                    _tierHeader('Grandparents'),
+                    _tierHeader('Grandparents (Dadaji / Nanaji)'),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (pgf != null || pgm != null) ...[
-                          if (pgf != null) _personTreeNode(pgf, roleLabel: 'Paternal GF'),
-                          if (pgf != null && pgm != null) _marriageBridge(),
-                          if (pgm != null) _personTreeNode(pgm, roleLabel: 'Paternal GM'),
-                        ],
+                        if (pgf != null || pgm != null)
+                          _coupleGroupBox(
+                            'Paternal',
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (pgf != null) _personTreeNode(pgf, roleLabel: 'Paternal GF'),
+                                if (pgf != null && pgm != null) _marriageBridge(),
+                                if (pgm != null) _personTreeNode(pgm, roleLabel: 'Paternal GM'),
+                              ],
+                            ),
+                          ),
                         if ((pgf != null || pgm != null) && (mgf != null || mgm != null))
-                          const SizedBox(width: 24),
-                        if (mgf != null || mgm != null) ...[
-                          if (mgf != null) _personTreeNode(mgf, roleLabel: 'Maternal GF'),
-                          if (mgf != null && mgm != null) _marriageBridge(),
-                          if (mgm != null) _personTreeNode(mgm, roleLabel: 'Maternal GM'),
-                        ],
+                          const SizedBox(width: 20),
+                        if (mgf != null || mgm != null)
+                          _coupleGroupBox(
+                            'Maternal',
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (mgf != null) _personTreeNode(mgf, roleLabel: 'Maternal GF'),
+                                if (mgf != null && mgm != null) _marriageBridge(),
+                                if (mgm != null) _personTreeNode(mgm, roleLabel: 'Maternal GM'),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                     _verticalStem(),
                   ],
-                  _tierHeader(
-                    (tree.spouseFatherPerson != null || tree.spouseMotherPerson != null)
-                        ? "Parents & Spouse's Parents"
-                        : 'Parents',
-                  ),
                   Row(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      if (tree.fatherPerson != null)
-                        _personTreeNode(tree.fatherPerson!, roleLabel: 'Father')
-                      else
-                        _placeholderTreeNode(
-                          role: 'Father',
-                          title: p.fatherDisplay.isNotEmpty ? p.fatherDisplay : 'Not set',
-                          male: true,
-                          convertibleParent: tree.fatherParent,
-                          convertRelation: 'father',
-                        ),
-                      _marriageBridge(),
-                      if (tree.motherPerson != null)
-                        _personTreeNode(tree.motherPerson!, roleLabel: 'Mother')
-                      else
-                        _placeholderTreeNode(
-                          role: 'Mother',
-                          title: p.motherDisplay.isNotEmpty ? p.motherDisplay : 'Not set',
-                          male: false,
-                          convertibleParent: tree.motherParent,
-                          convertRelation: 'mother',
-                        ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _coupleGroupBox(
+                            'Parents (Maa - Baap)',
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (tree.fatherPerson != null)
+                                  _personTreeNode(tree.fatherPerson!, roleLabel: 'Father')
+                                else
+                                  _placeholderTreeNode(
+                                    role: 'Father',
+                                    title: p.fatherDisplay.isNotEmpty ? p.fatherDisplay : 'Not set',
+                                    male: true,
+                                    convertibleParent: tree.fatherParent,
+                                    convertRelation: 'father',
+                                  ),
+                                _marriageBridge(),
+                                if (tree.motherPerson != null)
+                                  _personTreeNode(tree.motherPerson!, roleLabel: 'Mother')
+                                else
+                                  _placeholderTreeNode(
+                                    role: 'Mother',
+                                    title: p.motherDisplay.isNotEmpty ? p.motherDisplay : 'Not set',
+                                    male: false,
+                                    convertibleParent: tree.motherParent,
+                                    convertRelation: 'mother',
+                                  ),
+                              ],
+                            ),
+                          ),
+                          _verticalStem(height: 18),
+                        ],
+                      ),
                       if (tree.spouseFatherPerson != null || tree.spouseMotherPerson != null) ...[
                         const SizedBox(width: 22),
-                        if (tree.spouseFatherPerson != null)
-                          _personTreeNode(tree.spouseFatherPerson!, roleLabel: 'Spouse Father'),
-                        if (tree.spouseFatherPerson != null && tree.spouseMotherPerson != null)
-                          _marriageBridge(),
-                        if (tree.spouseMotherPerson != null)
-                          _personTreeNode(tree.spouseMotherPerson!, roleLabel: 'Spouse Mother'),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 18),
+                          child: _coupleGroupBox(
+                            "Spouse's Parents (In-Laws)",
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (tree.spouseFatherPerson != null)
+                                  _personTreeNode(tree.spouseFatherPerson!, roleLabel: 'Spouse Father'),
+                                if (tree.spouseFatherPerson != null && tree.spouseMotherPerson != null)
+                                  _marriageBridge(),
+                                if (tree.spouseMotherPerson != null)
+                                  _personTreeNode(tree.spouseMotherPerson!, roleLabel: 'Spouse Mother'),
+                              ],
+                            ),
+                          ),
+                        ),
                       ],
                     ],
                   ),
-                  _verticalStem(),
-                  _tierHeader('Selected Member, Spouse & Siblings'),
                   _branchRow(currentGenItems),
-                  _verticalStem(),
-                  _tierHeader('Children (${tree.children.length})'),
-                  if (tree.children.isEmpty)
-                    _placeholderTreeNode(
-                      role: 'Children',
-                      title: 'No children linked yet',
-                      male: true,
-                    )
-                  else
-                    _branchRow(
-                      tree.children
-                          .map((c) => _personTreeNode(
-                                c,
-                                roleLabel: c.relationDisplay.isNotEmpty ? c.relationDisplay : 'Child',
-                              ))
-                          .toList(),
-                    ),
                 ],
               ),
             ),
@@ -695,10 +818,11 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
   }
 }
 
-class _TreeBranchPainter extends CustomPainter {
-  final int count;
+class _BranchItemConnectorPainter extends CustomPainter {
+  final bool isFirst;
+  final bool isLast;
 
-  _TreeBranchPainter({required this.count});
+  _BranchItemConnectorPainter({required this.isFirst, required this.isLast});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -707,20 +831,17 @@ class _TreeBranchPainter extends CustomPainter {
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
 
-    final midY = size.height / 2;
-    canvas.drawLine(Offset(size.width / 2, 0), Offset(size.width / 2, midY), paint);
-
-    if (count > 1) {
-      final firstX = size.width / (count * 2);
-      final lastX = size.width - firstX;
-      canvas.drawLine(Offset(firstX, midY), Offset(lastX, midY), paint);
-      for (var i = 0; i < count; i++) {
-        final x = firstX + (i * (lastX - firstX) / (count - 1));
-        canvas.drawLine(Offset(x, midY), Offset(x, size.height), paint);
-      }
+    final midX = size.width / 2;
+    canvas.drawLine(Offset(midX, 0), Offset(midX, size.height), paint);
+    if (!isFirst) {
+      canvas.drawLine(Offset(0, 1), Offset(midX, 1), paint);
+    }
+    if (!isLast) {
+      canvas.drawLine(Offset(midX, 1), Offset(size.width, 1), paint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _TreeBranchPainter oldDelegate) => oldDelegate.count != count;
+  bool shouldRepaint(covariant _BranchItemConnectorPainter oldDelegate) =>
+      oldDelegate.isFirst != isFirst || oldDelegate.isLast != isLast;
 }

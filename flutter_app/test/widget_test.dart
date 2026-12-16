@@ -499,5 +499,30 @@ void main() {
     });
     expect(importedSummary.imported.first.personName, 'Karan');
     expect(importedSummary.availableToImport.first.ownerUsername, 'meera');
+
+    final treeData = FamilyTreeData.fromJson(const {
+      'person': {'id': 1, 'name': 'Hira Lal', 'gender': 'male'},
+      'spouse': {'id': 2, 'name': 'Sumitra', 'gender': 'female'},
+      'siblings': [],
+      'children': [
+        {'id': 3, 'name': 'Paresh', 'gender': 'male'},
+      ],
+      'child_families': [
+        {
+          'person': {'id': 3, 'name': 'Paresh', 'gender': 'male'},
+          'spouse': {'id': 4, 'name': 'Bulbul', 'gender': 'female'},
+          'children': [
+            {'id': 5, 'name': 'Vamika', 'gender': 'female'},
+          ],
+        }
+      ],
+      'accessible_people': [
+        {'id': 1, 'name': 'Hira Lal', 'gender': 'male'},
+        {'id': 3, 'name': 'Paresh', 'gender': 'male'},
+      ],
+    });
+    expect(treeData.childFamilies.length, 1);
+    expect(treeData.childFamilies.first.spouse?.name, 'Bulbul');
+    expect(treeData.childFamilies.first.children.first.name, 'Vamika');
   });
 }

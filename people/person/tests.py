@@ -979,6 +979,51 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         self.person1.refresh_from_db()
         self.assertEqual(self.person1.name, 'Alice Updated')
 
+    def test_family_tree_places_children_under_parents_and_renders_grandchildren(self):
+        dadaji = Person.objects.create(name='Hira Lal', managed_by=self.user1, relation='father', gender='male')
+        dadi = Person.objects.create(name='Sumitra', managed_by=self.user1, relation='mother', gender='female')
+        self.person1.gender = 'male'
+        self.person1.father_person = dadaji
+        self.person1.mother_person = dadi
+        self.person1.save()
+
+        wife = Person.objects.create(name='Priya', managed_by=self.user1, relation='wife', gender='female', spouse=self.person1)
+        sib = Person.objects.create(
+            name='Rohan',
+            managed_by=self.user1,
+            relation='brother',
+            gender='male',
+            father_person=dadaji,
+            mother_person=dadi,
+        )
+        child = Person.objects.create(
+            name='Vamika',
+            managed_by=self.user1,
+            relation='daughter',
+            gender='female',
+            father_person=self.person1,
+            mother_person=wife,
+        )
+
+        self.client.force_login(self.user1)
+
+        # 1. Focusing on middle generation nests Child under Alice & Priya inside .ft-subtree, separate from sibling
+        alice_tree = self.client.get(reverse('family-tree'))
+        self.assertEqual(alice_tree.status_code, 200)
+        self.assertContains(alice_tree, 'Parents (Maa - Baap)')
+        self.assertContains(alice_tree, 'Children of Alice')
+        self.assertContains(alice_tree, child.name)
+        self.assertContains(alice_tree, sib.name)
+        self.assertNotContains(alice_tree, 'No spouse linked')
+
+        # 2. Focusing on Dadaji auto-resolves co-parent Dadi as spouse and displays Grandchild Vamika under Alice & Priya
+        dadaji_tree = self.client.get(reverse('family-tree-person', args=[dadaji.pk]))
+        self.assertEqual(dadaji_tree.status_code, 200)
+        self.assertContains(dadaji_tree, dadi.name)
+        self.assertContains(dadaji_tree, self.person1.name)
+        self.assertContains(dadaji_tree, wife.name)
+        self.assertContains(dadaji_tree, child.name)
+
 
 
 

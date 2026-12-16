@@ -287,6 +287,14 @@ class FamilyTreeAPIView(APIView):
                 ],
                 'siblings': PersonSerializer(data['siblings'], many=True, context=ser_ctx).data,
                 'children': PersonSerializer(data['children'], many=True, context=ser_ctx).data,
+                'child_families': [
+                    {
+                        'person': PersonSerializer(cf['person'], context=ser_ctx).data,
+                        'spouse': PersonSerializer(cf['spouse'], context=ser_ctx).data if cf['spouse'] else None,
+                        'children': PersonSerializer(cf['children'], many=True, context=ser_ctx).data,
+                    }
+                    for cf in data['child_families']
+                ],
                 'accessible_people': PersonSerializer(data['accessible_people'], many=True, context=ser_ctx).data,
             }
         )

@@ -597,6 +597,28 @@ class ParentRef {
       );
 }
 
+class ChildFamily {
+  final PersonModel person;
+  final PersonModel? spouse;
+  final List<PersonModel> children;
+
+  const ChildFamily({
+    required this.person,
+    this.spouse,
+    this.children = const [],
+  });
+
+  factory ChildFamily.fromJson(Map<String, dynamic> json) => ChildFamily(
+        person: PersonModel.fromJson(json['person'] as Map<String, dynamic>),
+        spouse: json['spouse'] is Map<String, dynamic>
+            ? PersonModel.fromJson(json['spouse'] as Map<String, dynamic>)
+            : null,
+        children: (json['children'] as List<dynamic>? ?? [])
+            .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
 class FamilyTreeData {
   final PersonModel person;
   final PersonModel? spouse;
@@ -611,6 +633,7 @@ class FamilyTreeData {
   final List<ParentRef> unlinkedParents;
   final List<PersonModel> siblings;
   final List<PersonModel> children;
+  final List<ChildFamily> childFamilies;
   final List<PersonModel> accessiblePeople;
 
   const FamilyTreeData({
@@ -627,6 +650,7 @@ class FamilyTreeData {
     this.unlinkedParents = const [],
     required this.siblings,
     required this.children,
+    this.childFamilies = const [],
     required this.accessiblePeople,
   });
 
@@ -638,6 +662,14 @@ class FamilyTreeData {
         gp[key] = value is Map<String, dynamic> ? PersonModel.fromJson(value) : null;
       });
     }
+    final children = (json['children'] as List<dynamic>? ?? [])
+        .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+    final rawChildFamilies = json['child_families'] as List<dynamic>?;
+    final childFamilies = rawChildFamilies != null
+        ? rawChildFamilies.map((e) => ChildFamily.fromJson(e as Map<String, dynamic>)).toList()
+        : children.map((c) => ChildFamily(person: c)).toList();
+
     return FamilyTreeData(
       person: PersonModel.fromJson(json['person'] as Map<String, dynamic>),
       spouse: json['spouse'] is Map<String, dynamic>
@@ -669,9 +701,8 @@ class FamilyTreeData {
       siblings: (json['siblings'] as List<dynamic>? ?? [])
           .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
           .toList(),
-      children: (json['children'] as List<dynamic>? ?? [])
-          .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
-          .toList(),
+      children: children,
+      childFamilies: childFamilies,
       accessiblePeople: (json['accessible_people'] as List<dynamic>? ?? [])
           .map((e) => PersonModel.fromJson(e as Map<String, dynamic>))
           .toList(),
