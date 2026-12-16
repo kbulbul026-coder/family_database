@@ -524,5 +524,37 @@ void main() {
     expect(treeData.childFamilies.length, 1);
     expect(treeData.childFamilies.first.spouse?.name, 'Bulbul');
     expect(treeData.childFamilies.first.children.first.name, 'Vamika');
+
+    final chartData = FamilyChartData.fromJson(const {
+      'main_id': '3',
+      'spouse_id': '4',
+      'nodes': [
+        {
+          'id': '3',
+          'name': 'Paresh',
+          'gender': 'male',
+          'fid': '1',
+          'mid': '2',
+          'pids': ['4'],
+          'photo_url': '/api/documents/person/3/image/',
+          'birth_year': '1992',
+          'side': 'self',
+        },
+        {
+          'id': 'parent_9',
+          'name': 'Ramesh',
+          'gender': 'male',
+          'is_virtual_parent': true,
+          'parent_record_id': 9,
+          'side': 'husband_side',
+        }
+      ],
+    });
+    expect(chartData.mainId, '3');
+    expect(chartData.nodes.first.fid, '1');
+    expect(chartData.nodes.first.pids, ['4']);
+    expect(chartData.nodes.first.numericPersonId, 3);
+    expect(chartData.nodes.last.isVirtualParent, isTrue);
+    expect(chartData.nodes.last.numericPersonId, isNull);
   });
 }

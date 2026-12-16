@@ -40,6 +40,7 @@ from .services import (
     doc_viewable_people_qs,
     get_connected_tree_owner_map,
     get_connection_metadata_map,
+    get_family_chart_data,
     get_family_tree_data,
     get_owned_object_or_404 as _get_owned_object_or_404,
     get_user_person as _get_user_person,
@@ -589,7 +590,9 @@ def family_tree(request, pk=None):
     else:
         person = _get_user_person(request.user)
 
-    return render(request, 'person/family_tree.html', get_family_tree_data(request.user, person))
+    context = get_family_tree_data(request.user, person)
+    context['chart_data'] = get_family_chart_data(request.user, person, request=request, use_api_urls=False)
+    return render(request, 'person/family_tree.html', context)
 
 
 @login_required

@@ -1,7 +1,137 @@
 {% extends "base_generic.html" %}
+{% load static %}
 {% block title %}<title>Family Tree - Family Digilocker</title>{% endblock %}
 {% block content %}
+<link rel="stylesheet" href="{% static 'vendor/family-chart/family-chart.css' %}">
 <style>
+.ft-butterfly-shell {
+  background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.ft-butterfly-toolbar {
+  background: #ffffff;
+  border-bottom: 1px solid #dbe4f0;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#FamilyChart.f3 {
+  width: 100%;
+  height: 580px;
+  min-height: 440px;
+  background: radial-gradient(circle at top, #ffffff 0%, #f1f5f9 100%);
+  color: #0f172a;
+  --female-color: #fdf2f8;
+  --male-color: #eff6ff;
+  --genderless-color: #f8fafc;
+  --background-color: #f8fafc;
+  --text-color: #0f172a;
+}
+#FamilyChart.f3 svg.main_svg path.link {
+  stroke: #64748b !important;
+  stroke-width: 2px !important;
+}
+.ft-f3-card {
+  width: 218px;
+  background: #ffffff;
+  border-radius: 12px;
+  border: 2px solid #cbd5e1;
+  border-left-width: 6px;
+  padding: 8px 10px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+  color: #0f172a;
+  font-family: system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+.ft-f3-card:hover {
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.15);
+}
+.ft-f3-card.side-husband_side { border-left-color: #2563eb; border-color: #93c5fd; border-left-width: 6px; background: linear-gradient(180deg, #eff6ff 0%, #ffffff 48%); }
+.ft-f3-card.side-wife_side { border-left-color: #db2777; border-color: #f9a8d4; border-left-width: 6px; background: linear-gradient(180deg, #fdf2f8 0%, #ffffff 48%); }
+.ft-f3-card.side-descendant { border-left-color: #059669; border-color: #6ee7b7; border-left-width: 6px; background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 48%); }
+.ft-f3-card.side-spouse { border-left-color: #ec4899; border-color: #f472b6; border-left-width: 6px; }
+.ft-f3-card.side-self, .card-main .ft-f3-card {
+  border-color: #f59e0b !important;
+  border-left-width: 6px !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.45), 0 8px 18px rgba(15, 23, 42, 0.14);
+}
+.ft-f3-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ft-f3-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 2px solid #cbd5e1;
+  background: #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 15px;
+  color: #1e293b;
+}
+.ft-f3-info {
+  min-width: 0;
+  flex: 1;
+}
+.ft-f3-name {
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ft-f3-meta {
+  font-size: 11px;
+  color: #475569;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ft-f3-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.ft-f3-pill {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #1e293b;
+}
+.ft-f3-pill.male { background: #dbeafe; color: #1d4ed8; }
+.ft-f3-pill.female { background: #fce7f3; color: #be185d; }
+.ft-f3-pill.side-husband_side { background: #2563eb; color: #fff; }
+.ft-f3-pill.side-wife_side { background: #db2777; color: #fff; }
+.ft-f3-pill.side-descendant { background: #059669; color: #fff; }
+.ft-f3-pill.side-self { background: #d97706; color: #fff; }
+.ft-f3-pill.side-spouse { background: #be185d; color: #fff; }
+.ft-selected-bar {
+  background: #ffffff;
+  border-top: 1px solid #dbe4f0;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 .ft-canvas {
   background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
   border: 1px solid #dbe4f0;
@@ -290,23 +420,86 @@
 
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
   <div>
-    <h2 class="mb-0">Visual Family Tree: {{ person.name|default:person.django_username }}</h2>
-    <div class="small text-muted">
-      <span class="badge bg-primary">&#9794; Male</span>
-      <span class="badge" style="background:#d63384;color:#fff;">&#9792; Female</span>
-      <span class="badge bg-warning text-dark">Highlighted = Selected Member</span>
+    <h2 class="mb-0">Visual Extended Family Tree: {{ person.name|default:person.django_username }}</h2>
+    <div class="small text-muted d-flex flex-wrap gap-1 mt-1">
+      <span class="badge" style="background:#2563eb;color:#fff;">Husband Side</span>
+      <span class="badge" style="background:#db2777;color:#fff;">Wife Side</span>
+      <span class="badge" style="background:#059669;color:#fff;">Descendants (Children)</span>
+      <span class="badge bg-warning text-dark">Highlighted = Selected Center</span>
     </div>
   </div>
-  <div class="d-flex flex-wrap gap-2">
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Tree layout mode">
+      <button type="button" class="btn btn-primary" id="btnModeButterfly" onclick="setTreeViewMode('butterfly')">
+        <i class="fa fa-sitemap"></i> Butterfly Graph
+      </button>
+      <button type="button" class="btn btn-outline-primary" id="btnModeClassic" onclick="setTreeViewMode('classic')">
+        <i class="fa fa-th-list"></i> Classic Tier View
+      </button>
+    </div>
     <a href="{% url 'family-network' %}" class="btn btn-sm btn-outline-success"><i class="fa fa-exchange"></i> Handover / Connect Login</a>
-    {% for p in accessible_people %}
-      <a href="{% url 'family-tree-person' p.id %}" class="btn btn-sm {% if p.id == person.id %}btn-primary{% else %}btn-outline-primary{% endif %}">
-        {{ p.name|default:p.django_username }}
-      </a>
-    {% endfor %}
   </div>
 </div>
 
+<div id="ftButterflySection" class="ft-butterfly-shell mb-4">
+  <div class="ft-butterfly-toolbar">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <input type="search" id="ftSearchInput" list="ftMemberSearchList" class="form-control form-control-sm" style="width:220px;" placeholder="Search member to jump...">
+      <datalist id="ftMemberSearchList"></datalist>
+      <button type="button" class="btn btn-sm btn-outline-dark" id="btnJumpSearch"><i class="fa fa-crosshairs"></i> Jump</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="btnFitChart"><i class="fa fa-arrows-alt"></i> Fit Screen</button>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2 small">
+      <label class="mb-0 fw-semibold">Ancestors:</label>
+      <select id="ftAncestryDepth" class="form-select form-select-sm" style="width:auto;">
+        <option value="1">1 gen</option>
+        <option value="2" selected>2 gens</option>
+        <option value="3">3 gens</option>
+        <option value="all">All</option>
+      </select>
+      <label class="mb-0 fw-semibold ms-1">Descendants:</label>
+      <select id="ftProgenyDepth" class="form-select form-select-sm" style="width:auto;">
+        <option value="1">1 gen</option>
+        <option value="2" selected>2 gens</option>
+        <option value="3">3 gens</option>
+        <option value="all">All</option>
+      </select>
+      <div class="form-check form-switch mb-0 ms-2">
+        <input class="form-check-input" type="checkbox" id="ftShowSiblings" checked>
+        <label class="form-check-label" for="ftShowSiblings">Both-Side Siblings</label>
+      </div>
+    </div>
+  </div>
+
+  <div id="FamilyChart" class="f3"></div>
+
+  <div class="ft-selected-bar" id="ftSelectedBar">
+    <div>
+      <strong id="ftSelName">{{ person.name|default:person.django_username }}</strong>
+      <span class="badge bg-light text-dark border ms-1" id="ftSelKinship">Center</span>
+      <span class="small text-muted ms-2" id="ftSelMeta">Tap any card to center tree &bull; Scroll/pinch to zoom &bull; Drag to pan</span>
+    </div>
+    <div class="d-flex flex-wrap gap-2" id="ftSelActions">
+      {% if person.id in viewable_doc_ids %}
+        <a href="{% url 'person-detail' person.id %}" class="btn btn-xs btn-outline-primary">Open Docs</a>
+      {% endif %}
+      {% if person.id in editable_ids %}
+        <a href="{% url 'family-member-edit' person.id %}" class="btn btn-xs btn-outline-secondary">Edit</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{{ chart_data|json_script:"family-chart-payload" }}
+
+<div id="ftClassicSection" style="display:none;">
+<div class="d-flex flex-wrap gap-2 mb-2">
+  {% for p in accessible_people %}
+    <a href="{% url 'family-tree-person' p.id %}" class="btn btn-sm {% if p.id == person.id %}btn-primary{% else %}btn-outline-primary{% endif %}">
+      {{ p.name|default:p.django_username }}
+    </a>
+  {% endfor %}
+</div>
 <div class="ft-canvas mb-4">
   <div class="ft-tree">
     {% if has_grandparents %}
@@ -508,6 +701,7 @@
     </div>
   </div>
 </div>
+</div>
 
 <div class="row g-3">
   <div class="col-md-6">
@@ -566,4 +760,198 @@
     </div>
   </div>
 </div>
+<script src="{% static 'vendor/family-chart/d3.min.js' %}"></script>
+<script src="{% static 'vendor/family-chart/family-chart.min.js' %}"></script>
+<script>
+function setTreeViewMode(mode) {
+  var bf = document.getElementById('ftButterflySection');
+  var cl = document.getElementById('ftClassicSection');
+  var btnB = document.getElementById('btnModeButterfly');
+  var btnC = document.getElementById('btnModeClassic');
+  if (mode === 'classic') {
+    bf.style.display = 'none';
+    cl.style.display = 'block';
+    btnB.className = 'btn btn-outline-primary';
+    btnC.className = 'btn btn-primary';
+  } else {
+    bf.style.display = 'block';
+    cl.style.display = 'none';
+    btnB.className = 'btn btn-primary';
+    btnC.className = 'btn btn-outline-primary';
+  }
+}
+
+(function initExtendedFamilyChart() {
+  var payloadEl = document.getElementById('family-chart-payload');
+  if (!payloadEl || !window.f3 || !window.d3) return;
+  var payload = JSON.parse(payloadEl.textContent || '{}');
+  var nodes = payload.nodes || [];
+  if (!nodes.length) return;
+
+  var datalist = document.getElementById('ftMemberSearchList');
+  var byName = {};
+  nodes.forEach(function (n) {
+    var opt = document.createElement('option');
+    opt.value = n.name + (n.birth_year ? ' (' + n.birth_year + ')' : '');
+    datalist.appendChild(opt);
+    byName[opt.value.toLowerCase()] = n.id;
+    byName[n.name.toLowerCase()] = n.id;
+  });
+
+  function escHtml(v) {
+    return String(v || '').replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+
+  function sideLabel(side) {
+    var labels = {
+      self: 'Center',
+      spouse: 'Partner',
+      husband_side: 'Husband Side',
+      wife_side: 'Wife Side',
+      descendant: 'Descendant',
+      extended: 'Relative'
+    };
+    return labels[side] || '';
+  }
+
+  var f3Chart = f3.createChart('#FamilyChart', nodes)
+    .setTransitionTime(500)
+    .setCardXSpacing(250)
+    .setCardYSpacing(145)
+    .setAncestryDepth(2)
+    .setProgenyDepth(2)
+    .setShowSiblingsOfMain(true)
+    .setDuplicateBranchToggle(true)
+    .setSingleParentEmptyCard(false);
+
+  if (payload.main_id) {
+    f3Chart.updateMainId(String(payload.main_id));
+  }
+
+  var kinships = {};
+  function refreshKinships() {
+    try {
+      var m = f3Chart.getMainDatum();
+      kinships = (m && f3Chart.calculateKinships) ? (f3Chart.calculateKinships(m.id, { show_in_law: true }) || {}) : {};
+    } catch (_) {
+      kinships = {};
+    }
+  }
+
+  function updateSelectedBar(datum) {
+    if (!datum) return;
+    var raw = datum.data || datum;
+    var name = raw['first name'] || datum.name || 'Member';
+    var kin = kinships[datum.id] || raw.role || sideLabel(raw.side);
+    document.getElementById('ftSelName').textContent = name;
+    document.getElementById('ftSelKinship').textContent = kin || 'Member';
+    var parts = [];
+    if (raw.birthday) parts.push('Born: ' + raw.birthday);
+    if (raw.connected_username) parts.push('Connected @' + raw.connected_username);
+    document.getElementById('ftSelMeta').textContent = parts.join(' • ') || 'Tap any card to re-center tree • Pinch/scroll to zoom';
+
+    var actions = document.getElementById('ftSelActions');
+    actions.innerHTML = '';
+    if (!raw.is_virtual_parent) {
+      var focusBtn = document.createElement('a');
+      focusBtn.href = '/family-tree/' + encodeURIComponent(datum.id) + '/';
+      focusBtn.className = 'btn btn-xs btn-outline-dark';
+      focusBtn.textContent = 'Set Page Focus';
+      actions.appendChild(focusBtn);
+      if (raw.can_view_docs) {
+        var docsBtn = document.createElement('a');
+        docsBtn.href = '/person/' + encodeURIComponent(datum.id);
+        docsBtn.className = 'btn btn-xs btn-outline-primary';
+        docsBtn.textContent = 'Open Docs';
+        actions.appendChild(docsBtn);
+      }
+      if (raw.can_edit) {
+        var editBtn = document.createElement('a');
+        editBtn.href = '/family/' + encodeURIComponent(datum.id) + '/edit/';
+        editBtn.className = 'btn btn-xs btn-outline-secondary';
+        editBtn.textContent = 'Edit';
+        actions.appendChild(editBtn);
+      }
+    }
+  }
+
+  var f3Card = f3Chart.setCardHtml()
+    .setStyle('rect')
+    .setMiniTree(true)
+    .setCardInnerHtmlCreator(function (d) {
+      var raw = (d.data && d.data.data) ? d.data.data : {};
+      var id = d.data ? d.data.id : '';
+      var name = raw['first name'] || 'Member';
+      var gender = raw.gender === 'M' ? '♂ Male' : (raw.gender === 'F' ? '♀ Female' : 'Member');
+      var genderCls = raw.gender === 'M' ? 'male' : (raw.gender === 'F' ? 'female' : '');
+      var side = raw.side || 'extended';
+      var sideTxt = sideLabel(side);
+      var kin = kinships[id] || raw.role || '';
+      var avatarHtml = raw.avatar
+        ? '<img class="ft-f3-avatar" src="' + escHtml(raw.avatar) + '" alt="">'
+        : '<div class="ft-f3-avatar">' + escHtml(name.charAt(0).toUpperCase()) + '</div>';
+      return (
+        '<div class="ft-f3-card side-' + escHtml(side) + '">' +
+          '<div class="ft-f3-top">' +
+            avatarHtml +
+            '<div class="ft-f3-info">' +
+              '<div class="ft-f3-name">' + escHtml(name) + '</div>' +
+              '<div class="ft-f3-meta">' + escHtml(raw.birthday ? 'Born ' + raw.birthday : (kin || 'Family Member')) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="ft-f3-badges">' +
+            '<span class="ft-f3-pill ' + genderCls + '">' + gender + '</span>' +
+            (sideTxt ? '<span class="ft-f3-pill side-' + escHtml(side) + '">' + escHtml(sideTxt) + '</span>' : '') +
+            (kin ? '<span class="ft-f3-pill">' + escHtml(kin) + '</span>' : '') +
+          '</div>' +
+        '</div>'
+      );
+    });
+
+  f3Card.setOnCardClick(function (e, d) {
+    f3Card.onCardClickDefault(e, d);
+    refreshKinships();
+    updateSelectedBar(d.data);
+  });
+
+  refreshKinships();
+  f3Chart.updateTree({ initial: true });
+  updateSelectedBar(f3Chart.getMainDatum());
+
+  document.getElementById('btnFitChart').addEventListener('click', function () {
+    f3Chart.updateTree({ tree_position: 'fit' });
+  });
+  document.getElementById('ftAncestryDepth').addEventListener('change', function (ev) {
+    var v = ev.target.value;
+    f3Chart.setAncestryDepth(v === 'all' ? undefined : parseInt(v, 10)).updateTree({ tree_position: 'main_to_middle' });
+  });
+  document.getElementById('ftProgenyDepth').addEventListener('change', function (ev) {
+    var v = ev.target.value;
+    f3Chart.setProgenyDepth(v === 'all' ? undefined : parseInt(v, 10)).updateTree({ tree_position: 'main_to_middle' });
+  });
+  document.getElementById('ftShowSiblings').addEventListener('change', function (ev) {
+    f3Chart.setShowSiblingsOfMain(Boolean(ev.target.checked)).updateTree({ tree_position: 'main_to_middle' });
+  });
+
+  function jumpToSearch() {
+    var q = (document.getElementById('ftSearchInput').value || '').trim().toLowerCase();
+    if (!q) return;
+    var targetId = byName[q];
+    if (!targetId) {
+      var found = nodes.find(function (n) { return n.name.toLowerCase().indexOf(q) !== -1; });
+      if (found) targetId = found.id;
+    }
+    if (targetId) {
+      f3Chart.updateMainId(String(targetId));
+      refreshKinships();
+      f3Chart.updateTree({ tree_position: 'main_to_middle' });
+      updateSelectedBar(f3Chart.getMainDatum());
+    }
+  }
+  document.getElementById('btnJumpSearch').addEventListener('click', jumpToSearch);
+  document.getElementById('ftSearchInput').addEventListener('change', jumpToSearch);
+})();
+</script>
 {% endblock %}

@@ -795,4 +795,78 @@ class FamilyDigilockerApiTests(APITestCase):
         self.assertEqual(alice_cf['spouse']['id'], wife.pk)
         self.assertEqual([gc['id'] for gc in alice_cf['children']], [grandchild.pk])
 
+    def test_api_family_tree_chart_flat_json_both_sides_and_descendants(self):
+        self._auth_as('api_alice')
+        self.person1.gender = 'male'
+        h_dad = Person.objects.create(name='H Dad', managed_by=self.user1, relation='father', gender='male')
+        h_mom = Person.objects.create(name='H Mom', managed_by=self.user1, relation='mother', gender='female')
+        self.person1.father_person = h_dad
+        self.person1.mother_person = h_mom
+        w_dad = Person.objects.create(name='W Dad', managed_by=self.user1, gender='male')
+        w_mom = Person.objects.create(name='W Mom', managed_by=self.user1, gender='female')
+        wife = Person.objects.create(
+            name='Wife Priya',
+            managed_by=self.user1,
+            relation='wife',
+            gender='female',
+            spouse=self.person1,
+            father_person=w_dad,
+            mother_person=w_mom,
+        )
+        self.person1.spouse = wife
+        self.person1.save()
+
+        h_sister = Person.objects.create(
+            name='H Sister',
+            managed_by=self.user1,
+            relation='sister',
+            gender='female',
+            father_person=h_dad,
+            mother_person=h_mom,
+        )
+        w_brother = Person.objects.create(
+            name='W Brother',
+            managed_by=self.user1,
+            gender='male',
+            father_person=w_dad,
+            mother_person=w_mom,
+        )
+        child = Person.objects.create(
+            name='Child Aarav',
+            managed_by=self.user1,
+            relation='son',
+            gender='male',
+            father_person=self.person1,
+            mother_person=wife,
+        )
+        grandchild = Person.objects.create(
+            name='Grandchild Ira',
+            managed_by=self.user1,
+            gender='female',
+            father_person=child,
+        )
+
+        res = self.client.get(reverse('api_family_tree_chart'))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['main_id'], str(self.person1.pk))
+        self.assertEqual(res.data['spouse_id'], str(wife.pk))
+
+        nodes_by_id = {n['id']: n for n in res.data['nodes']}
+        self.assertEqual(nodes_by_id[str(self.person1.pk)]['side'], 'self')
+        self.assertEqual(nodes_by_id[str(wife.pk)]['side'], 'spouse')
+        self.assertEqual(nodes_by_id[str(h_dad.pk)]['side'], 'husband_side')
+        self.assertEqual(nodes_by_id[str(h_sister.pk)]['side'], 'husband_side')
+        self.assertEqual(nodes_by_id[str(w_dad.pk)]['side'], 'wife_side')
+        self.assertEqual(nodes_by_id[str(w_brother.pk)]['side'], 'wife_side')
+        self.assertEqual(nodes_by_id[str(child.pk)]['side'], 'descendant')
+        self.assertEqual(nodes_by_id[str(grandchild.pk)]['side'], 'descendant')
+
+        # Flat keys and reciprocal rels match family-chart requirements
+        child_node = nodes_by_id[str(child.pk)]
+        self.assertEqual(child_node['fid'], str(self.person1.pk))
+        self.assertEqual(child_node['mid'], str(wife.pk))
+        self.assertIn(str(child.pk), nodes_by_id[str(self.person1.pk)]['rels']['children'])
+        self.assertIn(str(wife.pk), nodes_by_id[str(self.person1.pk)]['pids'])
+        self.assertIn(str(self.person1.pk), nodes_by_id[str(wife.pk)]['rels']['spouses'])
+
 

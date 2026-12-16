@@ -710,6 +710,94 @@ class FamilyTreeData {
   }
 }
 
+class FamilyChartNode {
+  final String id;
+  final String name;
+  final String gender;
+  final String? fid;
+  final String? mid;
+  final List<String> pids;
+  final String photoUrl;
+  final String birthYear;
+  final String dob;
+  final String relation;
+  final String relationDisplay;
+  final String side;
+  final bool isVirtualParent;
+  final int? parentRecordId;
+  final bool canViewDocs;
+  final bool canEdit;
+  final String connectedUsername;
+  final Map<String, dynamic> rawJson;
+
+  const FamilyChartNode({
+    required this.id,
+    required this.name,
+    required this.gender,
+    this.fid,
+    this.mid,
+    this.pids = const [],
+    this.photoUrl = '',
+    this.birthYear = '',
+    this.dob = '',
+    this.relation = '',
+    this.relationDisplay = '',
+    this.side = 'extended',
+    this.isVirtualParent = false,
+    this.parentRecordId,
+    this.canViewDocs = false,
+    this.canEdit = false,
+    this.connectedUsername = '',
+    this.rawJson = const {},
+  });
+
+  int? get numericPersonId => isVirtualParent ? null : int.tryParse(id);
+
+  factory FamilyChartNode.fromJson(Map<String, dynamic> json) => FamilyChartNode(
+        id: _asStr(json['id']),
+        name: _asStr(json['name']),
+        gender: _asStr(json['gender']),
+        fid: _asNullableStr(json['fid']),
+        mid: _asNullableStr(json['mid']),
+        pids: (json['pids'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+        photoUrl: _asStr(json['photo_url']),
+        birthYear: _asStr(json['birth_year']),
+        dob: _asStr(json['dob']),
+        relation: _asStr(json['relation']),
+        relationDisplay: _asStr(json['relation_display']),
+        side: _asStr(json['side'], 'extended'),
+        isVirtualParent: _asBool(json['is_virtual_parent']),
+        parentRecordId: _asNullableInt(json['parent_record_id']),
+        canViewDocs: _asBool(json['can_view_docs']),
+        canEdit: _asBool(json['can_edit']),
+        connectedUsername: _asStr(json['connected_username']),
+        rawJson: Map<String, dynamic>.from(json),
+      );
+}
+
+class FamilyChartData {
+  final String mainId;
+  final String? spouseId;
+  final List<FamilyChartNode> nodes;
+  final Map<String, dynamic> rawJson;
+
+  const FamilyChartData({
+    required this.mainId,
+    this.spouseId,
+    required this.nodes,
+    this.rawJson = const {},
+  });
+
+  factory FamilyChartData.fromJson(Map<String, dynamic> json) => FamilyChartData(
+        mainId: _asStr(json['main_id']),
+        spouseId: _asNullableStr(json['spouse_id']),
+        nodes: (json['nodes'] as List<dynamic>? ?? [])
+            .map((e) => FamilyChartNode.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        rawJson: Map<String, dynamic>.from(json),
+      );
+}
+
 class ActivityLogItem {
   final int id;
   final String username;

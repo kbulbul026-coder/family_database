@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes">
+  <link rel="stylesheet" href="family-chart.css">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at top, #ffffff 0%, #eef2f7 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #FamilyChart.f3 {
+      width: 100vw;
+      height: 100vh;
+      --female-color: #fdf2f8;
+      --male-color: #eff6ff;
+      --genderless-color: #f8fafc;
+      --background-color: #f1f5f9;
+      --text-color: #0f172a;
+    }
+    #FamilyChart.f3 svg.main_svg path.link {
+      stroke: #64748b !important;
+      stroke-width: 2px !important;
+    }
+    .ft-card {
+      width: 204px;
+      background: #fff;
+      border-radius: 12px;
+      border: 2px solid #cbd5e1;
+      border-left-width: 6px;
+      padding: 8px 9px;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+      color: #0f172a;
+    }
+    .ft-card.side-husband_side { border-color: #93c5fd; border-left-color: #2563eb; background: linear-gradient(180deg, #eff6ff 0%, #ffffff 50%); }
+    .ft-card.side-wife_side { border-color: #f9a8d4; border-left-color: #db2777; background: linear-gradient(180deg, #fdf2f8 0%, #ffffff 50%); }
+    .ft-card.side-descendant { border-color: #6ee7b7; border-left-color: #059669; background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 50%); }
+    .ft-card.side-spouse { border-color: #f472b6; border-left-color: #ec4899; }
+    .ft-card.side-self, .card-main .ft-card {
+      border-color: #f59e0b !important;
+      border-left-width: 6px !important;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.42), 0 8px 18px rgba(15, 23, 42, 0.14);
+    }
+    .ft-top { display: flex; align-items: center; gap: 8px; }
+    .ft-avatar {
+      width: 36px; height: 36px; border-radius: 50%; object-fit: cover;
+      flex-shrink: 0; border: 2px solid #cbd5e1; background: #e2e8f0;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 14px; color: #1e293b;
+    }
+    .ft-info { min-width: 0; flex: 1; }
+    .ft-name { font-weight: 700; font-size: 12.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ft-meta { font-size: 10.5px; color: #475569; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ft-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+    .ft-pill { font-size: 9px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: #e2e8f0; color: #1e293b; }
+    .ft-pill.male { background: #dbeafe; color: #1d4ed8; }
+    .ft-pill.female { background: #fce7f3; color: #be185d; }
+    .ft-pill.side-husband_side { background: #2563eb; color: #fff; }
+    .ft-pill.side-wife_side { background: #db2777; color: #fff; }
+    .ft-pill.side-descendant { background: #059669; color: #fff; }
+    .ft-pill.side-self { background: #d97706; color: #fff; }
+    .ft-pill.side-spouse { background: #be185d; color: #fff; }
+  </style>
+</head>
+<body>
+  <div id="FamilyChart" class="f3"></div>
+  <script src="d3.min.js"></script>
+  <script src="family-chart.min.js"></script>
+  <script>
+    var _chart = null;
+    var _kinships = {};
+
+    function esc(v) {
+      return String(v || '').replace(/[&<>"']/g, function (c) {
+        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+      });
+    }
+
+    function sideLabel(side) {
+      var labels = {
+        self: 'Center',
+        spouse: 'Partner',
+        husband_side: 'Husband Side',
+        wife_side: 'Wife Side',
+        descendant: 'Descendant',
+        extended: 'Relative'
+      };
+      return labels[side] || '';
+    }
+
+    function refreshKinships() {
+      try {
+        var m = _chart.getMainDatum();
+        _kinships = (m && _chart.calculateKinships) ? (_chart.calculateKinships(m.id, { show_in_law: true }) || {}) : {};
+      } catch (_) {
+        _kinships = {};
+      }
+    }
+
+    function postSelected(datum) {
+      if (!datum || !window.FamilyChartChannel) return;
+      var raw = datum.data || {};
+      window.FamilyChartChannel.postMessage(JSON.stringify({
+        event: 'select',
+        id: datum.id,
+        name: raw['first name'] || 'Member',
+        kinship: _kinships[datum.id] || raw.role || sideLabel(raw.side),
+        birthday: raw.birthday || '',
+        side: raw.side || 'extended',
+        can_view_docs: Boolean(raw.can_view_docs),
+        can_edit: Boolean(raw.can_edit),
+        is_virtual_parent: Boolean(raw.is_virtual_parent),
+        parent_record_id: raw.parent_record_id || null
+      }));
+    }
+
+    window.renderFamilyChart = function (payloadJson) {
+      var payload = typeof payloadJson === 'string' ? JSON.parse(payloadJson) : payloadJson;
+      var nodes = payload.nodes || [];
+      var cont = document.getElementById('FamilyChart');
+      cont.innerHTML = '';
+      if (!nodes.length || !window.f3) return;
+
+      _chart = f3.createChart('#FamilyChart', nodes)
+        .setTransitionTime(450)
+        .setCardXSpacing(230)
+        .setCardYSpacing(135)
+        .setAncestryDepth(2)
+        .setProgenyDepth(2)
+        .setShowSiblingsOfMain(true)
+        .setDuplicateBranchToggle(true)
+        .setSingleParentEmptyCard(false);
+
+      if (payload.main_id) {
+        _chart.updateMainId(String(payload.main_id));
+      }
+
+      var card = _chart.setCardHtml()
+        .setStyle('rect')
+        .setMiniTree(true)
+        .setCardInnerHtmlCreator(function (d) {
+          var raw = (d.data && d.data.data) ? d.data.data : {};
+          var id = d.data ? d.data.id : '';
+          var name = raw['first name'] || 'Member';
+          var gTxt = raw.gender === 'M' ? '♂ Male' : (raw.gender === 'F' ? '♀ Female' : 'Member');
+          var gCls = raw.gender === 'M' ? 'male' : (raw.gender === 'F' ? 'female' : '');
+          var side = raw.side || 'extended';
+          var sTxt = sideLabel(side);
+          var kin = _kinships[id] || raw.role || '';
+          var avatarHtml = raw.avatar
+            ? '<img class="ft-avatar" src="' + esc(raw.avatar) + '" alt="">'
+            : '<div class="ft-avatar">' + esc(name.charAt(0).toUpperCase()) + '</div>';
+          return (
+            '<div class="ft-card side-' + esc(side) + '">' +
+              '<div class="ft-top">' +
+                avatarHtml +
+                '<div class="ft-info">' +
+                  '<div class="ft-name">' + esc(name) + '</div>' +
+                  '<div class="ft-meta">' + esc(raw.birthday ? 'Born ' + raw.birthday : (kin || 'Family Member')) + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="ft-badges">' +
+                '<span class="ft-pill ' + gCls + '">' + gTxt + '</span>' +
+                (sTxt ? '<span class="ft-pill side-' + esc(side) + '">' + esc(sTxt) + '</span>' : '') +
+                (kin ? '<span class="ft-pill">' + esc(kin) + '</span>' : '') +
+              '</div>' +
+            '</div>'
+          );
+        });
+
+      card.setOnCardClick(function (e, d) {
+        card.onCardClickDefault(e, d);
+        refreshKinships();
+        postSelected(d.data);
+      });
+
+      refreshKinships();
+      _chart.updateTree({ initial: true });
+      postSelected(_chart.getMainDatum());
+    };
+
+    window.focusChartMember = function (id) {
+      if (!_chart) return;
+      _chart.updateMainId(String(id));
+      refreshKinships();
+      _chart.updateTree({ tree_position: 'main_to_middle' });
+      postSelected(_chart.getMainDatum());
+    };
+
+    window.setChartOptions = function (ancestryDepth, progenyDepth, showSiblings) {
+      if (!_chart) return;
+      _chart
+        .setAncestryDepth(ancestryDepth == null ? undefined : ancestryDepth)
+        .setProgenyDepth(progenyDepth == null ? undefined : progenyDepth)
+        .setShowSiblingsOfMain(Boolean(showSiblings))
+        .updateTree({ tree_position: 'main_to_middle' });
+    };
+
+    window.fitChart = function () {
+      if (_chart) _chart.updateTree({ tree_position: 'fit' });
+    };
+  </script>
+</body>
+</html>

@@ -40,6 +40,7 @@ from person.services import (
     doc_viewable_people_qs,
     get_all_expiring_documents_for_user,
     get_connected_tree_owner_map,
+    get_family_chart_data,
     get_family_tree_data,
     get_user_person,
     import_connected_family_member,
@@ -298,6 +299,17 @@ class FamilyTreeAPIView(APIView):
                 'accessible_people': PersonSerializer(data['accessible_people'], many=True, context=ser_ctx).data,
             }
         )
+
+
+class FamilyTreeChartAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk=None):
+        if pk is not None:
+            person = get_object_or_404(tree_visible_people_qs(request.user), pk=pk)
+        else:
+            person = get_user_person(request.user)
+        return Response(get_family_chart_data(request.user, person, request=request, use_api_urls=True))
 
 
 class ConvertParentToPersonAPIView(APIView):

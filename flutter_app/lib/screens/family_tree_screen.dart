@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../models/family_models.dart';
 import '../services/family_service.dart';
@@ -20,13 +23,113 @@ class FamilyTreeScreen extends StatefulWidget {
 class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
   int? _focusPersonId;
   FamilyTreeData? _tree;
+  FamilyChartData? _chart;
   bool _loading = true;
   String? _error;
+
+  bool _butterflyMode = true;
+  bool _webViewSupported = false;
+  bool _webAssetLoaded = false;
+  WebViewController? _webController;
+  String? _pendingChartPayload;
+
+  int? _ancestryDepth = 2;
+  int? _progenyDepth = 2;
+  bool _showSiblings = true;
+  String _searchQuery = '';
+
+  String _selName = '';
+  String _selKinship = '';
+  String _selMeta = '';
+  int? _selPersonId;
+  bool _selCanViewDocs = false;
 
   @override
   void initState() {
     super.initState();
+    _initWebView();
     _load();
+  }
+
+  void _initWebView() {
+    try {
+      final ctrl = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setBackgroundColor(const Color(0xFFF1F5F9))
+        ..addJavaScriptChannel(
+          'FamilyChartChannel',
+          onMessageReceived: (JavaScriptMessage msg) {
+            try {
+              final data = jsonDecode(msg.message) as Map<String, dynamic>;
+              if (!mounted) return;
+              setState(() {
+                _selName = (data['name'] ?? '').toString();
+                _selKinship = (data['kinship'] ?? '').toString();
+                final bday = (data['birthday'] ?? '').toString();
+                _selMeta = bday.isNotEmpty ? 'Born: $bday' : 'Tap any card to center tree';
+                _selPersonId = int.tryParse((data['id'] ?? '').toString());
+                _selCanViewDocs = data['can_view_docs'] == true;
+              });
+            } catch (_) {}
+          },
+        )
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onPageFinished: (_) {
+              _webAssetLoaded = true;
+              if (_pendingChartPayload != null) {
+                _pushChartToWebView(_pendingChartPayload!);
+              }
+            },
+          ),
+        );
+      ctrl.loadFlutterAsset('assets/family_chart/chart.html');
+      _webController = ctrl;
+      _webViewSupported = true;
+    } catch (_) {
+      _webViewSupported = false;
+      _butterflyMode = false;
+    }
+  }
+
+  Future<void> _pushChartToWebView(String jsonPayload) async {
+    _pendingChartPayload = jsonPayload;
+    final ctrl = _webController;
+    if (ctrl == null || !_webAssetLoaded) return;
+    final encodedArg = jsonEncode(jsonPayload);
+    try {
+      await ctrl.runJavaScript('window.renderFamilyChart($encodedArg);');
+    } catch (_) {}
+  }
+
+  Future<String> _prepareChartPayloadWithAvatars(FamilyChartData chartData) async {
+    final nodesRaw = (chartData.rawJson['nodes'] as List<dynamic>? ?? [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+
+    await Future.wait(
+      nodesRaw.map((node) async {
+        final photoUrl = (node['photo_url'] ?? '').toString();
+        if (photoUrl.isEmpty || photoUrl.startsWith('data:')) return;
+        try {
+          final bytes = await widget.service.api.getBytes(photoUrl);
+          if (bytes.isNotEmpty && bytes.length < 400000) {
+            final b64 = base64Encode(bytes);
+            final dataUri = 'data:image/jpeg;base64,$b64';
+            node['photo_url'] = dataUri;
+            final d = Map<String, dynamic>.from((node['data'] as Map?) ?? {});
+            d['avatar'] = dataUri;
+            node['data'] = d;
+          }
+        } catch (_) {}
+      }),
+    );
+
+    final enriched = {
+      ...chartData.rawJson,
+      'nodes': nodesRaw,
+    };
+    return jsonEncode(enriched);
   }
 
   Future<void> _load() async {
@@ -35,12 +138,30 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
       _error = null;
     });
     try {
-      final tree = await widget.service.fetchFamilyTree(personId: _focusPersonId);
+      final results = await Future.wait([
+        widget.service.fetchFamilyTree(personId: _focusPersonId),
+        widget.service.fetchFamilyTreeChart(personId: _focusPersonId).catchError(
+              (_) => const FamilyChartData(mainId: '', nodes: []),
+            ),
+      ]);
+      final tree = results[0] as FamilyTreeData;
+      final chart = results[1] as FamilyChartData;
       if (!mounted) return;
       setState(() {
         _tree = tree;
+        _chart = chart;
+        _selPersonId = tree.person.id;
+        _selName = tree.person.name.isNotEmpty ? tree.person.name : 'Member #${tree.person.id}';
+        _selKinship = tree.person.relationDisplay.isNotEmpty ? tree.person.relationDisplay : 'Center';
+        _selCanViewDocs = tree.person.canViewDocs;
         _loading = false;
       });
+      if (_webViewSupported && chart.nodes.isNotEmpty) {
+        final payloadJson = await _prepareChartPayloadWithAvatars(chart);
+        if (mounted) {
+          await _pushChartToWebView(payloadJson);
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -654,16 +775,36 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
           Wrap(
             spacing: 8,
             runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              if (_webViewSupported && (_chart?.nodes.isNotEmpty ?? false)) ...[
+                ChoiceChip(
+                  avatar: const Icon(Icons.account_tree, size: 16),
+                  label: const Text('Butterfly Graph'),
+                  selected: _butterflyMode,
+                  onSelected: (_) => setState(() => _butterflyMode = true),
+                ),
+                ChoiceChip(
+                  avatar: const Icon(Icons.view_agenda_outlined, size: 16),
+                  label: const Text('Tier Cards'),
+                  selected: !_butterflyMode,
+                  onSelected: (_) => setState(() => _butterflyMode = false),
+                ),
+              ],
               Chip(
                 avatar: Icon(Icons.male, size: 16, color: Colors.blue.shade700),
-                label: const Text('Male'),
+                label: const Text('Husband Side'),
                 backgroundColor: Colors.blue.shade50,
               ),
               Chip(
                 avatar: Icon(Icons.female, size: 16, color: Colors.pink.shade700),
-                label: const Text('Female'),
+                label: const Text('Wife Side'),
                 backgroundColor: Colors.pink.shade50,
+              ),
+              Chip(
+                avatar: Icon(Icons.south, size: 16, color: Colors.green.shade700),
+                label: const Text('Descendants'),
+                backgroundColor: Colors.green.shade50,
               ),
               if (p.canEdit)
                 ActionChip(
@@ -674,19 +815,155 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.blueGrey.shade50, Colors.grey.shade100],
+          if (_webViewSupported && _butterflyMode && (_chart?.nodes.isNotEmpty ?? false)) ...[
+            if (_chart != null && _chart!.nodes.isNotEmpty) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'Search member to jump...',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+                      onSubmitted: (v) {
+                        final q = v.trim().toLowerCase();
+                        if (q.isEmpty) return;
+                        final match = _chart!.nodes.where((n) => n.name.toLowerCase().contains(q)).toList();
+                        if (match.isNotEmpty) {
+                          _webController?.runJavaScript('window.focusChartMember(${jsonEncode(match.first.id)});');
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.outlined(
+                    tooltip: 'Fit screen',
+                    onPressed: () => _webController?.runJavaScript('window.fitChart();'),
+                    icon: const Icon(Icons.fit_screen),
+                  ),
+                ],
               ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.blueGrey.shade200),
+              if (_searchQuery.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: _chart!.nodes
+                        .where((n) => n.name.toLowerCase().contains(_searchQuery))
+                        .take(8)
+                        .map(
+                          (n) => ActionChip(
+                            label: Text(n.birthYear.isNotEmpty ? '${n.name} (${n.birthYear})' : n.name),
+                            onPressed: () {
+                              _webController?.runJavaScript('window.focusChartMember(${jsonEncode(n.id)});');
+                              setState(() => _searchQuery = '');
+                            },
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    DropdownButton<int?>(
+                      value: _ancestryDepth,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(value: 1, child: Text('Ancestors: 1')),
+                        DropdownMenuItem(value: 2, child: Text('Ancestors: 2')),
+                        DropdownMenuItem(value: 3, child: Text('Ancestors: 3')),
+                        DropdownMenuItem(value: null, child: Text('Ancestors: All')),
+                      ],
+                      onChanged: (v) {
+                        setState(() => _ancestryDepth = v);
+                        _webController?.runJavaScript('window.setChartOptions($v, $_progenyDepth, $_showSiblings);');
+                      },
+                    ),
+                    const SizedBox(width: 10),
+                    DropdownButton<int?>(
+                      value: _progenyDepth,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(value: 1, child: Text('Descendants: 1')),
+                        DropdownMenuItem(value: 2, child: Text('Descendants: 2')),
+                        DropdownMenuItem(value: 3, child: Text('Descendants: 3')),
+                        DropdownMenuItem(value: null, child: Text('Descendants: All')),
+                      ],
+                      onChanged: (v) {
+                        setState(() => _progenyDepth = v);
+                        _webController?.runJavaScript('window.setChartOptions($_ancestryDepth, $v, $_showSiblings);');
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    FilterChip(
+                      label: const Text('Both-Side Siblings'),
+                      selected: _showSiblings,
+                      onSelected: (v) {
+                        setState(() => _showSiblings = v);
+                        _webController?.runJavaScript('window.setChartOptions($_ancestryDepth, $_progenyDepth, $v);');
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
+            Container(
+              height: 460,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.blueGrey.shade200),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: _webController != null
+                  ? WebViewWidget(controller: _webController!)
+                  : const Center(child: CircularProgressIndicator()),
             ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                dense: true,
+                title: Text(
+                  _selName.isNotEmpty ? _selName : (p.name.isNotEmpty ? p.name : 'Member'),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  [_selKinship, _selMeta].where((s) => s.isNotEmpty).join(' • '),
+                ),
+                trailing: (_selPersonId != null && _selCanViewDocs)
+                    ? FilledButton.tonal(
+                        onPressed: () => widget.onOpenMember(_selPersonId!),
+                        child: const Text('Open Docs'),
+                      )
+                    : null,
+              ),
+            ),
+          ] else ...[
+            Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.blueGrey.shade50, Colors.grey.shade100],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.blueGrey.shade200),
+              ),
+              child: InteractiveViewer(
+                minScale: 0.45,
+                maxScale: 2.6,
+                boundaryMargin: const EdgeInsets.all(40),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -791,7 +1068,10 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
               ),
             ),
           ),
-          if (tree.unlinkedParents.isNotEmpty) ...[
+        ),
+      ),
+      ],
+      if (tree.unlinkedParents.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text(
               'Convert Parent Names -> Person Profiles',

@@ -13,6 +13,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
 from django.utils import timezone
 
 from .models import (
@@ -864,6 +865,383 @@ def get_family_tree_data(user, person):
         'viewable_doc_ids': viewable_doc_ids,
         'editable_ids': editable_ids,
         'relation_overrides': relation_overrides,
+    }
+
+
+def _classify_extended_sides(all_nodes, main_id, focus_spouse_id, focus_gender):
+    """Tag each node as self, spouse, husband_side, wife_side, descendant, or extended relative to central couple."""
+    sides = {}
+    if not main_id or main_id not in all_nodes:
+        return sides
+
+    sides[main_id] = 'self'
+    if focus_spouse_id and focus_spouse_id in all_nodes:
+        sides[focus_spouse_id] = 'spouse'
+
+    husband_id = None
+    wife_id = None
+    if focus_gender == 'female':
+        wife_id = main_id
+        husband_id = focus_spouse_id if focus_spouse_id in all_nodes else None
+    elif focus_gender == 'male':
+        husband_id = main_id
+        wife_id = focus_spouse_id if focus_spouse_id in all_nodes else None
+    else:
+        sp_gender = all_nodes.get(focus_spouse_id, {}).get('gender', '') if focus_spouse_id else ''
+        if sp_gender == 'male':
+            husband_id = focus_spouse_id
+            wife_id = main_id
+        else:
+            husband_id = main_id
+            wife_id = focus_spouse_id if focus_spouse_id in all_nodes else None
+
+    # 1. Mark all descendants (children, grandchildren, ...) and their spouses directly below the couple.
+    desc_queue = list(all_nodes[main_id]['rels']['children'])
+    if focus_spouse_id and focus_spouse_id in all_nodes:
+        desc_queue.extend(all_nodes[focus_spouse_id]['rels']['children'])
+    seen_desc = set()
+    while desc_queue:
+        nid = desc_queue.pop(0)
+        if nid in seen_desc or nid not in all_nodes:
+            continue
+        seen_desc.add(nid)
+        if nid not in sides:
+            sides[nid] = 'descendant'
+        for sp_id in all_nodes[nid]['rels']['spouses']:
+            if sp_id in all_nodes and sp_id not in sides:
+                sides[sp_id] = 'descendant'
+        desc_queue.extend(all_nodes[nid]['rels']['children'])
+
+    # 2. Mark Husband's side and Wife's side (parents, ancestors, siblings, siblings' spouses & children).
+    def _tag_parental_side(root_id, side_label):
+        if not root_id or root_id not in all_nodes:
+            return
+        anc_queue = list(all_nodes[root_id]['rels']['parents'])
+        visited_anc = {root_id}
+        side_members = []
+        while anc_queue:
+            pid = anc_queue.pop(0)
+            if pid in visited_anc or pid not in all_nodes:
+                continue
+            visited_anc.add(pid)
+            side_members.append(pid)
+            # Include parent's spouse and parent's ancestors
+            for sp_id in all_nodes[pid]['rels']['spouses']:
+                if sp_id in all_nodes and sp_id not in visited_anc:
+                    anc_queue.append(sp_id)
+            anc_queue.extend(all_nodes[pid]['rels']['parents'])
+            # Include siblings and siblings' descendants (nieces/nephews) from those parents
+            for ch_id in all_nodes[pid]['rels']['children']:
+                if ch_id not in (main_id, focus_spouse_id) and ch_id not in seen_desc:
+                    sub_q = [ch_id]
+                    while sub_q:
+                        cid = sub_q.pop(0)
+                        if cid in visited_anc or cid in (main_id, focus_spouse_id) or cid in seen_desc or cid not in all_nodes:
+                            continue
+                        visited_anc.add(cid)
+                        side_members.append(cid)
+                        for sp_id in all_nodes[cid]['rels']['spouses']:
+                            if sp_id in all_nodes and sp_id not in (main_id, focus_spouse_id) and sp_id not in seen_desc:
+                                side_members.append(sp_id)
+                        sub_q.extend(all_nodes[cid]['rels']['children'])
+        for mid_tag in side_members:
+            if mid_tag not in sides:
+                sides[mid_tag] = side_label
+
+    _tag_parental_side(husband_id, 'husband_side')
+    _tag_parental_side(wife_id, 'wife_side')
+
+    for nid in all_nodes:
+        if nid not in sides:
+            sides[nid] = 'extended'
+    return sides
+
+
+def get_family_chart_data(user, focus_person, *, request=None, use_api_urls=False):
+    """Build flat + family-chart compatible extended family JSON covering both husband & wife sides."""
+    visible_people = list(
+        tree_visible_people_qs(user)
+        .select_related('django_username', 'managed_by', 'father', 'mother')
+        .order_by('id')
+    )
+    person_map = {p.pk: p for p in visible_people}
+    if focus_person and focus_person.pk not in person_map:
+        person_map[focus_person.pk] = focus_person
+        visible_people.append(focus_person)
+
+    conn_map = get_connection_metadata_map(user)
+    tree_conn_map = get_connected_tree_owner_map(user)
+    viewable_doc_ids = set(doc_viewable_people_qs(user).values_list('pk', flat=True))
+    editable_ids = set(accessible_people_qs(user).values_list('pk', flat=True))
+    user_own_person = Person.objects.filter(django_username=user).first()
+
+    name_to_id = {}
+    owner_uid_to_id = {}
+    for p in visible_people:
+        clean_n = (p.name or '').strip().lower()
+        if clean_n and clean_n not in name_to_id:
+            name_to_id[clean_n] = p.pk
+        if p.django_username_id:
+            owner_uid_to_id[p.django_username_id] = p.pk
+
+    all_nodes = {}
+    for p in visible_people:
+        nid = str(p.pk)
+        meta = tree_conn_map.get(p.pk, {})
+        rel_display = meta.get('relation_display') or (p.get_relation_display() if p.relation else '')
+        rel_code = meta.get('relation') or p.relation or ''
+        gender_code = p.gender or ''
+        f3_gender = 'M' if gender_code == 'male' else ('F' if gender_code == 'female' else '')
+        birth_year = str(p.dob.year) if p.dob else ''
+        dob_str = p.dob.isoformat() if p.dob else ''
+        photo_url = ''
+        if p.image and p.image.name != 'default.jpg' and p.pk in viewable_doc_ids:
+            route_name = 'api_protected_document' if use_api_urls else 'protected-document'
+            rel_path = reverse(route_name, args=['person', p.pk, 'image'])
+            photo_url = request.build_absolute_uri(rel_path) if request is not None else rel_path
+        conn_username = meta['other_user'].username if meta.get('other_user') else ''
+        display_name = (p.name or '').strip() or (p.django_username.username if p.django_username else f'Member #{p.pk}')
+
+        all_nodes[nid] = {
+            'id': nid,
+            'name': display_name,
+            'gender': gender_code,
+            'fid': None,
+            'mid': None,
+            'pids': [],
+            'photo_url': photo_url,
+            'birth_year': birth_year,
+            'dob': dob_str,
+            'relation': rel_code,
+            'relation_display': rel_display,
+            'side': 'extended',
+            'is_virtual_parent': False,
+            'parent_record_id': None,
+            'can_view_docs': p.pk in viewable_doc_ids,
+            'can_edit': p.pk in editable_ids,
+            'connected_username': conn_username,
+            'data': {
+                'gender': f3_gender,
+                'first name': display_name,
+                'birthday': birth_year or dob_str,
+                'avatar': photo_url,
+                'role': rel_display,
+                'side': 'extended',
+                'is_virtual_parent': False,
+                'parent_record_id': None,
+                'can_view_docs': p.pk in viewable_doc_ids,
+                'can_edit': p.pk in editable_ids,
+                'connected_username': conn_username,
+            },
+            'rels': {
+                'parents': [],
+                'spouses': [],
+                'children': [],
+            },
+        }
+
+    def _ensure_virtual_parent(parent_obj, role):
+        if not parent_obj or not (parent_obj.name or '').strip():
+            return None
+        vid = f'parent_{parent_obj.pk}'
+        if vid not in all_nodes:
+            v_gender = 'male' if role == 'father' else 'female'
+            f3_gender = 'M' if role == 'father' else 'F'
+            role_label = 'Father' if role == 'father' else 'Mother'
+            all_nodes[vid] = {
+                'id': vid,
+                'name': parent_obj.name.strip(),
+                'gender': v_gender,
+                'fid': None,
+                'mid': None,
+                'pids': [],
+                'photo_url': '',
+                'birth_year': '',
+                'dob': '',
+                'relation': role,
+                'relation_display': role_label,
+                'side': 'extended',
+                'is_virtual_parent': True,
+                'parent_record_id': parent_obj.pk,
+                'can_view_docs': False,
+                'can_edit': False,
+                'connected_username': '',
+                'data': {
+                    'gender': f3_gender,
+                    'first name': parent_obj.name.strip(),
+                    'birthday': '',
+                    'avatar': '',
+                    'role': f'{role_label} (Name Only)',
+                    'side': 'extended',
+                    'is_virtual_parent': True,
+                    'parent_record_id': parent_obj.pk,
+                    'can_view_docs': False,
+                    'can_edit': False,
+                    'connected_username': '',
+                },
+                'rels': {
+                    'parents': [],
+                    'spouses': [],
+                    'children': [],
+                },
+            }
+        return vid
+
+    def _add_spouse(id_a, id_b):
+        if not id_a or not id_b or id_a == id_b or id_a not in all_nodes or id_b not in all_nodes:
+            return
+        if id_b not in all_nodes[id_a]['pids']:
+            all_nodes[id_a]['pids'].append(id_b)
+        if id_a not in all_nodes[id_b]['pids']:
+            all_nodes[id_b]['pids'].append(id_a)
+        if id_b not in all_nodes[id_a]['rels']['spouses']:
+            all_nodes[id_a]['rels']['spouses'].append(id_b)
+        if id_a not in all_nodes[id_b]['rels']['spouses']:
+            all_nodes[id_b]['rels']['spouses'].append(id_a)
+
+    def _resolve_parent_nid(p, role):
+        direct_pid = p.father_person_id if role == 'father' else p.mother_person_id
+        if direct_pid and direct_pid in person_map and direct_pid != p.pk:
+            return str(direct_pid)
+        parent_obj = p.father if role == 'father' else p.mother
+        if parent_obj:
+            if parent_obj.person_id and parent_obj.person_id in person_map and parent_obj.person_id != p.pk:
+                return str(parent_obj.person_id)
+            clean_pn = (parent_obj.name or '').strip().lower()
+            if clean_pn and clean_pn in name_to_id and name_to_id[clean_pn] != p.pk:
+                return str(name_to_id[clean_pn])
+            return _ensure_virtual_parent(parent_obj, role)
+        if p.django_username_id:
+            for other in visible_people:
+                if other.pk != p.pk and other.managed_by_id == p.django_username_id and other.relation == role:
+                    return str(other.pk)
+        if user_own_person and p.pk == user_own_person.pk:
+            for meta in conn_map.values():
+                if meta['relation'] == role and meta['person'].pk in person_map and meta['person'].pk != p.pk:
+                    return str(meta['person'].pk)
+        return None
+
+    # First pass: resolve direct parents and spouses for every person
+    for p in visible_people:
+        nid = str(p.pk)
+        all_nodes[nid]['fid'] = _resolve_parent_nid(p, 'father')
+        all_nodes[nid]['mid'] = _resolve_parent_nid(p, 'mother')
+        if p.spouse_id and p.spouse_id in person_map:
+            _add_spouse(nid, str(p.spouse_id))
+        if p.django_username_id:
+            for other in visible_people:
+                if other.managed_by_id == p.django_username_id and other.relation in {'wife', 'husband'}:
+                    _add_spouse(nid, str(other.pk))
+        if p.relation in {'wife', 'husband'} and p.managed_by_id in owner_uid_to_id:
+            _add_spouse(nid, str(owner_uid_to_id[p.managed_by_id]))
+
+    if user_own_person and str(user_own_person.pk) in all_nodes:
+        own_nid = str(user_own_person.pk)
+        for meta in conn_map.values():
+            other_p = meta.get('person')
+            if not other_p or other_p.pk not in person_map:
+                continue
+            if meta.get('relation') in {'wife', 'husband'}:
+                _add_spouse(own_nid, str(other_p.pk))
+            elif meta.get('relation') == 'son' or meta.get('relation') == 'daughter':
+                child_node = all_nodes[str(other_p.pk)]
+                if not child_node['fid'] and not child_node['mid']:
+                    if user_own_person.gender == 'female':
+                        child_node['mid'] = own_nid
+                    else:
+                        child_node['fid'] = own_nid
+
+    # Second pass: attach managed son/daughter/sibling links and imported links where FKs weren't set
+    for p in visible_people:
+        nid = str(p.pk)
+        node = all_nodes[nid]
+        meta = tree_conn_map.get(p.pk, {})
+        if p.managed_by_id in owner_uid_to_id:
+            owner_nid = str(owner_uid_to_id[p.managed_by_id])
+            owner_p = person_map[int(owner_nid)]
+            if p.relation in {'son', 'daughter'} and not node['fid'] and not node['mid']:
+                if owner_p.gender == 'female':
+                    node['mid'] = owner_nid
+                    if len(all_nodes[owner_nid]['pids']) == 1:
+                        node['fid'] = all_nodes[owner_nid]['pids'][0]
+                else:
+                    node['fid'] = owner_nid
+                    if len(all_nodes[owner_nid]['pids']) == 1:
+                        node['mid'] = all_nodes[owner_nid]['pids'][0]
+            elif p.relation in {'brother', 'sister'}:
+                if not node['fid'] and all_nodes[owner_nid]['fid']:
+                    node['fid'] = all_nodes[owner_nid]['fid']
+                if not node['mid'] and all_nodes[owner_nid]['mid']:
+                    node['mid'] = all_nodes[owner_nid]['mid']
+        elif meta.get('is_imported') and user_own_person and str(user_own_person.pk) in all_nodes:
+            own_nid = str(user_own_person.pk)
+            if meta.get('relation') in {'son', 'daughter'} and not node['fid'] and not node['mid']:
+                if user_own_person.gender == 'female':
+                    node['mid'] = own_nid
+                    if len(all_nodes[own_nid]['pids']) == 1:
+                        node['fid'] = all_nodes[own_nid]['pids'][0]
+                else:
+                    node['fid'] = own_nid
+                    if len(all_nodes[own_nid]['pids']) == 1:
+                        node['mid'] = all_nodes[own_nid]['pids'][0]
+            elif meta.get('relation') in {'brother', 'sister'}:
+                if not node['fid'] and all_nodes[own_nid]['fid']:
+                    node['fid'] = all_nodes[own_nid]['fid']
+                if not node['mid'] and all_nodes[own_nid]['mid']:
+                    node['mid'] = all_nodes[own_nid]['mid']
+
+    # Third pass: co-parent spouse symmetry and reciprocal parent<->child edges
+    for nid, node in all_nodes.items():
+        fid = node['fid']
+        mid = node['mid']
+        if fid and mid and fid != mid:
+            _add_spouse(fid, mid)
+        parents_list = []
+        for pid in (fid, mid):
+            if pid and pid != nid and pid in all_nodes and pid not in parents_list:
+                parents_list.append(pid)
+                if nid not in all_nodes[pid]['rels']['children']:
+                    all_nodes[pid]['rels']['children'].append(nid)
+        node['rels']['parents'] = parents_list
+
+    # Resolve single managed father+mother pair as co-spouses if neither has a spouse yet
+    managed_parents = {}
+    for p in visible_people:
+        if p.managed_by_id and p.relation in {'father', 'mother'}:
+            managed_parents.setdefault(p.managed_by_id, {}).setdefault(p.relation, []).append(str(p.pk))
+    for role_groups in managed_parents.values():
+        f_list = role_groups.get('father', [])
+        m_list = role_groups.get('mother', [])
+        if len(f_list) == 1 and len(m_list) == 1:
+            if not all_nodes[f_list[0]]['pids'] and not all_nodes[m_list[0]]['pids']:
+                _add_spouse(f_list[0], m_list[0])
+
+    main_id = str(focus_person.pk)
+    focus_spouses = all_nodes.get(main_id, {}).get('rels', {}).get('spouses', [])
+    focus_spouse_id = focus_spouses[0] if focus_spouses else None
+    sides = _classify_extended_sides(all_nodes, main_id, focus_spouse_id, focus_person.gender)
+
+    for nid, node in all_nodes.items():
+        side = sides.get(nid, 'extended')
+        node['side'] = side
+        node['data']['side'] = side
+
+    ordered_nodes = sorted(
+        all_nodes.values(),
+        key=lambda n: (0 if n['id'] == main_id else (1 if not n['is_virtual_parent'] else 2), n['name'].lower(), n['id']),
+    )
+    stats = {
+        'total': len(ordered_nodes),
+        'husband_side': sum(1 for n in ordered_nodes if n['side'] == 'husband_side'),
+        'wife_side': sum(1 for n in ordered_nodes if n['side'] == 'wife_side'),
+        'descendants': sum(1 for n in ordered_nodes if n['side'] == 'descendant'),
+    }
+
+    return {
+        'main_id': main_id,
+        'spouse_id': focus_spouse_id,
+        'nodes': ordered_nodes,
+        'stats': stats,
     }
 
 

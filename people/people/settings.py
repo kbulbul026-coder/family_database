@@ -261,11 +261,12 @@ CORS_ALLOWED_ORIGINS = [
 ]
 CORS_ALLOW_ALL_ORIGINS = DEBUG and not CORS_ALLOWED_ORIGINS
 
-FLUTTER_APP_VERSION = os.environ.get('FLUTTER_APP_VERSION', '1.0.10').strip()
+FLUTTER_APP_VERSION = os.environ.get('FLUTTER_APP_VERSION', '1.0.11').strip()
 FLUTTER_APP_UPDATED_DATE = os.environ.get('FLUTTER_APP_UPDATED_DATE', '16 Dec 2026').strip()
-FLUTTER_APP_UPDATED_TIME = os.environ.get('FLUTTER_APP_UPDATED_TIME', '04:55 PM IST').strip()
+FLUTTER_APP_UPDATED_TIME = os.environ.get('FLUTTER_APP_UPDATED_TIME', '05:25 PM IST').strip()
 TUTORIAL_VIDEO_URL = os.environ.get('TUTORIAL_VIDEO_URL', 'https://youtu.be/ws_rcdSIyjA').strip()
 FLUTTER_APP_FEATURES = [
+    'Interactive D3 Butterfly Extended Family Tree (both Husband & Wife sides, pinch-zoom, search & side colors)',
     'Clearer Family Tree hierarchy: children and grandchildren always appear directly below their parents (Maa-Baap)',
     'Explicit Father/Mother parent conversion without unintended male defaults',
     'Import mutual family members with custom relations, grant cross-login edit permission, and create member logins directly',

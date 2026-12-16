@@ -17,6 +17,7 @@ from .views import (
     FamilyMemberLinkDeleteAPIView,
     FamilyMemberLinkListCreateAPIView,
     FamilyTreeAPIView,
+    FamilyTreeChartAPIView,
     HandoverActionAPIView,
     HandoverClaimAPIView,
     HandoverListCreateAPIView,
@@ -51,11 +52,13 @@ urlpatterns = [
     path('dashboard/', PersonDashboardAPIView.as_view(), name='api_my_dashboard'),
     path('people/<int:pk>/dashboard/', PersonDashboardAPIView.as_view(), name='api_person_dashboard'),
     path('people/<int:pk>/family-tree/', FamilyTreeAPIView.as_view(), name='api_person_family_tree'),
+    path('people/<int:pk>/family-tree/chart/', FamilyTreeChartAPIView.as_view(), name='api_person_family_tree_chart'),
     path('people/<int:pk>/convert-to-parent/', ConvertPersonToParentAPIView.as_view(), name='api_convert_person_to_parent'),
     path('people/<int:pk>/create-login/', CreateMemberLoginAPIView.as_view(), name='api_create_member_login'),
     path('parents/<int:pk>/convert/', ConvertParentToPersonAPIView.as_view(), name='api_convert_parent_to_person'),
     path('people/<int:pk>/export-zip/', PersonExportZipAPIView.as_view(), name='api_person_export_zip'),
     path('family-tree/', FamilyTreeAPIView.as_view(), name='api_family_tree'),
+    path('family-tree/chart/', FamilyTreeChartAPIView.as_view(), name='api_family_tree_chart'),
 
     # Handovers, Connected Accounts & Mutual Member Imports
     path('handovers/', HandoverListCreateAPIView.as_view(), name='api_handovers'),

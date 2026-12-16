@@ -158,6 +158,20 @@ class FamilyService {
     }
   }
 
+  Future<FamilyChartData> fetchFamilyTreeChart({int? personId}) async {
+    final key = 'family_tree_chart_${personId ?? "me"}';
+    final path = personId == null ? '/api/family-tree/chart/' : '/api/people/$personId/family-tree/chart/';
+    try {
+      final data = await api.requestJson('GET', path) as Map<String, dynamic>;
+      await cache.saveJson(key, data);
+      return FamilyChartData.fromJson(data);
+    } catch (e) {
+      final cached = await cache.readJson(key);
+      if (cached != null) return FamilyChartData.fromJson(cached);
+      rethrow;
+    }
+  }
+
   Future<PersonModel> convertParentToPerson(int parentId, {String relation = ''}) async {
     final data = await api.requestJson(
       'POST',

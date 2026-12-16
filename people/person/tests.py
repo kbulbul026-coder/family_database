@@ -1023,6 +1023,9 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         self.assertContains(dadaji_tree, self.person1.name)
         self.assertContains(dadaji_tree, wife.name)
         self.assertContains(dadaji_tree, child.name)
+        self.assertContains(alice_tree, 'family-chart-payload')
+        self.assertContains(alice_tree, 'Butterfly Graph')
+        self.assertContains(alice_tree, 'Both-Side Siblings')
 
 
 
