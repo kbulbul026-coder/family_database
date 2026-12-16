@@ -1069,7 +1069,6 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
             ),
           ),
         ),
-      ),
       ],
       if (tree.unlinkedParents.isNotEmpty) ...[
             const SizedBox(height: 16),
