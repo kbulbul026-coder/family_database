@@ -8,78 +8,97 @@
   {% load static %}
   <link rel="stylesheet" href="{% static 'css/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'css/style.css' %}">
+  <link rel="stylesheet" href="{% static 'css/app-theme.css' %}">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
 </head>
 <body>
-<div class="container-fluid py-2">
-  {% if user.is_superuser %}
-  <div class="topnav mb-2">
-    <a href="{% url 'home' %}" class="active">Home</a>
-    <div id="myLinks">
-      <a href="{% url 'persons' %}">All Members</a>
-      <a href="{% url 'index' %}">Summary</a>
-    </div>
-    <a href="javascript:void(0);" class="icon" onclick="toggleTopNav()" aria-label="Toggle navigation">
-      <i class="fa fa-bars"></i>
-    </a>
-  </div>
-  {% endif %}
+<div class="container-xl py-3">
+  <nav class="fd-navbar" aria-label="Main navigation">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div class="d-flex align-items-center gap-3">
+        <a href="{% if user.is_authenticated %}{% url 'home' %}{% else %}{% url 'index' %}{% endif %}" class="fd-brand">
+          <span class="fd-brand-icon"><i class="fa fa-shield"></i></span>
+          <span>Family Digilocker</span>
+        </a>
+        {% if user.is_superuser %}
+          <span class="badge bg-warning text-dark">Admin</span>
+        {% endif %}
+      </div>
 
-  {% if user.is_authenticated %}
-  <ul class="mb-3">
-    <li><button type="button" class="btn btn-light" disabled><i class="fa fa-lock text-primary"></i> {{ user.get_username }}</button></li>
-    <li><a href="{% url 'home' %}" class="btn"><i class="fa fa-home" style="color:#59981A;"></i> Home</a></li>
-    <li><a href="{% url 'profile' %}" class="btn btn-info"><i class="fa fa-edit" style="color:blue;"></i> Edit Profile</a></li>
-    <li><a href="{% url 'family-tree' %}" class="btn"><i class="fa fa-sitemap"></i> Family Tree</a></li>
-    <li><a href="{% url 'family-member-add' %}" class="btn"><i class="fa fa-user-plus"></i> Add Member</a></li>
-    <li><a href="{% url 'family-network' %}" class="btn"><i class="fa fa-exchange"></i> Handover &amp; Connect</a></li>
-    <li><a href="{% url 'activity-log' %}" class="btn"><i class="fa fa-history"></i> Activity</a></li>
-    {% if flutter_apk_url %}
-    <li><a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-outline-success btn-sm" title="Updated {{ flutter_app_updated_at }}"><i class="fa fa-android"></i> Download App (APK){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a></li>
-    {% endif %}
-    {% if flutter_apk_zip_url %}
-    <li><a href="{{ flutter_apk_zip_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm" title="Download APK in ZIP (Updated {{ flutter_app_updated_at }})"><i class="fa fa-file-archive-o"></i> APK (ZIP){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a></li>
-    {% endif %}
-    {% if tutorial_video_url %}
-    <li><a href="{{ tutorial_video_url }}" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm"><i class="fa fa-youtube-play"></i> Guide Video</a></li>
-    {% endif %}
-    <li>
-      <form method="post" action="{% url 'logout' %}" style="display:inline;">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-link text-danger"><i class="fa fa-sign-out"></i> Sign out</button>
-      </form>
-    </li>
-  </ul>
-  {% else %}
-  <ul class="mb-3">
-    <li><a href="{% url 'login' %}?next={{ request.path }}" class="btn btn-secondary">Login</a></li>
-    <li><a href="{% url 'register' %}" class="btn btn-warning">Register</a></li>
-    {% if flutter_apk_url %}
-    <li><a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-success" title="Updated {{ flutter_app_updated_at }}"><i class="fa fa-android"></i> Download App (APK){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a></li>
-    {% endif %}
-    {% if flutter_apk_zip_url %}
-    <li><a href="{{ flutter_apk_zip_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary" title="Download APK in ZIP (Updated {{ flutter_app_updated_at }})"><i class="fa fa-file-archive-o"></i> Download APK (ZIP){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a></li>
-    {% endif %}
-    {% if tutorial_video_url %}
-    <li><a href="{{ tutorial_video_url }}" target="_blank" rel="noopener" class="btn btn-outline-danger"><i class="fa fa-youtube-play"></i> Guide Video</a></li>
-    {% endif %}
-  </ul>
-  {% endif %}
+      <button type="button" class="btn btn-sm btn-outline-secondary fd-nav-toggle" onclick="toggleFdNav()" aria-label="Toggle menu">
+        <i class="fa fa-bars"></i> Menu
+      </button>
+
+      <div id="fdNavCollapse" class="fd-nav-collapse d-lg-flex align-items-lg-center justify-content-lg-between flex-grow-1 gap-2 ms-lg-3">
+        {% if user.is_authenticated %}
+          <div class="fd-nav-links">
+            {% with cur=request.resolver_match.url_name %}
+            <a href="{% url 'home' %}" class="fd-nav-link {% if cur == 'home' %}active{% endif %}"><i class="fa fa-home"></i> Home</a>
+            <a href="{% url 'profile' %}" class="fd-nav-link {% if cur == 'profile' %}active{% endif %}"><i class="fa fa-user-circle"></i> Edit Profile</a>
+            <a href="{% url 'family-tree' %}" class="fd-nav-link {% if cur == 'family-tree' or cur == 'family-tree-person' %}active{% endif %}"><i class="fa fa-sitemap"></i> Family Tree</a>
+            <a href="{% url 'family-member-add' %}" class="fd-nav-link {% if cur == 'family-member-add' %}active{% endif %}"><i class="fa fa-user-plus"></i> Add Member</a>
+            <a href="{% url 'family-network' %}" class="fd-nav-link {% if cur == 'family-network' %}active{% endif %}"><i class="fa fa-exchange"></i> Handover &amp; Connect</a>
+            <a href="{% url 'activity-log' %}" class="fd-nav-link {% if cur == 'activity-log' %}active{% endif %}"><i class="fa fa-history"></i> Activity</a>
+            {% if user.is_superuser %}
+              <a href="{% url 'persons' %}" class="fd-nav-link {% if cur == 'persons' %}active{% endif %}"><i class="fa fa-users"></i> All Members</a>
+            {% endif %}
+            <a href="{% url 'index' %}" class="fd-nav-link {% if cur == 'index' %}active{% endif %}"><i class="fa fa-info-circle"></i> Summary</a>
+            {% endwith %}
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="badge bg-light text-dark border px-2 py-1"><i class="fa fa-lock text-primary"></i> {{ user.get_username }}</span>
+            {% if flutter_apk_url %}
+              <a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-outline-success btn-sm" title="Updated {{ flutter_app_updated_at }}"><i class="fa fa-android"></i> Download App (APK){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a>
+            {% endif %}
+            {% if flutter_apk_zip_url %}
+              <a href="{{ flutter_apk_zip_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm" title="Download APK in ZIP (Updated {{ flutter_app_updated_at }})"><i class="fa fa-file-archive-o"></i> APK (ZIP){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a>
+            {% endif %}
+            {% if tutorial_video_url %}
+              <a href="{{ tutorial_video_url }}" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm"><i class="fa fa-youtube-play"></i> Guide Video</a>
+            {% endif %}
+            <form method="post" action="{% url 'logout' %}" class="d-inline">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fa fa-sign-out"></i> Sign out</button>
+            </form>
+          </div>
+        {% else %}
+          <div class="fd-nav-links">
+            <a href="{% url 'index' %}" class="fd-nav-link"><i class="fa fa-home"></i> Summary</a>
+            <a href="{% url 'login' %}?next={{ request.path }}" class="btn btn-sm btn-primary"><i class="fa fa-sign-in"></i> Login</a>
+            <a href="{% url 'register' %}" class="btn btn-sm btn-warning"><i class="fa fa-user-plus"></i> Register</a>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            {% if flutter_apk_url %}
+              <a href="{{ flutter_apk_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-success" title="Updated {{ flutter_app_updated_at }}"><i class="fa fa-android"></i> Download App (APK){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a>
+            {% endif %}
+            {% if flutter_apk_zip_url %}
+              <a href="{{ flutter_apk_zip_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary" title="Download APK in ZIP (Updated {{ flutter_app_updated_at }})"><i class="fa fa-file-archive-o"></i> Download APK (ZIP){% if flutter_app_version %} v{{ flutter_app_version }}{% endif %}</a>
+            {% endif %}
+            {% if tutorial_video_url %}
+              <a href="{{ tutorial_video_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-danger"><i class="fa fa-youtube-play"></i> Guide Video</a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
 
   {% if messages %}
     {% for message in messages %}
-      <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+      <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show shadow-sm" role="alert">
         {{ message }}
       </div>
     {% endfor %}
   {% endif %}
 
+  <main class="fd-main">
   {% block content %}
   {% endblock %}
+  </main>
 
   {% if flutter_app_version %}
-  <footer class="mt-4 pt-2 border-top text-muted small d-flex flex-wrap justify-content-between gap-2">
+  <footer class="fd-footer d-flex flex-wrap justify-content-between gap-2">
     <span>Family Digilocker <strong>v{{ flutter_app_version }}</strong>{% if tutorial_video_url %} &bull; <a href="{{ tutorial_video_url }}" target="_blank" rel="noopener">Watch Hindi Guide Video</a>{% endif %}</span>
     {% if flutter_app_updated_at %}<span>Updated: {{ flutter_app_updated_at }}</span>{% endif %}
   </footer>
@@ -87,10 +106,9 @@
 </div>
 
 <script>
-function toggleTopNav() {
-  var x = document.getElementById("myLinks");
-  if (!x) return;
-  x.style.display = (x.style.display === "block") ? "none" : "block";
+function toggleFdNav() {
+  var el = document.getElementById("fdNavCollapse");
+  if (el) el.classList.toggle("open");
 }
 </script>
 </body>

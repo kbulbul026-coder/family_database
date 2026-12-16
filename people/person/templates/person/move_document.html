@@ -1,8 +1,13 @@
 {% extends "base_generic.html" %}
 {% block title %}<title>Move / Change Category - Family Digilocker</title>{% endblock %}
 {% block content %}
-<div class="content-section">
-  <h2 class="mb-3">Move / Change File Category</h2>
+<div class="row justify-content-center">
+  <div class="col-lg-7 col-md-9">
+    <div class="card shadow-sm">
+      <div class="card-header bg-light">
+        <strong><i class="fa fa-exchange text-primary"></i> Move / Change File Category</strong>
+      </div>
+      <div class="card-body">
   <p class="text-muted">
     File: <strong>{{ filename }}</strong>
     (currently under <strong>{{ source_owner.name|default:source_owner.django_username }}</strong> &rarr; <code>{{ source_kind }}:{{ source_field }}</code>)
@@ -154,8 +159,11 @@
     {% endif %}
 
     <button class="btn btn-primary" type="submit">Move File</button>
-    <a href="{% if source_owner.django_username_id != user.id %}{% url 'person-detail' source_owner.id %}{% else %}{% url 'home' %}{% endif %}" class="btn btn-secondary">Cancel</a>
+    <a href="{% if source_owner.django_username_id != user.id %}{% url 'person-detail' source_owner.id %}{% else %}{% url 'home' %}{% endif %}" class="btn btn-outline-secondary">Cancel</a>
   </form>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>

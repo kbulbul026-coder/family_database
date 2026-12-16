@@ -1,10 +1,11 @@
 {% extends "base_generic.html" %}
 {% block title %}<title>{{ person.name|default:"Member Details" }} - Family Digilocker</title>{% endblock %}
 {% block content %}
-<div class="mb-3">
-  <a href="{% url 'home' %}" class="btn btn-sm btn-primary">My Home</a>
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <a href="{% url 'home' %}" class="btn btn-sm btn-outline-primary"><i class="fa fa-arrow-left"></i> My Home</a>
+  <a href="{% url 'family-tree-person' person.id %}" class="btn btn-sm btn-outline-dark"><i class="fa fa-sitemap"></i> View in Tree</a>
   {% if user.is_superuser %}
-    <a href="{% url 'persons' %}" class="btn btn-sm btn-secondary">All Members</a>
+    <a href="{% url 'persons' %}" class="btn btn-sm btn-outline-secondary"><i class="fa fa-users"></i> All Members</a>
   {% endif %}
 </div>
 {% include "person/_member_dashboard.html" %}

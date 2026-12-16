@@ -2,29 +2,28 @@
 {% load crispy_forms_tags %}
 {% block title %}<title>Edit Profile - Family Digilocker</title>{% endblock %}
 {% block content %}
-   
-    <div class="content-section">
-      <div class="media">
-       
-        <div class="media-body">
-          <h2 class="account-heading">{{ user.username }}</h2>
-          <p class="text-secondary">{{ user.email }}</p>
-        </div>
+<div class="row justify-content-center">
+  <div class="col-lg-8 col-md-10">
+    <div class="card shadow-sm">
+      <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <strong><i class="fa fa-user-circle"></i> Edit Profile &mdash; @{{ user.username }}</strong>
+        {% if user.email %}<span class="small">{{ user.email }}</span>{% endif %}
       </div>
-      <!-- FORM HERE -->
-      <form method="POST" enctype="multipart/form-data">
-        {% csrf_token %}
-        <fieldset class="form-group">
-            <legend class="border-bottom mb-4">Profile Info</legend>
-            {{ u_form|crispy}} <!-- User form -->
-            {{ p_form|crispy}} <!-- Profile form -->
-        </fieldset>
-        <div class="form-group my-3">
-            <button class="btn btn-primary" type="submit">Update</button>
-            <a href="{% url 'home' %}" class="btn btn-secondary">Cancel</a>
-        </div>
-    </form>
-
+      <div class="card-body">
+        <form method="POST" enctype="multipart/form-data">
+          {% csrf_token %}
+          <fieldset class="form-group">
+            <legend class="h6 border-bottom pb-2 mb-3 text-muted">Personal &amp; Account Details</legend>
+            {{ u_form|crispy }}
+            {{ p_form|crispy }}
+          </fieldset>
+          <div class="d-flex gap-2 mt-3">
+            <button class="btn btn-primary" type="submit"><i class="fa fa-check"></i> Update</button>
+            <a href="{% url 'home' %}" class="btn btn-outline-secondary">Cancel</a>
+          </div>
+        </form>
+      </div>
     </div>
-
+  </div>
+</div>
 {% endblock content %}

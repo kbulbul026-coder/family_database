@@ -2,49 +2,88 @@
 {% block title %}<title>All Members - Family Digilocker</title>{% endblock %}
 {% block content %}
   {% if user.is_superuser %}
-    <h2 class="mb-3">All Family Members</h2>
-    <form method="get" class="row g-2 mb-3">
-      <div class="col-md-5">
-        <input type="text" name="q" value="{{ query }}" class="form-control" placeholder="Search by name, phone, or username...">
+    <div class="fd-card mb-3">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <h2 class="mb-0"><i class="fa fa-users text-primary"></i> All Family Members</h2>
+          <div class="small text-muted">Search, filter by relationship/gender/document gaps, and open member lockers.</div>
+        </div>
+        <span class="badge bg-primary fs-6">{{ person_list|length }} Result{{ person_list|length|pluralize }}</span>
       </div>
-      <div class="col-md-4">
-        <select name="filter" class="form-select">
-          <option value="" {% if not status_filter %}selected{% endif %}>All Members</option>
-          <option value="spouse" {% if status_filter == 'spouse' %}selected{% endif %}>Spouse (Wife / Husband)</option>
-          <option value="parents" {% if status_filter == 'parents' %}selected{% endif %}>Parents (Father / Mother)</option>
-          <option value="children" {% if status_filter == 'children' %}selected{% endif %}>Children (Son / Daughter)</option>
-          <option value="male" {% if status_filter == 'male' %}selected{% endif %}>Male</option>
-          <option value="female" {% if status_filter == 'female' %}selected{% endif %}>Female</option>
-          <option value="unvaccinated" {% if status_filter == 'unvaccinated' %}selected{% endif %}>Not Vaccinated</option>
-          <option value="missing_aadhaar" {% if status_filter == 'missing_aadhaar' %}selected{% endif %}>Missing Aadhaar</option>
-          <option value="missing_pan" {% if status_filter == 'missing_pan' %}selected{% endif %}>Missing PAN</option>
-        </select>
-      </div>
-      <div class="col-md-3 d-flex gap-2">
-        <button type="submit" class="btn btn-primary">Search</button>
-        <a href="{% url 'persons' %}" class="btn btn-secondary">Reset</a>
-      </div>
-    </form>
+      <form method="get" class="row g-2">
+        <div class="col-md-5">
+          <input type="text" name="q" value="{{ query }}" class="form-control" placeholder="Search by name, phone, or username...">
+        </div>
+        <div class="col-md-4">
+          <select name="filter" class="form-select">
+            <option value="" {% if not status_filter %}selected{% endif %}>All Members</option>
+            <option value="spouse" {% if status_filter == 'spouse' %}selected{% endif %}>Spouse (Wife / Husband)</option>
+            <option value="parents" {% if status_filter == 'parents' %}selected{% endif %}>Parents (Father / Mother)</option>
+            <option value="children" {% if status_filter == 'children' %}selected{% endif %}>Children (Son / Daughter)</option>
+            <option value="male" {% if status_filter == 'male' %}selected{% endif %}>Male</option>
+            <option value="female" {% if status_filter == 'female' %}selected{% endif %}>Female</option>
+            <option value="unvaccinated" {% if status_filter == 'unvaccinated' %}selected{% endif %}>Not Vaccinated</option>
+            <option value="missing_aadhaar" {% if status_filter == 'missing_aadhaar' %}selected{% endif %}>Missing Aadhaar</option>
+            <option value="missing_pan" {% if status_filter == 'missing_pan' %}selected{% endif %}>Missing PAN</option>
+          </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+          <button type="submit" class="btn btn-primary flex-grow-1"><i class="fa fa-search"></i> Search</button>
+          <a href="{% url 'persons' %}" class="btn btn-outline-secondary">Reset</a>
+        </div>
+      </form>
+    </div>
 
     {% if person_list %}
-      <ol>
+      <div class="row g-3">
         {% for person in person_list %}
-          <li style="color:green;" class="mb-1">
-            <a href="{% url 'person-detail' person.id %}">{{ person.name|default:person.django_username }}</a>
-            {% if person.gender == 'male' %}<span class="badge bg-primary">&#9794; Male</span>{% elif person.gender == 'female' %}<span class="badge" style="background:#d63384;color:#fff;">&#9792; Female</span>{% endif %}
-            {% if person.relation %}<span class="badge bg-info text-dark">{{ person.get_relation_display }}</span>{% endif %}
-            {% if person.vaccine and person.vaccine != 'unknown' %}
-              (&#x2714; Vaccinated: {{ person.get_vaccine_display }})
-            {% else %}
-              (&#10060; Not vaccinated{% if person.phone %} — Phone: {{ person.phone }}{% endif %})
-            {% endif %}
-          </li>
+          <div class="col-md-6 col-lg-4">
+            <div class="fd-card h-100 d-flex flex-column justify-content-between">
+              <div>
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                  <div>
+                    <h5 class="mb-1">
+                      <a href="{% url 'person-detail' person.id %}" class="text-decoration-none text-dark fw-bold">
+                        {{ person.name|default:person.django_username }}
+                      </a>
+                    </h5>
+                    <div class="d-flex flex-wrap gap-1">
+                      {% if person.gender == 'male' %}
+                        <span class="badge bg-primary">&#9794; Male</span>
+                      {% elif person.gender == 'female' %}
+                        <span class="badge" style="background:#d63384;color:#fff;">&#9792; Female</span>
+                      {% endif %}
+                      {% if person.relation %}
+                        <span class="badge bg-info text-dark">{{ person.get_relation_display }}</span>
+                      {% endif %}
+                    </div>
+                  </div>
+                  <span class="badge bg-light text-muted border">#{{ person.id }}</span>
+                </div>
+                <div class="small text-muted mb-3">
+                  {% if person.phone %}<div><i class="fa fa-phone"></i> {{ person.phone }}</div>{% endif %}
+                  {% if person.vaccine and person.vaccine != 'unknown' %}
+                    <div class="text-success"><i class="fa fa-check-circle"></i> Vaccinated: {{ person.get_vaccine_display }}</div>
+                  {% else %}
+                    <div class="text-secondary"><i class="fa fa-info-circle"></i> Not vaccinated</div>
+                  {% endif %}
+                </div>
+              </div>
+              <div class="d-flex gap-2 pt-2 border-top">
+                <a href="{% url 'person-detail' person.id %}" class="btn btn-sm btn-outline-primary flex-grow-1">Open Locker</a>
+                <a href="{% url 'family-tree-person' person.id %}" class="btn btn-sm btn-outline-dark"><i class="fa fa-sitemap"></i> Tree</a>
+              </div>
+            </div>
+          </div>
         {% endfor %}
-      </ol>
+      </div>
     {% else %}
-      <p>No family members match the filter.</p>
+      <div class="fd-card text-center py-4 text-muted">No family members match the filter.</div>
     {% endif %}
   {% else %}
-    <p>Please sign in or create an account to view your records.</p>
+    <div class="fd-card text-center py-4">
+      <p class="mb-2">Please sign in or create an account to view your records.</p>
+      <a href="{% url 'login' %}" class="btn btn-primary btn-sm">Login</a>
+    </div>
   {% endif %}
 {% endblock %}

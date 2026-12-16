@@ -2,17 +2,28 @@
 {% load crispy_forms_tags %}
 {% block title %}<title>Register - Family Digilocker</title>{% endblock %}
 {% block content %}
-<h2 class="my-3">Register Yourself</h2>
-
-<form method="post">
-  {% csrf_token %}
-  {{ form|crispy }}
-  <button type="submit" class="btn btn-primary my-2">Register</button>
-  <a href="{% url 'login' %}" class="btn btn-link my-2">Back to login</a>
-  {% if tutorial_video_url %}
-    <a href="{{ tutorial_video_url }}" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm my-2">
-      <i class="fa fa-youtube-play"></i> Watch Guide Video (Hindi)
-    </a>
-  {% endif %}
-</form>
+<div class="row justify-content-center my-3">
+  <div class="col-md-6">
+    <div class="card shadow-sm">
+      <div class="card-header bg-warning text-dark">
+        <strong><i class="fa fa-user-plus"></i> Create Your Family Digilocker Account</strong>
+      </div>
+      <div class="card-body">
+        <form method="post">
+          {% csrf_token %}
+          {{ form|crispy }}
+          <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
+            <button type="submit" class="btn btn-primary">Register</button>
+            <a href="{% url 'login' %}" class="btn btn-outline-secondary">Back to login</a>
+            {% if tutorial_video_url %}
+              <a href="{{ tutorial_video_url }}" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm ms-auto">
+                <i class="fa fa-youtube-play"></i> Watch Guide Video (Hindi)
+              </a>
+            {% endif %}
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
 {% endblock %}
