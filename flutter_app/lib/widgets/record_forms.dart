@@ -770,7 +770,7 @@ Future<bool> showLandRecordFormSheet(
   LandRecordItem? existing,
 }) async {
   var selectedPersonId = personId;
-  final fallbackTypes = const [
+  const fallbackTypes = [
     ChoiceOption(value: 'register2', label: 'Register-II (Jamabandi)', group: ''),
     ChoiceOption(value: 'khatiyan', label: 'Khatiyan / Record of Rights', group: ''),
     ChoiceOption(value: 'sale_deed', label: 'Sale Deed / Registry (Kewala)', group: ''),

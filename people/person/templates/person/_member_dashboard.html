@@ -521,8 +521,8 @@
             {% if lr.get_owner_share_summary %}
               <div class="d-flex flex-wrap gap-1 mt-1">
                 {% for share in lr.get_owner_share_summary %}
-                  <a href="{% url 'land-detail' lr.id %}?holder={{ share.holder|urlencode }}" class="badge bg-success text-decoration-none">
-                    {{ share.holder }}: {{ share.plot_count }} ({{ share.total_acres }} ac)
+                  <a href="{% url 'land-detail' lr.id %}?holder={{ share.holder|urlencode }}" class="badge {% if share.person_id == person.id %}bg-primary{% else %}bg-success{% endif %} text-decoration-none">
+                    {% if share.person_id == person.id %}★ {% endif %}{{ share.holder }}: {{ share.plot_count }} ({{ share.total_acres }} ac)
                   </a>
                 {% endfor %}
               </div>

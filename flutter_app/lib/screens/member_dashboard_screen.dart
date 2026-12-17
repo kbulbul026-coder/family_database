@@ -807,7 +807,7 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
             return Card(
               child: ListTile(
                 onTap: item.plots.isNotEmpty || item.relatedMapUrl != null
-                    ? () => _showLandPlotsSheet(item)
+                    ? () => _showLandPlotsSheet(item, personId: personId)
                     : null,
                 title: Text(item.docTypeDisplay.isNotEmpty ? item.docTypeDisplay : item.docType),
                 subtitle: subtitleLines.isNotEmpty ? Text(subtitleLines.join('\n')) : null,
@@ -818,28 +818,26 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                       IconButton(
                         tooltip: 'Plot Breakdown',
                         icon: const Icon(Icons.table_chart_outlined),
-                        onPressed: () => _showLandPlotsSheet(item),
+                        onPressed: () => _showLandPlotsSheet(item, personId: personId),
                       ),
                     if (item.relatedMapUrl != null)
                       IconButton(
                         tooltip: 'Open Naksha (Map)',
                         icon: const Icon(Icons.map_outlined),
-                        onPressed: () => openProtectedDocument(
+                        onPressed: () => openOrShareDocument(
                           context,
                           service: widget.service,
-                          apiUrl: item.relatedMapUrl!,
-                          title: 'Village Naksha (Map)',
+                          apiPath: item.relatedMapUrl!,
                           filename: item.relatedMapName ?? 'naksha_${item.id}.pdf',
                         ),
                       ),
                     if (item.documentUrl != null)
                       IconButton(
                         icon: Icon(_docIconForName(docFilename)),
-                        onPressed: () => openProtectedDocument(
+                        onPressed: () => openOrShareDocument(
                           context,
                           service: widget.service,
-                          apiUrl: item.documentUrl!,
-                          title: item.docTypeDisplay.isNotEmpty ? item.docTypeDisplay : 'Land Record',
+                          apiPath: item.documentUrl!,
                           filename: docFilename,
                         ),
                       ),
@@ -917,8 +915,16 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
     );
   }
 
-  Future<void> _showLandPlotsSheet(LandRecordItem item) async {
+  Future<void> _showLandPlotsSheet(LandRecordItem item, {int? personId}) async {
     var selectedHolder = '';
+    if (personId != null) {
+      for (final s in item.ownerSummary) {
+        if (s.personId == personId) {
+          selectedHolder = s.holder;
+          break;
+        }
+      }
+    }
     var search = '';
     await showModalBottomSheet<void>(
       context: context,
@@ -958,11 +964,10 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                       ),
                       if (item.relatedMapUrl != null)
                         TextButton.icon(
-                          onPressed: () => openProtectedDocument(
+                          onPressed: () => openOrShareDocument(
                             context,
                             service: widget.service,
-                            apiUrl: item.relatedMapUrl!,
-                            title: 'Village Naksha (Map)',
+                            apiPath: item.relatedMapUrl!,
                             filename: item.relatedMapName ?? 'naksha.pdf',
                           ),
                           icon: const Icon(Icons.map_outlined),
