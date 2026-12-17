@@ -360,6 +360,198 @@ class JharsewaItem {
       };
 }
 
+class LandOwnerShare {
+  final String holder;
+  final int plotCount;
+  final double totalDecimals;
+  final String totalAcres;
+  final int? personId;
+
+  const LandOwnerShare({
+    required this.holder,
+    required this.plotCount,
+    required this.totalDecimals,
+    required this.totalAcres,
+    this.personId,
+  });
+
+  factory LandOwnerShare.fromJson(Map<String, dynamic> json) => LandOwnerShare(
+        holder: _asStr(json['holder']),
+        plotCount: _asInt(json['plot_count']),
+        totalDecimals: double.tryParse(_asStr(json['total_decimals'])) ?? 0.0,
+        totalAcres: _asStr(json['total_acres'], '0.00'),
+        personId: json['person_id'] == null ? null : _asInt(json['person_id']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'holder': holder,
+        'plot_count': plotCount,
+        'total_decimals': totalDecimals,
+        'total_acres': totalAcres,
+        'person_id': personId,
+      };
+}
+
+class LandPlotItem {
+  final int id;
+  final String plotNo;
+  final String landName;
+  final String landClass;
+  final String areaText;
+  final String possessionHolder;
+  final int? possessionPersonId;
+  final String boundaries;
+  final String notes;
+  final int? pageNo;
+
+  const LandPlotItem({
+    required this.id,
+    required this.plotNo,
+    required this.landName,
+    required this.landClass,
+    required this.areaText,
+    required this.possessionHolder,
+    this.possessionPersonId,
+    required this.boundaries,
+    required this.notes,
+    this.pageNo,
+  });
+
+  factory LandPlotItem.fromJson(Map<String, dynamic> json) => LandPlotItem(
+        id: _asInt(json['id']),
+        plotNo: _asStr(json['plot_no']),
+        landName: _asStr(json['land_name']),
+        landClass: _asStr(json['land_class']),
+        areaText: _asStr(json['area_text']),
+        possessionHolder: _asStr(json['possession_holder']),
+        possessionPersonId: json['possession_person'] == null ? null : _asInt(json['possession_person']),
+        boundaries: _asStr(json['boundaries']),
+        notes: _asStr(json['notes']),
+        pageNo: json['page_no'] == null ? null : _asInt(json['page_no']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'plot_no': plotNo,
+        'land_name': landName,
+        'land_class': landClass,
+        'area_text': areaText,
+        'possession_holder': possessionHolder,
+        'possession_person': possessionPersonId,
+        'boundaries': boundaries,
+        'notes': notes,
+        'page_no': pageNo,
+      };
+}
+
+class LandRecordItem {
+  final int id;
+  final int personId;
+  final List<int> coOwners;
+  final List<String> coOwnerNames;
+  final String recordedOwners;
+  final int? relatedMapId;
+  final String? relatedMapUrl;
+  final String? relatedMapName;
+  final String docType;
+  final String docTypeDisplay;
+  final String district;
+  final String anchal;
+  final String mauza;
+  final String khataNo;
+  final String plotNo;
+  final String area;
+  final String receiptOrRef;
+  final String? recordDate;
+  final String remark;
+  final String? documentUrl;
+  final String? documentName;
+  final List<LandOwnerShare> ownerSummary;
+  final List<LandPlotItem> plots;
+
+  const LandRecordItem({
+    required this.id,
+    required this.personId,
+    this.coOwners = const [],
+    this.coOwnerNames = const [],
+    this.recordedOwners = '',
+    this.relatedMapId,
+    this.relatedMapUrl,
+    this.relatedMapName,
+    required this.docType,
+    required this.docTypeDisplay,
+    required this.district,
+    required this.anchal,
+    required this.mauza,
+    required this.khataNo,
+    required this.plotNo,
+    required this.area,
+    required this.receiptOrRef,
+    this.recordDate,
+    required this.remark,
+    this.documentUrl,
+    this.documentName,
+    this.ownerSummary = const [],
+    this.plots = const [],
+  });
+
+  factory LandRecordItem.fromJson(Map<String, dynamic> json) => LandRecordItem(
+        id: _asInt(json['id']),
+        personId: _asInt(json['person']),
+        coOwners: (json['co_owners'] as List<dynamic>? ?? []).map(_asInt).toList(),
+        coOwnerNames: (json['co_owner_names'] as List<dynamic>? ?? []).map(_asStr).toList(),
+        recordedOwners: _asStr(json['recorded_owners']),
+        relatedMapId: json['related_map'] == null ? null : _asInt(json['related_map']),
+        relatedMapUrl: _asNullableStr(json['related_map_url']),
+        relatedMapName: _asNullableStr(json['related_map_name']),
+        docType: _asStr(json['doc_type']),
+        docTypeDisplay: _asStr(json['doc_type_display']),
+        district: _asStr(json['district']),
+        anchal: _asStr(json['anchal']),
+        mauza: _asStr(json['mauza']),
+        khataNo: _asStr(json['khata_no']),
+        plotNo: _asStr(json['plot_no']),
+        area: _asStr(json['area']),
+        receiptOrRef: _asStr(json['receipt_or_ref']),
+        recordDate: _asNullableStr(json['record_date']),
+        remark: _asStr(json['remark']),
+        documentUrl: _asNullableStr(json['document_url']),
+        documentName: _asNullableStr(json['document_name']),
+        ownerSummary: (json['owner_summary'] as List<dynamic>? ?? [])
+            .map((e) => LandOwnerShare.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        plots: (json['plots'] as List<dynamic>? ?? [])
+            .map((e) => LandPlotItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'person': personId,
+        'co_owners': coOwners,
+        'co_owner_names': coOwnerNames,
+        'recorded_owners': recordedOwners,
+        'related_map': relatedMapId,
+        'related_map_url': relatedMapUrl,
+        'related_map_name': relatedMapName,
+        'doc_type': docType,
+        'doc_type_display': docTypeDisplay,
+        'district': district,
+        'anchal': anchal,
+        'mauza': mauza,
+        'khata_no': khataNo,
+        'plot_no': plotNo,
+        'area': area,
+        'receipt_or_ref': receiptOrRef,
+        'record_date': recordDate,
+        'remark': remark,
+        'document_url': documentUrl,
+        'document_name': documentName,
+        'owner_summary': ownerSummary.map((e) => e.toJson()).toList(),
+        'plots': plots.map((e) => e.toJson()).toList(),
+      };
+}
+
 class EducationItem {
   final int id;
   final int personId;
@@ -518,6 +710,7 @@ class MemberDashboard {
   final List<JharsewaItem> jharsewa;
   final List<EducationItem> educations;
   final List<SpecialItem> specials;
+  final List<LandRecordItem> landRecords;
   final bool fromCache;
 
   const MemberDashboard({
@@ -534,6 +727,7 @@ class MemberDashboard {
     required this.jharsewa,
     required this.educations,
     required this.specials,
+    this.landRecords = const [],
     this.fromCache = false,
   });
 
@@ -565,6 +759,9 @@ class MemberDashboard {
         specials: (json['specials'] as List<dynamic>? ?? [])
             .map((e) => SpecialItem.fromJson(e as Map<String, dynamic>))
             .toList(),
+        landRecords: (json['land_records'] as List<dynamic>? ?? [])
+            .map((e) => LandRecordItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
         fromCache: fromCache,
       );
 
@@ -582,6 +779,7 @@ class MemberDashboard {
         'jharsewa': jharsewa.map((e) => e.toJson()).toList(),
         'educations': educations.map((e) => e.toJson()).toList(),
         'specials': specials.map((e) => e.toJson()).toList(),
+        'land_records': landRecords.map((e) => e.toJson()).toList(),
       };
 }
 
@@ -844,6 +1042,7 @@ class ChoiceOption {
 class AppChoices {
   final List<ChoiceOption> idTypes;
   final List<ChoiceOption> jharsewaTypes;
+  final List<ChoiceOption> landDocTypes;
   final List<ChoiceOption> exams;
   final List<ChoiceOption> boards;
   final List<ChoiceOption> scoreTypes;
@@ -855,6 +1054,7 @@ class AppChoices {
   const AppChoices({
     required this.idTypes,
     required this.jharsewaTypes,
+    this.landDocTypes = const [],
     required this.exams,
     required this.boards,
     required this.scoreTypes,
@@ -871,6 +1071,7 @@ class AppChoices {
     return AppChoices(
       idTypes: parseList('id_types'),
       jharsewaTypes: parseList('jharsewa_types'),
+      landDocTypes: parseList('land_doc_types'),
       exams: parseList('exams'),
       boards: parseList('boards'),
       scoreTypes: parseList('score_types'),
@@ -884,6 +1085,7 @@ class AppChoices {
   Map<String, dynamic> toJson() => {
         'id_types': idTypes.map((e) => e.toJson()).toList(),
         'jharsewa_types': jharsewaTypes.map((e) => e.toJson()).toList(),
+        'land_doc_types': landDocTypes.map((e) => e.toJson()).toList(),
         'exams': exams.map((e) => e.toJson()).toList(),
         'boards': boards.map((e) => e.toJson()).toList(),
         'score_types': scoreTypes.map((e) => e.toJson()).toList(),

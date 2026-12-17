@@ -39,7 +39,7 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
     _selectedPersonId = widget.initialPersonId;
     loadData();
   }
@@ -360,6 +360,7 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
               Tab(text: 'Jharsewa (${dash.jharsewa.length})'),
               Tab(text: 'Education (${dash.educations.length})'),
               Tab(text: 'Higher Edu (${dash.specials.length})'),
+              Tab(text: 'Land (${dash.landRecords.length})'),
             ],
           ),
           Expanded(
@@ -370,6 +371,7 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                 _buildJharsewaTab(dash, choices, person.id),
                 _buildEducationTab(dash, choices, person.id),
                 _buildSpecialTab(dash, choices, person.id),
+                _buildLandTab(dash, choices, person.id),
               ],
             ),
           ),
@@ -774,6 +776,271 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildLandTab(MemberDashboard dash, AppChoices choices, int personId) {
+    return Stack(
+      children: [
+        ListView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
+          itemCount: dash.landRecords.length,
+          itemBuilder: (_, i) {
+            final item = dash.landRecords[i];
+            final docFilename = item.documentName ?? 'land_${item.id}';
+            final locParts = [item.district, item.anchal, item.mauza].where((s) => s.isNotEmpty).join(' / ');
+            final plotParts = [
+              if (item.khataNo.isNotEmpty) 'Khata: ${item.khataNo}',
+              if (item.plotNo.isNotEmpty) 'Plot: ${item.plotNo}',
+              if (item.area.isNotEmpty) item.area,
+            ].join(' | ');
+            final subtitleLines = <String>[
+              if (locParts.isNotEmpty) locParts,
+              if (plotParts.isNotEmpty) plotParts,
+              if (item.recordedOwners.isNotEmpty) 'Raiyats: ${item.recordedOwners}',
+              if (item.ownerSummary.isNotEmpty)
+                item.ownerSummary.map((s) => '${s.holder}: ${s.plotCount} (${s.totalAcres} ac)').join(' | '),
+              if (item.receiptOrRef.isNotEmpty) 'Ref: ${item.receiptOrRef}',
+              if (item.recordDate != null && item.recordDate!.isNotEmpty) 'Date: ${item.recordDate}',
+              if (item.remark.isNotEmpty) item.remark,
+            ];
+            return Card(
+              child: ListTile(
+                onTap: item.plots.isNotEmpty || item.relatedMapUrl != null
+                    ? () => _showLandPlotsSheet(item)
+                    : null,
+                title: Text(item.docTypeDisplay.isNotEmpty ? item.docTypeDisplay : item.docType),
+                subtitle: subtitleLines.isNotEmpty ? Text(subtitleLines.join('\n')) : null,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (item.plots.isNotEmpty)
+                      IconButton(
+                        tooltip: 'Plot Breakdown',
+                        icon: const Icon(Icons.table_chart_outlined),
+                        onPressed: () => _showLandPlotsSheet(item),
+                      ),
+                    if (item.relatedMapUrl != null)
+                      IconButton(
+                        tooltip: 'Open Naksha (Map)',
+                        icon: const Icon(Icons.map_outlined),
+                        onPressed: () => openProtectedDocument(
+                          context,
+                          service: widget.service,
+                          apiUrl: item.relatedMapUrl!,
+                          title: 'Village Naksha (Map)',
+                          filename: item.relatedMapName ?? 'naksha_${item.id}.pdf',
+                        ),
+                      ),
+                    if (item.documentUrl != null)
+                      IconButton(
+                        icon: Icon(_docIconForName(docFilename)),
+                        onPressed: () => openProtectedDocument(
+                          context,
+                          service: widget.service,
+                          apiUrl: item.documentUrl!,
+                          title: item.docTypeDisplay.isNotEmpty ? item.docTypeDisplay : 'Land Record',
+                          filename: docFilename,
+                        ),
+                      ),
+                    PopupMenuButton<String>(
+                      onSelected: (v) async {
+                        if (v == 'edit') {
+                          final ok = await showLandRecordFormSheet(
+                            context,
+                            service: widget.service,
+                            choices: choices,
+                            personId: personId,
+                            people: _people,
+                            existing: item,
+                          );
+                          if (ok) await loadData();
+                        } else if (v == 'move' && item.documentUrl != null) {
+                          final ok = await showMoveDocumentSheet(
+                            context,
+                            service: widget.service,
+                            choices: choices,
+                            people: _people,
+                            currentPersonId: personId,
+                            sourceKind: 'land',
+                            sourceId: item.id,
+                            sourceSlots: [
+                              MoveSourceSlot(
+                                field: 'document',
+                                label: 'Land Document',
+                                filename: item.documentName ?? docFilename,
+                              ),
+                            ],
+                            initialCertNo: item.receiptOrRef,
+                            initialRemark: item.remark,
+                          );
+                          if (ok) await loadData();
+                        } else if (v == 'delete') {
+                          await _confirmDelete(
+                            item.docTypeDisplay.isNotEmpty ? item.docTypeDisplay : 'Land Record',
+                            () => widget.service.deleteChildRecord('land-records', item.id),
+                          );
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        if (dash.canEdit) const PopupMenuItem(value: 'edit', child: Text('Edit / Reassign')),
+                        if (dash.canEdit && item.documentUrl != null)
+                          const PopupMenuItem(value: 'move', child: Text('Move / Change Category')),
+                        if (dash.canEdit) const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        if (dash.canEdit)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: FloatingActionButton(
+              heroTag: 'add_land',
+              onPressed: () async {
+                final ok = await showLandRecordFormSheet(
+                  context,
+                  service: widget.service,
+                  choices: choices,
+                  personId: personId,
+                );
+                if (ok) await loadData();
+              },
+              child: const Icon(Icons.add),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _showLandPlotsSheet(LandRecordItem item) async {
+    var selectedHolder = '';
+    var search = '';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final filtered = item.plots.where((p) {
+            if (selectedHolder.isNotEmpty && p.possessionHolder.toLowerCase() != selectedHolder.toLowerCase()) {
+              return false;
+            }
+            if (search.isNotEmpty) {
+              final q = search.toLowerCase();
+              return p.plotNo.toLowerCase().contains(q) ||
+                  p.landName.toLowerCase().contains(q) ||
+                  p.landClass.toLowerCase().contains(q) ||
+                  p.possessionHolder.toLowerCase().contains(q);
+            }
+            return true;
+          }).toList();
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.85,
+            maxChildSize: 0.95,
+            builder: (_, scrollCtrl) => Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${item.docTypeDisplay} (${item.plots.length} Plots)',
+                          style: Theme.of(ctx).textTheme.titleMedium,
+                        ),
+                      ),
+                      if (item.relatedMapUrl != null)
+                        TextButton.icon(
+                          onPressed: () => openProtectedDocument(
+                            context,
+                            service: widget.service,
+                            apiUrl: item.relatedMapUrl!,
+                            title: 'Village Naksha (Map)',
+                            filename: item.relatedMapName ?? 'naksha.pdf',
+                          ),
+                          icon: const Icon(Icons.map_outlined),
+                          label: const Text('Naksha'),
+                        ),
+                    ],
+                  ),
+                  if (item.recordedOwners.isNotEmpty)
+                    Text('Raiyats: ${item.recordedOwners}', style: Theme.of(ctx).textTheme.bodySmall),
+                  const SizedBox(height: 8),
+                  if (item.ownerSummary.isNotEmpty)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text('All (${item.plots.length})'),
+                              selected: selectedHolder.isEmpty,
+                              onSelected: (_) => setModalState(() => selectedHolder = ''),
+                            ),
+                          ),
+                          ...item.ownerSummary.map(
+                            (s) => Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text('${s.holder}: ${s.plotCount} (${s.totalAcres} ac)'),
+                                selected: selectedHolder == s.holder,
+                                onSelected: (_) => setModalState(
+                                  () => selectedHolder = selectedHolder == s.holder ? '' : s.holder,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Search plot no, land name, owner...',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (v) => setModalState(() => search = v.trim()),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: ListView.builder(
+                      controller: scrollCtrl,
+                      itemCount: filtered.length,
+                      itemBuilder: (_, idx) {
+                        final p = filtered[idx];
+                        return Card(
+                          child: ListTile(
+                            dense: true,
+                            title: Text('Plot ${p.plotNo} — ${p.landName} (${p.areaText})'),
+                            subtitle: Text(
+                              [
+                                p.landClass,
+                                'Possession: ${p.possessionHolder}',
+                                if (p.boundaries.isNotEmpty) p.boundaries,
+                                if (p.notes.isNotEmpty) p.notes,
+                              ].where((s) => s.isNotEmpty).join(' | '),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

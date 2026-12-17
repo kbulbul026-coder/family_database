@@ -18,6 +18,7 @@ from person.models import (
     FamilyMemberLink,
     Identy,
     Jharsewa,
+    LandRecord,
     Parent,
     Person,
     ProfileHandover,
@@ -44,6 +45,7 @@ from person.services import (
     get_family_tree_data,
     get_user_person,
     import_connected_family_member,
+    land_records_for_person,
     log_activity,
     move_uploaded_document,
     remove_family_connection,
@@ -62,6 +64,7 @@ from .serializers import (
     FamilyMemberLinkSerializer,
     IdentySerializer,
     JharsewaSerializer,
+    LandRecordSerializer,
     PersonSerializer,
     ProfileHandoverSerializer,
     RegisterSerializer,
@@ -153,6 +156,7 @@ class ChoicesAPIView(APIView):
             {
                 'id_types': _flatten_choices(Identy.ID),
                 'jharsewa_types': _flatten_choices(Jharsewa.JHAR),
+                'land_doc_types': _flatten_choices(LandRecord.DOC_TYPES),
                 'exams': _flatten_choices(Education.EXAM),
                 'boards': _flatten_choices(Education.BOARD),
                 'score_types': _flatten_choices(Education.CGPA_PERC),
@@ -249,6 +253,7 @@ class PersonDashboardAPIView(APIView):
                 'jharsewa': JharsewaSerializer(person.jharsewa_set.all().order_by('-date_of_issue', 'id'), many=True, context=ser_ctx).data,
                 'educations': EducationSerializer(person.education_set.all().order_by('-year_of_pass', 'id'), many=True, context=ser_ctx).data,
                 'specials': SpecialSerializer(person.special_set.all().order_by('-year_of_pass', 'id'), many=True, context=ser_ctx).data,
+                'land_records': LandRecordSerializer(land_records_for_person(person), many=True, context=ser_ctx).data,
             }
         )
 
@@ -455,6 +460,24 @@ class SpecialViewSet(BaseOwnedChildViewSet):
     record_label = 'Higher Education Record'
 
 
+class LandRecordViewSet(BaseOwnedChildViewSet):
+    model_class = LandRecord
+    serializer_class = LandRecordSerializer
+    record_label = 'Land Record'
+
+    def get_queryset(self):
+        qs = LandRecord.objects.select_related('person', 'related_map').prefetch_related(
+            'co_owners', 'plots', 'plots__possession_person'
+        )
+        if not self.request.user.is_superuser:
+            accessible = accessible_people_qs(self.request.user)
+            qs = qs.filter(Q(person__in=accessible) | Q(co_owners__in=accessible))
+        person_id = self.request.query_params.get('person')
+        if person_id:
+            qs = qs.filter(Q(person_id=person_id) | Q(co_owners__id=person_id))
+        return qs.distinct().order_by('-record_date', '-id')
+
+
 class ProtectedDocumentAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -488,6 +511,15 @@ class MoveDocumentAPIView(APIView):
         'cgpa_perc',
         'scored',
         'specialisation',
+        'doc_type',
+        'district',
+        'anchal',
+        'mauza',
+        'khata_no',
+        'plot_no',
+        'area',
+        'receipt_or_ref',
+        'record_date',
     )
 
     def post(self, request, kind, pk, field):

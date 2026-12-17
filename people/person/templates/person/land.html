@@ -1,0 +1,25 @@
+{% extends "base_generic.html" %}
+{% load crispy_forms_tags %}
+{% block title %}<title>Land / Property Record - Family Digilocker</title>{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7 col-md-9">
+    <div class="card shadow-sm">
+      <div class="card-header bg-info text-white">
+        <strong><i class="fa fa-map-o"></i> Land / Property Record{% if target_person %} &mdash; {{ target_person }}{% endif %}</strong>
+      </div>
+      <div class="card-body">
+        <form method="post" enctype="multipart/form-data">
+          {% csrf_token %}
+          {% if target_person %}<input type="hidden" name="person_id" value="{{ target_person.id }}">{% endif %}
+          {{ form|crispy }}
+          <div class="d-flex gap-2 mt-3">
+            <button class="btn btn-primary" type="submit"><i class="fa fa-check"></i> Save</button>
+            <a href="{% if target_person and target_person.django_username_id != user.id %}{% url 'person-detail' target_person.id %}{% else %}{% url 'home' %}{% endif %}" class="btn btn-outline-secondary">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

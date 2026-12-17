@@ -9,7 +9,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import ActivityLog, Education, Identy, Jharsewa, Parent, Person, Special
+from .models import ActivityLog, Education, Identy, Jharsewa, LandPlot, LandRecord, Parent, Person, Special
 
 
 class FamilyDigilockerSecurityAndViewsTests(TestCase):
@@ -365,6 +365,43 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         )
         self.assertEqual(bad_voter.status_code, 200)
         self.assertContains(bad_voter, 'Voter ID must be 6 to 20 letters/digits')
+
+        # Invalid e-Shram UAN and APY PRAN (must be 12 digits)
+        bad_eshram = self.client.post(
+            reverse('identy'),
+            {'id_type': 'eshram', 'cert_no': '12345', 'remark': 'bad'},
+        )
+        self.assertEqual(bad_eshram.status_code, 200)
+        self.assertContains(bad_eshram, 'e-Shram UAN must be exactly 12 digits')
+
+        bad_apy = self.client.post(
+            reverse('identy'),
+            {'id_type': 'apy', 'cert_no': '12345', 'remark': 'bad'},
+        )
+        self.assertEqual(bad_apy.status_code, 200)
+        self.assertContains(bad_apy, 'APY PRAN must be exactly 12 digits')
+
+        # Valid e-Shram UAN, APY PRAN (spaces/hyphens stripped), and 5paisa Partner Card
+        good_eshram = self.client.post(
+            reverse('identy'),
+            {'id_type': 'eshram', 'cert_no': '1234-5678-9012', 'remark': 'e-Shram'},
+        )
+        self.assertRedirects(good_eshram, reverse('home'))
+        self.assertTrue(Identy.objects.filter(person=self.person1, id_type='eshram', cert_no='123456789012').exists())
+
+        good_apy = self.client.post(
+            reverse('identy'),
+            {'id_type': 'apy', 'cert_no': '5008 9753 0601', 'remark': 'APY'},
+        )
+        self.assertRedirects(good_apy, reverse('home'))
+        self.assertTrue(Identy.objects.filter(person=self.person1, id_type='apy', cert_no='500897530601').exists())
+
+        good_partner = self.client.post(
+            reverse('identy'),
+            {'id_type': '5paisa_partner', 'cert_no': '52654560', 'remark': '5paisa Partner'},
+        )
+        self.assertRedirects(good_partner, reverse('home'))
+        self.assertTrue(Identy.objects.filter(person=self.person1, id_type='5paisa_partner', cert_no='52654560').exists())
 
     def test_duplicate_id_blocked_and_aadhaar_masked(self):
         self.client.force_login(self.user1)
@@ -1027,6 +1064,177 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         self.assertContains(alice_tree, 'family-chart-payload')
         self.assertContains(alice_tree, 'Butterfly Graph')
         self.assertContains(alice_tree, 'Both-Side Siblings')
+
+    def test_land_record_crud_move_print_and_zip_export(self):
+        self.client.force_login(self.user1)
+
+        doc = SimpleUploadedFile('deoghar.pdf', b'%PDF-1.4 land content', content_type='application/pdf')
+        create_resp = self.client.post(
+            reverse('land'),
+            {
+                'doc_type': 'register2',
+                'district': 'Deoghar',
+                'anchal': 'Deoghar',
+                'mauza': 'Karnibagh',
+                'khata_no': '37',
+                'plot_no': '3.6',
+                'area': '2000 sq ft',
+                'receipt_or_ref': '618365',
+                'record_date': '2010-08-07',
+                'remark': 'Register-II copy',
+                'document': doc,
+            },
+        )
+        self.assertRedirects(create_resp, reverse('home'))
+        lr = LandRecord.objects.get(person=self.person1, khata_no='37')
+        self.assertEqual(lr.plot_no, '3.6')
+
+        home_resp = self.client.get(reverse('home'))
+        self.assertContains(home_resp, 'Land Records (1)')
+        self.assertContains(home_resp, 'Karnibagh')
+
+        print_resp = self.client.get(reverse('person-print', args=[self.person1.pk]))
+        self.assertContains(print_resp, 'Land / Property Records')
+        self.assertContains(print_resp, 'Deoghar / Deoghar / Karnibagh')
+
+        doc_url = reverse('protected-document', args=['land', lr.pk, 'document'])
+        self.assertEqual(self.client.get(doc_url).status_code, 200)
+
+        zip_resp = self.client.get(reverse('person-export-zip', args=[self.person1.pk]))
+        self.assertEqual(zip_resp.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(zip_resp.content)) as zf:
+            names = zf.namelist()
+            self.assertTrue(any(n.startswith('land_records/') for n in names))
+            summary = zf.read('summary.txt').decode('utf-8')
+            self.assertIn('=== Land / Property Records ===', summary)
+            self.assertIn('Khata: 37', summary)
+
+        # Update LandRecord
+        update_resp = self.client.post(
+            reverse('landupdate', args=[lr.pk]),
+            {
+                'person': self.person1.pk,
+                'doc_type': 'khatiyan',
+                'district': 'Deoghar',
+                'anchal': 'Deoghar',
+                'mauza': 'Karnibagh',
+                'khata_no': '38',
+                'plot_no': '4.0',
+                'area': '2500 sq ft',
+                'receipt_or_ref': '618366',
+                'record_date': '2011-01-01',
+                'remark': 'Updated khatiyan',
+            },
+        )
+        self.assertRedirects(update_resp, reverse('home'))
+        lr.refresh_from_db()
+        self.assertEqual(lr.doc_type, 'khatiyan')
+        self.assertEqual(lr.khata_no, '38')
+
+        # Move an Identy document into LandRecord
+        other_doc = SimpleUploadedFile('lagan.pdf', b'%PDF-1.4 lagan', content_type='application/pdf')
+        ident = Identy.objects.create(person=self.person1, id_type='other', cert_no='LAGAN01', idcard=other_doc)
+        move_resp = self.client.post(
+            reverse('move-document', args=['identy', ident.pk, 'idcard']),
+            {
+                'target_person': self.person1.pk,
+                'target_kind': 'land',
+                'target_field': 'document',
+                'land_doc_type': 'lagan',
+                'district': 'Dumka',
+                'khata_no': '12',
+                'plot_no': '99',
+                'delete_source': '1',
+            },
+        )
+        self.assertRedirects(move_resp, reverse('home'))
+        self.assertFalse(Identy.objects.filter(pk=ident.pk).exists())
+        self.assertTrue(LandRecord.objects.filter(person=self.person1, doc_type='lagan', district='Dumka', khata_no='12').exists())
+
+        # Delete LandRecord
+        del_resp = self.client.post(reverse('land_del', args=[lr.pk]))
+        self.assertRedirects(del_resp, reverse('home'))
+        self.assertFalse(LandRecord.objects.filter(pk=lr.pk).exists())
+
+    def test_land_record_co_owners_plot_breakdown_and_filtering(self):
+        self.client.force_login(self.user1)
+        co_owner = Person.objects.create(name='Brother Two', managed_by=self.user1, gender='male')
+        map_doc = SimpleUploadedFile('naksha.pdf', b'%PDF-1.4 map', content_type='application/pdf')
+        map_rec = LandRecord.objects.create(
+            person=self.person1,
+            doc_type='map',
+            district='Deoghar',
+            anchal='Sarwan',
+            mauza='Bhalbinda',
+            document=map_doc,
+        )
+        map_rec.co_owners.add(self.person1, co_owner)
+
+        khatian_doc = SimpleUploadedFile('khatian.pdf', b'%PDF-1.4 khatian', content_type='application/pdf')
+        khatian = LandRecord.objects.create(
+            person=self.person1,
+            doc_type='khatiyan',
+            recorded_owners='Brother One, Brother Two',
+            related_map=map_rec,
+            district='Deoghar',
+            anchal='Sarwan',
+            mauza='Bhalbinda',
+            khata_no='27',
+            area='0.40 Acres',
+            document=khatian_doc,
+        )
+        khatian.co_owners.add(self.person1, co_owner)
+        LandPlot.objects.create(
+            land_record=khatian,
+            plot_no='81',
+            land_name='Gharbari',
+            land_class='Bari Awwal',
+            area_text='0-19',
+            area_decimals=19,
+            possession_holder='Brother One',
+            possession_person=self.person1,
+            page_no=3,
+        )
+        LandPlot.objects.create(
+            land_record=khatian,
+            plot_no='84',
+            land_name='Gharbari',
+            land_class='Bari Awwal',
+            area_text='0-21',
+            area_decimals=21,
+            possession_holder='Brother Two',
+            possession_person=co_owner,
+            page_no=3,
+        )
+
+        # Co-owner dashboard shows the shared LandRecord and plot breakdown
+        co_dash = self.client.get(reverse('person-detail', args=[co_owner.pk]))
+        self.assertEqual(co_dash.status_code, 200)
+        self.assertContains(co_dash, 'Land Records (2)')
+        self.assertContains(co_dash, '2 Plots Breakdown')
+
+        # Detail view filters by holder and adds a new plot
+        detail_url = reverse('land-detail', args=[khatian.pk])
+        filtered = self.client.get(detail_url, {'holder': 'Brother Two'})
+        self.assertEqual(filtered.status_code, 200)
+        self.assertContains(filtered, 'Plot')
+        self.assertContains(filtered, '84')
+        self.assertNotContains(filtered, '<td><strong>81</strong></td>', html=False)
+
+        add_plot = self.client.post(
+            detail_url,
+            {
+                'plot_no': '85',
+                'land_name': 'Gharbari',
+                'land_class': 'Bari Doyam',
+                'area_text': '0-16',
+                'area_decimals': '16',
+                'possession_holder': 'Ijmal (Joint)',
+                'page_no': '3',
+            },
+        )
+        self.assertRedirects(add_plot, detail_url)
+        self.assertEqual(khatian.plots.count(), 3)
 
 
 

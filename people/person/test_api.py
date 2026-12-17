@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import Education, Identy, Jharsewa, Parent, Person, Special
+from .models import Education, Identy, Jharsewa, LandPlot, LandRecord, Parent, Person, Special
 
 
 class FamilyDigilockerApiTests(APITestCase):
@@ -88,7 +88,10 @@ class FamilyDigilockerApiTests(APITestCase):
         res = self.client.get(reverse('api_choices'))
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertIn('id_types', res.data)
+        id_type_values = {item['value'] for item in res.data['id_types']}
+        self.assertTrue({'eshram', 'apy', '5paisa_partner'}.issubset(id_type_values))
         self.assertIn('jharsewa_types', res.data)
+        self.assertIn('land_doc_types', res.data)
         self.assertIn('vaccine_choices', res.data)
 
     def test_managed_family_member_crud_and_tree(self):
@@ -868,5 +871,87 @@ class FamilyDigilockerApiTests(APITestCase):
         self.assertIn(str(child.pk), nodes_by_id[str(self.person1.pk)]['rels']['children'])
         self.assertIn(str(wife.pk), nodes_by_id[str(self.person1.pk)]['pids'])
         self.assertIn(str(self.person1.pk), nodes_by_id[str(wife.pk)]['rels']['spouses'])
+
+    def test_land_record_api_crud_dashboard_and_move(self):
+        self._auth_as('api_alice')
+        doc = SimpleUploadedFile('register2.pdf', b'%PDF-1.4 reg2', content_type='application/pdf')
+        create_res = self.client.post(
+            reverse('api-land-records-list'),
+            {
+                'person': self.person1.pk,
+                'doc_type': 'register2',
+                'district': 'Deoghar',
+                'anchal': 'Deoghar',
+                'mauza': 'Karnibagh',
+                'khata_no': '37',
+                'plot_no': '3.6',
+                'area': '2000 sq ft',
+                'receipt_or_ref': '618365',
+                'record_date': '2010-08-07',
+                'remark': 'Register II',
+                'document': doc,
+            },
+            format='multipart',
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        land_id = create_res.data['id']
+        self.assertEqual(create_res.data['doc_type_display'], 'Register-II (Jamabandi)')
+
+        dash_res = self.client.get(reverse('api_my_dashboard'))
+        self.assertEqual(dash_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(dash_res.data['land_records']), 1)
+        self.assertEqual(dash_res.data['land_records'][0]['khata_no'], '37')
+
+        # Add plot + co-owner and verify owner_summary & shared visibility on co-owner dashboard
+        co_owner = Person.objects.create(name='Co Owner', managed_by=self.user1)
+        lr_obj = LandRecord.objects.get(pk=land_id)
+        lr_obj.co_owners.add(co_owner)
+        LandPlot.objects.create(
+            land_record=lr_obj,
+            plot_no='3.6',
+            land_name='Register Plot',
+            land_class='Bari',
+            area_text='0-20',
+            area_decimals=20,
+            possession_holder='Co Owner',
+            possession_person=co_owner,
+        )
+        co_dash = self.client.get(reverse('api_person_dashboard', args=[co_owner.pk]))
+        self.assertEqual(co_dash.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(co_dash.data['land_records']), 1)
+        self.assertEqual(co_dash.data['land_records'][0]['plots'][0]['plot_no'], '3.6')
+        self.assertEqual(co_dash.data['land_records'][0]['owner_summary'][0]['holder'], 'Co Owner')
+
+        patch_res = self.client.patch(
+            reverse('api-land-records-detail', args=[land_id]),
+            {'area': '2200 sq ft'},
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_res.data['area'], '2200 sq ft')
+
+        # Move LandRecord document to a managed member
+        child = Person.objects.create(name='Managed Child', managed_by=self.user1)
+        move_res = self.client.post(
+            reverse('api_move_document', args=['land', land_id, 'document']),
+            {
+                'target_person': child.pk,
+                'target_kind': 'land',
+                'target_field': 'document',
+                'doc_type': 'khatiyan',
+                'district': 'Dumka',
+                'delete_source': True,
+            },
+            format='json',
+        )
+        self.assertEqual(move_res.status_code, status.HTTP_200_OK)
+        lr = LandRecord.objects.get(pk=land_id)
+        self.assertEqual(lr.person_id, child.pk)
+        self.assertEqual(lr.doc_type, 'khatiyan')
+        self.assertEqual(lr.district, 'Dumka')
+
+        del_res = self.client.delete(reverse('api-land-records-detail', args=[land_id]))
+        self.assertEqual(del_res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(LandRecord.objects.filter(pk=land_id).exists())
 
 

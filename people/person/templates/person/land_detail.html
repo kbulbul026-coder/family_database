@@ -1,0 +1,148 @@
+{% extends "base_generic.html" %}
+{% load crispy_forms_tags %}
+{% block title %}<title>{{ land_record }} - Land Record Breakdown</title>{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h3 class="mb-0"><i class="fa fa-map-o text-info"></i> {{ land_record.get_doc_type_display }}</h3>
+    <div class="text-muted small">
+      {{ land_record.district|default:"-" }}{% if land_record.anchal %} &bull; {{ land_record.anchal }}{% endif %}{% if land_record.mauza %} &bull; {{ land_record.mauza }}{% endif %}
+      {% if land_record.khata_no %} &bull; Khata/Jamabandi: <strong>{{ land_record.khata_no }}</strong>{% endif %}
+      {% if land_record.area %} &bull; Total Area: <strong>{{ land_record.area }}</strong>{% endif %}
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    {% if land_record.document %}
+      <a href="{% url 'protected-document' 'land' land_record.id 'document' %}" target="_blank" rel="noopener" class="btn btn-sm btn-primary"><i class="fa fa-file-pdf-o"></i> Open Document</a>
+      <a href="{% url 'protected-document' 'land' land_record.id 'document' %}?download=1" class="btn btn-sm btn-outline-success"><i class="fa fa-download"></i> Download</a>
+    {% endif %}
+    {% if land_record.related_map and land_record.related_map.document %}
+      <a href="{% url 'protected-document' 'land' land_record.related_map.id 'document' %}" target="_blank" rel="noopener" class="btn btn-sm btn-info text-white"><i class="fa fa-map"></i> Open Village Naksha (Map)</a>
+    {% endif %}
+    {% if can_edit %}
+      <a href="{% url 'landupdate' land_record.id %}" class="btn btn-sm btn-outline-secondary"><i class="fa fa-edit"></i> Edit Record</a>
+    {% endif %}
+    {% if land_record.person %}
+      <a href="{% url 'person-detail' land_record.person.id %}" class="btn btn-sm btn-outline-dark">Back to Profile</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <div class="row g-2 small">
+      <div class="col-md-6">
+        <strong>Recorded Raiyats / Owners:</strong>
+        <span>{{ land_record.recorded_owners|default:"-" }}</span>
+      </div>
+      <div class="col-md-6">
+        <strong>Receipt / Deed / Ref:</strong>
+        <span>{{ land_record.receipt_or_ref|default:"-" }}</span>
+        {% if land_record.record_date %} &bull; <strong>Date:</strong> {{ land_record.record_date }}{% endif %}
+      </div>
+      <div class="col-md-6">
+        <strong>Linked Family Co-Owners:</strong>
+        {% if land_record.person %}
+          <a href="{% url 'person-detail' land_record.person.id %}" class="badge bg-primary text-decoration-none">{{ land_record.person.name|default:land_record.person }}</a>
+        {% endif %}
+        {% for co in land_record.co_owners.all %}
+          {% if co.id != land_record.person_id %}
+            <a href="{% url 'person-detail' co.id %}" class="badge bg-info text-dark text-decoration-none">{{ co.name|default:co }}</a>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div class="col-md-6">
+        <strong>Notes:</strong> <span>{{ land_record.remark|default:"-" }}</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if share_summary %}
+<div class="mb-3">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h5 class="mb-0"><i class="fa fa-pie-chart text-success"></i> Possession / Share Summary (Click a name to filter plots)</h5>
+    {% if holder_filter or query %}
+      <a href="{% url 'land-detail' land_record.id %}" class="btn btn-xs btn-outline-secondary">Show All Plots</a>
+    {% endif %}
+  </div>
+  <div class="row g-2">
+    {% for item in share_summary %}
+      <div class="col-sm-6 col-md-4 col-lg-2">
+        <a href="?holder={{ item.holder|urlencode }}{% if query %}&q={{ query|urlencode }}{% endif %}" class="text-decoration-none">
+          <div class="card h-100 {% if holder_filter|lower == item.holder|lower %}border-primary bg-light{% endif %}">
+            <div class="card-body p-2">
+              <div class="fw-bold text-dark small">{{ item.holder }}</div>
+              <div class="text-primary fw-bold">{{ item.plot_count }} plots</div>
+              <div class="text-muted small">{{ item.total_acres }} acres</div>
+            </div>
+          </div>
+        </a>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="card shadow-sm mb-3">
+  <div class="card-header bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <strong>Plot-by-Plot Details ({{ plots.count }} shown)</strong>
+    <form method="get" class="d-flex gap-2">
+      {% if holder_filter %}<input type="hidden" name="holder" value="{{ holder_filter }}">{% endif %}
+      <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Search plot no, land name, owner...">
+      <button type="submit" class="btn btn-sm btn-outline-primary">Filter</button>
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Plot / Khasra No</th>
+          <th>Land Name (नाम जमीन)</th>
+          <th>Type (किस्म)</th>
+          <th>Area</th>
+          <th>Possession Holder (दखल)</th>
+          <th>Boundaries (चौहद्दी)</th>
+          <th>Notes / Trees</th>
+          <th>Page</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for plot in plots %}
+          <tr>
+            <td><strong>{{ plot.plot_no }}</strong></td>
+            <td>{{ plot.land_name|default:"-" }}</td>
+            <td>{{ plot.land_class|default:"-" }}</td>
+            <td>{{ plot.area_text|default:"-" }}</td>
+            <td>
+              {% if plot.possession_person %}
+                <a href="{% url 'person-detail' plot.possession_person.id %}" class="badge bg-success text-decoration-none">{{ plot.possession_holder }}</a>
+              {% else %}
+                <span class="badge bg-secondary">{{ plot.possession_holder|default:"-" }}</span>
+              {% endif %}
+            </td>
+            <td class="small">{{ plot.boundaries|default:"-" }}</td>
+            <td class="small">{{ plot.notes|default:"-" }}</td>
+            <td class="small text-muted">{{ plot.page_no|default:"-" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8" class="text-center text-muted py-3">No plot entries match the current filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if can_edit %}
+<details class="card shadow-sm mb-3">
+  <summary class="card-header bg-light" style="cursor:pointer;"><strong>+ Add Plot Entry to This Record</strong></summary>
+  <div class="card-body">
+    <form method="post">
+      {% csrf_token %}
+      {{ plot_form|crispy }}
+      <button type="submit" class="btn btn-sm btn-primary mt-2"><i class="fa fa-plus"></i> Add Plot</button>
+    </form>
+  </div>
+</details>
+{% endif %}
+{% endblock %}

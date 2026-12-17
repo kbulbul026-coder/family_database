@@ -38,6 +38,7 @@
         <option value="jharsewa" {% if selected_kind == 'jharsewa' %}selected{% endif %}>State Certificate (Jharsewa)</option>
         <option value="education" {% if selected_kind == 'education' %}selected{% endif %}>Education</option>
         <option value="special" {% if selected_kind == 'special' %}selected{% endif %}>Higher Education / Semesters</option>
+        <option value="land" {% if selected_kind == 'land' %}selected{% endif %}>Land / Property Record</option>
         {% if is_image %}
           <option value="person" {% if selected_kind == 'person' %}selected{% endif %}>Profile Photo</option>
         {% endif %}
@@ -149,6 +150,60 @@
       </div>
     </div>
 
+    <div id="meta_land" class="meta-section border rounded p-3 mb-3">
+      <h5>Land / Property Details</h5>
+      <div class="mb-2">
+        <label class="form-label" for="id_land_doc_type">Document Type</label>
+        <select class="form-control" name="land_doc_type" id="id_land_doc_type">
+          {% for val, label in land_types %}
+            <option value="{{ val }}" {% if val == prefill_land_doc_type %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-4 mb-2">
+          <label class="form-label" for="id_land_district">District</label>
+          <input class="form-control" type="text" name="district" id="id_land_district" value="{{ prefill_district }}">
+        </div>
+        <div class="col-md-4 mb-2">
+          <label class="form-label" for="id_land_anchal">Anchal / Circle</label>
+          <input class="form-control" type="text" name="anchal" id="id_land_anchal" value="{{ prefill_anchal }}">
+        </div>
+        <div class="col-md-4 mb-2">
+          <label class="form-label" for="id_land_mauza">Mauza / Village</label>
+          <input class="form-control" type="text" name="mauza" id="id_land_mauza" value="{{ prefill_mauza }}">
+        </div>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-4 mb-2">
+          <label class="form-label" for="id_land_khata">Khata / Holding No</label>
+          <input class="form-control" type="text" name="khata_no" id="id_land_khata" value="{{ prefill_khata_no }}">
+        </div>
+        <div class="col-md-4 mb-2">
+          <label class="form-label" for="id_land_plot">Plot / Khasra No</label>
+          <input class="form-control" type="text" name="plot_no" id="id_land_plot" value="{{ prefill_plot_no }}">
+        </div>
+        <div class="col-md-4 mb-2">
+          <label class="form-label" for="id_land_area">Area / Rakba</label>
+          <input class="form-control" type="text" name="area" id="id_land_area" value="{{ prefill_area }}">
+        </div>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-6 mb-2">
+          <label class="form-label" for="id_land_ref">Receipt / Deed / Case No</label>
+          <input class="form-control" type="text" name="receipt_or_ref" id="id_land_ref" value="{{ prefill_receipt_or_ref }}">
+        </div>
+        <div class="col-md-6 mb-2">
+          <label class="form-label" for="id_land_date">Document / Receipt Date</label>
+          <input class="form-control" type="date" name="record_date" id="id_land_date" value="{{ prefill_record_date }}">
+        </div>
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="id_land_remark">Notes / Remark</label>
+        <input class="form-control" type="text" name="land_remark" id="id_land_remark" value="{{ prefill_remark }}">
+      </div>
+    </div>
+
     {% if source_kind != 'person' %}
       <div class="form-check mb-3">
         <input class="form-check-input" type="checkbox" name="delete_source" id="id_delete_source" value="1" {% if default_delete_source %}checked{% endif %}>
@@ -185,6 +240,7 @@ document.addEventListener("DOMContentLoaded", function () {
       ["marksheet", "Marksheet"],
       ["admit", "Admit Card"]
     ],
+    land: [["document", "Land Document"]],
     person: [["image", "Profile Photo"]]
   };
 

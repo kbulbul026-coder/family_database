@@ -79,6 +79,7 @@
           <a href="{% url 'education' %}?person={{ person.id }}"><i class="fa fa-book text-primary"></i> Add Education</a>
           <a href="{% url 'identy' %}?person={{ person.id }}"><i class="fa fa-id-card text-success"></i> Add Identity Card</a>
           <a href="{% url 'special' %}?person={{ person.id }}"><i class="fa fa-graduation-cap text-warning"></i> Add Higher Education</a>
+          <a href="{% url 'land' %}?person={{ person.id }}"><i class="fa fa-map-o text-info"></i> Add Land Record</a>
         </div>
       </div>
       {% endif %}
@@ -209,17 +210,21 @@
   {% if person.special_set.all %}
     <button type="button" class="tablinks" onclick="openSection(event, 'tab-special')"><i class="fa fa-graduation-cap text-warning"></i> Higher Education / Semesters ({{ person.special_set.count }})</button>
   {% endif %}
+  {% if land_records %}
+    <button type="button" class="tablinks" onclick="openSection(event, 'tab-land')"><i class="fa fa-map-o text-info"></i> Land Records ({{ land_records.count }})</button>
+  {% endif %}
 </div>
 
-{% if not person.jharsewa_set.all and not person.identy_set.all and not person.education_set.all and not person.special_set.all %}
+{% if not person.jharsewa_set.all and not person.identy_set.all and not person.education_set.all and not person.special_set.all and not land_records %}
   <div class="fd-card text-center py-4 mb-3">
     <div class="text-muted mb-2"><i class="fa fa-folder-open-o fa-2x"></i></div>
     <h5 class="mb-1">No Documents Uploaded Yet</h5>
-    <p class="small text-muted mb-3">Keep Aadhaar, PAN, Jharsewa certificates, marksheets, and admit cards securely in one place.</p>
+    <p class="small text-muted mb-3">Keep Aadhaar, PAN, Jharsewa certificates, land records, marksheets, and admit cards securely in one place.</p>
     {% if can_edit %}
       <div class="d-flex flex-wrap justify-content-center gap-2">
         <a href="{% url 'identy' %}?person={{ person.id }}" class="btn btn-sm btn-success">+ Identity Card</a>
         <a href="{% url 'jharsewa' %}?person={{ person.id }}" class="btn btn-sm btn-outline-primary">+ State Certificate</a>
+        <a href="{% url 'land' %}?person={{ person.id }}" class="btn btn-sm btn-outline-info">+ Land Record</a>
         <a href="{% url 'education' %}?person={{ person.id }}" class="btn btn-sm btn-outline-primary">+ Education Record</a>
       </div>
     {% endif %}
@@ -458,6 +463,91 @@
           {% if can_edit %}
           <td><a href="{% url 'special_del' sp.id %}" class="btn btn-xs btn-outline-danger"><i class="fa fa-trash"></i> Delete</a></td>
           <td><a href="{% url 'specialupdate' sp.id %}" class="btn btn-xs btn-outline-primary"><i class="fa fa-edit"></i> Edit</a></td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if land_records %}
+<div id="tab-land" class="tabcontent fd-tabcard mb-3">
+  <h4 class="mb-3"><i class="fa fa-map-o text-info"></i> Land / Property Records</h4>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Document Type</th>
+          <th>Location (District / Anchal / Mauza)</th>
+          <th>Khata / Plot / Area</th>
+          <th>Raiyats &amp; Share Summary</th>
+          <th>Date / Ref</th>
+          <th>Document</th>
+          {% if can_edit %}
+          <th>Delete</th>
+          <th>Update</th>
+          {% endif %}
+        </tr>
+      </thead>
+      <tbody>
+      {% for lr in land_records %}
+        <tr>
+          <td>
+            <strong>{{ lr.get_doc_type_display }}</strong>
+            {% if lr.plots.count %}
+              <div class="mt-1">
+                <a href="{% url 'land-detail' lr.id %}" class="btn btn-xs btn-info text-white"><i class="fa fa-table"></i> {{ lr.plots.count }} Plots Breakdown</a>
+              </div>
+            {% endif %}
+          </td>
+          <td>
+            {{ lr.district|default:"-" }}{% if lr.anchal %} / {{ lr.anchal }}{% endif %}{% if lr.mauza %} / {{ lr.mauza }}{% endif %}
+          </td>
+          <td>
+            {% if lr.khata_no %}Khata: {{ lr.khata_no }}{% endif %}{% if lr.plot_no %}{% if lr.khata_no %} | {% endif %}Plot: {{ lr.plot_no }}{% endif %}{% if lr.area %}{% if lr.khata_no or lr.plot_no %} | {% endif %}{{ lr.area }}{% endif %}
+            {% if not lr.khata_no and not lr.plot_no and not lr.area %}-{% endif %}
+          </td>
+          <td class="small">
+            {% if lr.recorded_owners %}<div><strong>Raiyats:</strong> {{ lr.recorded_owners }}</div>{% endif %}
+            {% if lr.co_owners.all %}
+              <div class="d-flex flex-wrap gap-1 mt-1">
+                {% for co in lr.co_owners.all %}
+                  <a href="{% url 'person-detail' co.id %}" class="badge bg-light text-dark border text-decoration-none">{{ co.name|default:co }}</a>
+                {% endfor %}
+              </div>
+            {% endif %}
+            {% if lr.get_owner_share_summary %}
+              <div class="d-flex flex-wrap gap-1 mt-1">
+                {% for share in lr.get_owner_share_summary %}
+                  <a href="{% url 'land-detail' lr.id %}?holder={{ share.holder|urlencode }}" class="badge bg-success text-decoration-none">
+                    {{ share.holder }}: {{ share.plot_count }} ({{ share.total_acres }} ac)
+                  </a>
+                {% endfor %}
+              </div>
+            {% endif %}
+            {% if lr.remark %}<div class="text-muted mt-1">{{ lr.remark }}</div>{% endif %}
+          </td>
+          <td class="small">
+            <div>{{ lr.receipt_or_ref|default:"-" }}</div>
+            <div class="text-muted">{{ lr.record_date|default:"N/A" }}</div>
+          </td>
+          <td>
+            <div class="d-flex flex-wrap gap-1">
+              {% if lr.document %}
+                <button type="button" class="btn btn-xs btn-outline-primary" onclick="openPreview('{% url 'protected-document' 'land' lr.id 'document' %}', '{{ lr.document.name|escapejs }}')">Preview</button>
+                <a href="{% url 'protected-document' 'land' lr.id 'document' %}?download=1" class="btn btn-xs btn-outline-success"><i class="fa fa-download"></i> Download</a>
+                {% if can_edit %}<a href="{% url 'move-document' 'land' lr.id 'document' %}" class="btn btn-xs btn-outline-secondary"><i class="fa fa-exchange"></i> Move</a>{% endif %}
+              {% endif %}
+              {% if lr.related_map and lr.related_map.document %}
+                <button type="button" class="btn btn-xs btn-outline-info" onclick="openPreview('{% url 'protected-document' 'land' lr.related_map.id 'document' %}', '{{ lr.related_map.document.name|escapejs }}')"><i class="fa fa-map"></i> Naksha</button>
+              {% endif %}
+            </div>
+          </td>
+          {% if can_edit %}
+          <td><a href="{% url 'land_del' lr.id %}" class="btn btn-xs btn-outline-danger"><i class="fa fa-trash"></i> Delete</a></td>
+          <td><a href="{% url 'landupdate' lr.id %}" class="btn btn-xs btn-outline-primary"><i class="fa fa-edit"></i> Edit</a></td>
           {% endif %}
         </tr>
       {% endfor %}

@@ -43,10 +43,16 @@ def normalize_and_validate_id_number(id_type, cert_no):
     if not raw:
         raise ValidationError('ID Number is required.')
 
-    if id_type == 'uida':
+    twelve_digit_labels = {
+        'uida': ('Aadhaar number', '123456789012'),
+        'eshram': ('e-Shram UAN', '123456789012'),
+        'apy': ('APY PRAN', '500897530601'),
+    }
+    if id_type in twelve_digit_labels:
+        label, example = twelve_digit_labels[id_type]
         cleaned = re.sub(r'[\s-]+', '', raw)
         if not re.fullmatch(r'\d{12}', cleaned):
-            raise ValidationError('Aadhaar number must be exactly 12 digits (e.g. 123456789012).')
+            raise ValidationError(f'{label} must be exactly 12 digits (e.g. {example}).')
         return cleaned
 
     if id_type == 'pan':
@@ -66,12 +72,17 @@ def normalize_and_validate_id_number(id_type, cert_no):
             raise ValidationError('COVID-19 Certificate ID must be at least 4 characters.')
         return raw
 
-    if id_type in {'passport', 'dl', 'ration', 'bank', 'birth', 'other'}:
+    if id_type in {'passport', 'dl', 'ration', 'bank', 'birth', '5paisa_partner', 'other'}:
         if len(raw) < 3:
             raise ValidationError('Document number must be at least 3 characters.')
         return raw.upper() if id_type in {'passport', 'dl'} else raw
 
     return raw
+
+
+def land_directory_path(instance, filename):
+    owner = instance.person_id or 'unassigned'
+    return f'land/user_{owner}/{filename}'
 
 
 def user_directory_path(instance, filename):
@@ -284,6 +295,9 @@ class Identy(models.Model):
         ('ration', 'Ration Card'),
         ('bank', 'Bank Passbook'),
         ('birth', 'Birth Certificate'),
+        ('eshram', 'e-Shram Card (UAN)'),
+        ('apy', 'Atal Pension Yojana (APY / PRAN)'),
+        ('5paisa_partner', '5paisa Partner e-Visiting Card'),
         ('other', 'Other Document'),
     )
 
@@ -325,6 +339,127 @@ class Identy(models.Model):
 
     def __str__(self):
         return '%s %s' % (self.id_type, self.cert_no)
+
+
+class LandRecord(models.Model):
+    DOC_TYPES = (
+        ('register2', 'Register-II (Jamabandi)'),
+        ('khatiyan', 'Khatiyan / Record of Rights'),
+        ('sale_deed', 'Sale Deed / Registry (Kewala)'),
+        ('mutation', 'Mutation Order / Correction Slip'),
+        ('lagan', 'Land Revenue / Lagan Receipt'),
+        ('lpc', 'Land Possession Certificate (LPC)'),
+        ('map', 'Naksha / Plot Map'),
+        ('other', 'Other Land Document'),
+    )
+
+    person = models.ForeignKey(Person, on_delete=models.SET_NULL, null=True)
+    co_owners = models.ManyToManyField(
+        Person,
+        blank=True,
+        related_name='shared_land_records',
+        verbose_name='Co-Owners / Family Share Holders',
+    )
+    recorded_owners = models.CharField(
+        max_length=255,
+        blank=True,
+        default='',
+        verbose_name='Recorded Raiyats / Owners',
+    )
+    related_map = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='linked_records',
+        verbose_name='Linked Naksha / Map',
+    )
+    doc_type = models.CharField(
+        max_length=100,
+        choices=DOC_TYPES,
+        default='register2',
+        verbose_name='Document Type',
+    )
+    district = models.CharField(max_length=150, blank=True, default='', verbose_name='District')
+    anchal = models.CharField(max_length=150, blank=True, default='', verbose_name='Anchal / Circle')
+    mauza = models.CharField(max_length=150, blank=True, default='', verbose_name='Mauza / Village')
+    khata_no = models.CharField(max_length=100, blank=True, default='', verbose_name='Khata / Holding No')
+    plot_no = models.CharField(max_length=100, blank=True, default='', verbose_name='Plot / Khasra No')
+    area = models.CharField(max_length=100, blank=True, default='', verbose_name='Area / Rakba')
+    receipt_or_ref = models.CharField(
+        max_length=150,
+        blank=True,
+        default='',
+        verbose_name='Receipt / Deed / Case No',
+    )
+    record_date = models.DateField(null=True, blank=True, verbose_name='Document / Receipt Date')
+    remark = models.CharField(max_length=255, blank=True, default='', verbose_name='Notes / Remark')
+    document = models.FileField(
+        upload_to=land_directory_path,
+        blank=True,
+        default='',
+        validators=[validate_document_file],
+        verbose_name='Land Document (PDF / Image)',
+    )
+
+    def get_owner_share_summary(self):
+        """Return plot count and total area grouped by possession holder."""
+        grouped = {}
+        for plot in self.plots.all():
+            holder = (plot.possession_holder or 'Unspecified').strip() or 'Unspecified'
+            entry = grouped.setdefault(
+                holder,
+                {'holder': holder, 'plot_count': 0, 'total_decimals': 0.0, 'person_id': plot.possession_person_id},
+            )
+            entry['plot_count'] += 1
+            entry['total_decimals'] += float(plot.area_decimals or 0)
+            if not entry['person_id'] and plot.possession_person_id:
+                entry['person_id'] = plot.possession_person_id
+        summary = []
+        for item in grouped.values():
+            decimals = round(item['total_decimals'], 2)
+            summary.append(
+                {
+                    'holder': item['holder'],
+                    'plot_count': item['plot_count'],
+                    'total_decimals': decimals,
+                    'total_acres': f'{decimals / 100:.2f}',
+                    'person_id': item['person_id'],
+                }
+            )
+        summary.sort(key=lambda x: (-x['total_decimals'], x['holder']))
+        return summary
+
+    def __str__(self):
+        ref = self.khata_no or self.plot_no or self.receipt_or_ref or self.pk
+        return f'{self.get_doc_type_display()} ({ref})'
+
+
+class LandPlot(models.Model):
+    land_record = models.ForeignKey(LandRecord, on_delete=models.CASCADE, related_name='plots')
+    plot_no = models.CharField(max_length=50, verbose_name='Plot / Khasra No')
+    land_name = models.CharField(max_length=150, blank=True, default='', verbose_name='Land Name')
+    land_class = models.CharField(max_length=150, blank=True, default='', verbose_name='Land Type / Class')
+    area_text = models.CharField(max_length=50, blank=True, default='', verbose_name='Area (Acre-Decimal)')
+    area_decimals = models.DecimalField(max_digits=8, decimal_places=2, default=0, verbose_name='Area (Decimals)')
+    possession_holder = models.CharField(max_length=150, blank=True, default='', verbose_name='Possession / Share Holder')
+    possession_person = models.ForeignKey(
+        Person,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='possessed_land_plots',
+        verbose_name='Linked Family Member',
+    )
+    boundaries = models.CharField(max_length=255, blank=True, default='', verbose_name='Boundaries (North / South)')
+    notes = models.CharField(max_length=255, blank=True, default='', verbose_name='Remarks / Trees')
+    page_no = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name='Khatian Page')
+
+    class Meta:
+        ordering = ['page_no', 'id']
+
+    def __str__(self):
+        return f'Plot {self.plot_no} ({self.possession_holder or "Joint"})'
 
 
 class Education(models.Model):

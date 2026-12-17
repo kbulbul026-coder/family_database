@@ -23,6 +23,7 @@ from .views import (
     HandoverListCreateAPIView,
     IdentyViewSet,
     JharsewaViewSet,
+    LandRecordViewSet,
     MeAPIView,
     MoveDocumentAPIView,
     PersonDashboardAPIView,
@@ -39,6 +40,7 @@ router.register('identies', IdentyViewSet, basename='api-identies')
 router.register('jharsewa', JharsewaViewSet, basename='api-jharsewa')
 router.register('educations', EducationViewSet, basename='api-educations')
 router.register('specials', SpecialViewSet, basename='api-specials')
+router.register('land-records', LandRecordViewSet, basename='api-land-records')
 
 urlpatterns = [
     # Auth

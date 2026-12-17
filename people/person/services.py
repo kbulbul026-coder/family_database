@@ -23,6 +23,8 @@ from .models import (
     FamilyMemberLink,
     Identy,
     Jharsewa,
+    LandPlot,
+    LandRecord,
     Parent,
     Person,
     ProfileHandover,
@@ -37,6 +39,7 @@ PROTECTED_DOC_MODELS = {
     'jharsewa': (Jharsewa, {'document'}, lambda obj: obj.person),
     'education': (Education, {'passing', 'marksheet', 'admit'}, lambda obj: obj.person),
     'special': (Special, {'marksheet', 'admit'}, lambda obj: obj.person),
+    'land': (LandRecord, {'document'}, lambda obj: obj.person),
 }
 
 
@@ -335,6 +338,27 @@ def get_all_expiring_documents_for_user(user, days=30):
     return sorted(alerts, key=lambda item: item['expiry_date'])
 
 
+def land_records_for_person(person):
+    """Return LandRecord queryset owned by or shared (co-owned) with `person`."""
+    if not person or not person.pk:
+        return LandRecord.objects.none()
+    return (
+        LandRecord.objects.filter(Q(person=person) | Q(co_owners=person))
+        .distinct()
+        .select_related('person', 'related_map')
+        .prefetch_related('co_owners', 'plots', 'plots__possession_person')
+        .order_by('-record_date', '-id')
+    )
+
+
+def user_can_access_land_record(user, land_record, *, for_view=False):
+    """Check whether `user` can view or edit `land_record` via primary owner or any co-owner."""
+    check = user_can_view_person_docs if for_view else user_can_access_person
+    if check(user, land_record.person):
+        return True
+    return any(check(user, co_owner) for co_owner in land_record.co_owners.all())
+
+
 def build_person_dashboard_context(user, person):
     """Build checklist, expiring documents, and managed/connected members summary for a Person."""
     checklist = get_document_checklist(person)
@@ -352,6 +376,7 @@ def build_person_dashboard_context(user, person):
         'checklist_done': done_count,
         'checklist_total': len(checklist),
         'expiring_docs': get_expiring_documents(person),
+        'land_records': land_records_for_person(person),
         'managed_members': Person.objects.filter(managed_by=user).order_by('name'),
         'connected_members': list(conn_map.values()),
         'pending_handovers_count': pending_handovers,
@@ -1285,6 +1310,21 @@ def build_person_export_zip_bytes(user, person):
             f'- {sp.get_exam_passed_display()} ({sp.specialisation}) | {sp.year_of_pass} | Score: {sp.scored} {sp.get_cgpa_perc_display()}'
         )
 
+    summary_lines.append('')
+    summary_lines.append('=== Land / Property Records ===')
+    shared_land_records = list(land_records_for_person(person))
+    for lr in shared_land_records:
+        loc = ' / '.join(part for part in [lr.district, lr.anchal, lr.mauza] if part) or 'N/A'
+        summary_lines.append(
+            f'- {lr.get_doc_type_display()} | {loc} | Khata: {lr.khata_no or "-"} | Plot: {lr.plot_no or "-"} | Area: {lr.area or "-"}'
+        )
+        if lr.recorded_owners:
+            summary_lines.append(f'  Recorded Raiyats: {lr.recorded_owners}')
+        for share in lr.get_owner_share_summary():
+            summary_lines.append(
+                f'  Share - {share["holder"]}: {share["plot_count"]} plots ({share["total_acres"]} acres)'
+            )
+
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
         zf.writestr('summary.txt', '\n'.join(summary_lines))
 
@@ -1309,6 +1349,8 @@ def build_person_export_zip_bytes(user, person):
         for sp in person.special_set.all():
             _add_file(sp.marksheet, 'higher_education')
             _add_file(sp.admit, 'higher_education')
+        for lr in shared_land_records:
+            _add_file(lr.document, 'land_records')
 
     log_activity(user, person, 'export', f'Exported ZIP bundle for {person.name or person.pk}')
     buffer.seek(0)
@@ -1326,7 +1368,10 @@ def _get_protected_doc_spec_and_object(user, kind, pk, field, *, for_view=False)
 
     obj = get_object_or_404(model_class, pk=pk)
     owner_person = owner_getter(obj)
-    allowed = user_can_view_person_docs(user, owner_person) if for_view else user_can_access_person(user, owner_person)
+    if kind == 'land':
+        allowed = user_can_access_land_record(user, obj, for_view=for_view)
+    else:
+        allowed = user_can_view_person_docs(user, owner_person) if for_view else user_can_access_person(user, owner_person)
     if not allowed:
         raise Http404('Document not found.')
     return obj, owner_person
@@ -1436,7 +1481,31 @@ DEFAULT_DOC_FIELDS = {
     'jharsewa': 'document',
     'education': 'marksheet',
     'special': 'marksheet',
+    'land': 'document',
 }
+
+
+def _apply_land_metadata(target_obj, meta, fallback_obj=None):
+    """Populate LandRecord metadata fields from move metadata and optional fallback object."""
+    if meta.get('doc_type'):
+        target_obj.doc_type = meta['doc_type']
+    elif fallback_obj is not None and getattr(fallback_obj, 'doc_type', None):
+        target_obj.doc_type = fallback_obj.doc_type
+
+    for field_name in ('district', 'anchal', 'mauza', 'khata_no', 'plot_no', 'area', 'receipt_or_ref', 'remark'):
+        if field_name in meta and meta.get(field_name) is not None:
+            setattr(target_obj, field_name, str(meta[field_name]).strip())
+        elif fallback_obj is not None and not getattr(target_obj, field_name, ''):
+            setattr(target_obj, field_name, str(getattr(fallback_obj, field_name, '') or '').strip())
+
+    if 'record_date' in meta:
+        target_obj.record_date = _parse_optional_date(
+            meta.get('record_date'),
+            'record date',
+            default_value=getattr(fallback_obj, 'record_date', None) if fallback_obj is not None else None,
+        )
+    elif fallback_obj is not None and getattr(fallback_obj, 'record_date', None):
+        target_obj.record_date = fallback_obj.record_date
 
 
 def move_uploaded_document(
@@ -1492,7 +1561,7 @@ def move_uploaded_document(
             target_record_id is None
             and delete_source
             and dest_kind == source_kind
-            and dest_kind in {'identy', 'jharsewa'}
+            and dest_kind in {'identy', 'jharsewa', 'land'}
             and dest_field == source_field
         ):
             target_obj = source_obj
@@ -1507,6 +1576,8 @@ def move_uploaded_document(
                 if 'remark' in meta:
                     target_obj.remark = str(meta.get('remark') or '').strip()
                 target_obj.clean()
+            elif dest_kind == 'land':
+                _apply_land_metadata(target_obj, meta)
             else:
                 if meta.get('type'):
                     target_obj.type = meta['type']
@@ -1586,6 +1657,9 @@ def move_uploaded_document(
                     cgpa_perc=meta.get('cgpa_perc') or 'percentage',
                     scored=(meta.get('scored') or getattr(source_obj, 'scored', '') or '').strip(),
                 )
+            elif dest_kind == 'land':
+                target_obj = LandRecord(person=dest_person)
+                _apply_land_metadata(target_obj, meta, fallback_obj=source_obj)
             else:  # special
                 target_obj = Special(
                     person=dest_person,

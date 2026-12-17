@@ -7,6 +7,8 @@ from .models import (
     Education,
     Identy,
     Jharsewa,
+    LandPlot,
+    LandRecord,
     Parent,
     Person,
     Special,
@@ -68,6 +70,63 @@ class JharsewaForm(_PersonReassignFormMixin):
             'date_of_issue': DateInput(),
             'expiry_date': DateInput(),
         }
+
+
+class LandRecordForm(_PersonReassignFormMixin):
+    class Meta:
+        model = LandRecord
+        fields = [
+            'person',
+            'doc_type',
+            'recorded_owners',
+            'co_owners',
+            'related_map',
+            'district',
+            'anchal',
+            'mauza',
+            'khata_no',
+            'plot_no',
+            'area',
+            'receipt_or_ref',
+            'record_date',
+            'remark',
+            'document',
+        ]
+        widgets = {
+            'record_date': DateInput(),
+            'co_owners': forms.CheckboxSelectMultiple(),
+        }
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, user=user, **kwargs)
+        if user is not None:
+            people_qs = accessible_people_qs(user).order_by('name', 'id')
+            self.fields['co_owners'].queryset = people_qs
+            self.fields['related_map'].queryset = (
+                LandRecord.objects.filter(doc_type='map', person__in=people_qs).order_by('mauza', 'id')
+            )
+
+
+class LandPlotForm(forms.ModelForm):
+    class Meta:
+        model = LandPlot
+        fields = [
+            'plot_no',
+            'land_name',
+            'land_class',
+            'area_text',
+            'area_decimals',
+            'possession_holder',
+            'possession_person',
+            'boundaries',
+            'notes',
+            'page_no',
+        ]
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if user is not None:
+            self.fields['possession_person'].queryset = accessible_people_qs(user).order_by('name', 'id')
 
 
 class UserRegisterForm(UserCreationForm):

@@ -136,6 +136,22 @@ void main() {
         'jharsewa': [],
         'educations': [],
         'specials': [],
+        'land_records': [
+          {
+            'id': 1,
+            'person': 1,
+            'doc_type': 'register2',
+            'doc_type_display': 'Register-II (Jamabandi)',
+            'district': 'Deoghar',
+            'anchal': 'Deoghar',
+            'mauza': 'Karnibagh',
+            'khata_no': '37',
+            'plot_no': '3.6',
+            'area': '2000 sq ft',
+            'receipt_or_ref': '618365',
+            'remark': '',
+          }
+        ],
       },
       fromCache: true,
     );
@@ -143,6 +159,7 @@ void main() {
     expect(dash.fromCache, isTrue);
     expect(dash.person.name, 'Alice');
     expect(dash.identies.first.maskedCertNo, 'XXXX XXXX 9012');
+    expect(dash.landRecords.first.khataNo, '37');
   });
 
   test('OfflineCacheService detects true file extension and format from bytes and headers', () {
@@ -301,6 +318,9 @@ void main() {
       ],
       'jharsewa_types': [
         {'value': 'cast', 'label': 'Caste Certificate', 'group': ''},
+      ],
+      'land_doc_types': [
+        {'value': 'register2', 'label': 'Register-II (Jamabandi)', 'group': ''},
       ],
       'exams': [
         {'value': '10', 'label': '10th', 'group': ''},

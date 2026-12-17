@@ -15,12 +15,14 @@ from .forms import (
     FamilyMemberForm,
     IdentyUpdateForm,
     JharsewaForm,
+    LandPlotForm,
+    LandRecordForm,
     ProfileUpdateForm,
     SpecialForm,
     UserRegisterForm,
     UserUpdateForm,
 )
-from .models import ActivityLog, Education, FamilyConnection, FamilyMemberLink, Identy, Jharsewa, Parent, Person, ProfileHandover, Special
+from .models import ActivityLog, Education, FamilyConnection, FamilyMemberLink, Identy, Jharsewa, LandPlot, LandRecord, Parent, Person, ProfileHandover, Special
 from .services import (
     _get_protected_doc_spec_and_object,
     accept_profile_handover,
@@ -45,6 +47,7 @@ from .services import (
     get_owned_object_or_404 as _get_owned_object_or_404,
     get_user_person as _get_user_person,
     import_connected_family_member,
+    land_records_for_person,
     log_activity as _log_activity,
     move_uploaded_document,
     remove_family_connection,
@@ -54,6 +57,7 @@ from .services import (
     sync_person_relationships,
     tree_visible_people_qs,
     update_family_connection,
+    user_can_access_land_record,
     user_can_access_person,
 )
 
@@ -75,7 +79,11 @@ def _redirect_for_person(request, person):
 def _handle_child_create(request, form_class, template_name, context_key, success_message, label):
     """Shared handler for creating a Person-owned child record."""
     target_person = _get_target_person(request)
-    extra_kwargs = {'person': target_person} if form_class is IdentyUpdateForm else {}
+    extra_kwargs = {}
+    if form_class is IdentyUpdateForm:
+        extra_kwargs = {'person': target_person}
+    elif form_class is LandRecordForm:
+        extra_kwargs = {'user': request.user}
 
     if request.method == 'POST':
         form = form_class(request.POST, request.FILES, **extra_kwargs)
@@ -83,6 +91,7 @@ def _handle_child_create(request, form_class, template_name, context_key, succes
             obj = form.save(commit=False)
             obj.person = target_person
             obj.save()
+            form.save_m2m()
             _log_activity(request.user, target_person, 'create', f'Added {label}: {obj}')
             messages.success(request, success_message)
             return _redirect_for_person(request, target_person)
@@ -105,6 +114,7 @@ def _handle_child_update(request, model_class, form_class, template_name, contex
                 return HttpResponse(status=403)
             obj.person = new_person
             obj.save()
+            form.save_m2m()
             if old_person and new_person.pk != old_person.pk:
                 _log_activity(
                     request.user,
@@ -349,6 +359,18 @@ def special(request):
 
 
 @login_required
+def land(request):
+    return _handle_child_create(
+        request,
+        LandRecordForm,
+        'person/land.html',
+        'form',
+        'Land record has been added!',
+        'Land Record',
+    )
+
+
+@login_required
 def idupdate(request, pk):
     return _handle_child_update(
         request,
@@ -405,6 +427,20 @@ def specialupdate(request, pk):
 
 
 @login_required
+def landupdate(request, pk):
+    return _handle_child_update(
+        request,
+        LandRecord,
+        LandRecordForm,
+        'person/land.html',
+        'form',
+        pk,
+        'Land record has been updated!',
+        'Land Record',
+    )
+
+
+@login_required
 def id_del(request, pk):
     return _handle_child_delete(request, Identy, pk, 'Identity card has been deleted!', 'Identity Card')
 
@@ -427,6 +463,68 @@ def special_del(request, pk):
         pk,
         'Higher education record has been deleted!',
         'Higher Education Record',
+    )
+
+
+@login_required
+def land_del(request, pk):
+    return _handle_child_delete(request, LandRecord, pk, 'Land record has been deleted!', 'Land Record')
+
+
+@login_required
+def land_detail(request, pk):
+    """Display full land record details, co-owners, owner-wise share summary, and plot breakdown."""
+    land_record = get_object_or_404(
+        LandRecord.objects.select_related('person', 'related_map').prefetch_related(
+            'co_owners', 'plots', 'plots__possession_person'
+        ),
+        pk=pk,
+    )
+    if not user_can_access_land_record(request.user, land_record, for_view=True):
+        return HttpResponse(status=404)
+
+    can_edit = user_can_access_land_record(request.user, land_record, for_view=False)
+    if request.method == 'POST':
+        if not can_edit:
+            return HttpResponse(status=403)
+        plot_form = LandPlotForm(request.POST, user=request.user)
+        if plot_form.is_valid():
+            plot = plot_form.save(commit=False)
+            plot.land_record = land_record
+            plot.save()
+            _log_activity(request.user, land_record.person, 'create', f'Added plot {plot.plot_no} to {land_record}')
+            messages.success(request, f'Plot {plot.plot_no} added!')
+            return redirect('land-detail', pk=land_record.pk)
+    else:
+        plot_form = LandPlotForm(user=request.user)
+
+    holder_filter = (request.GET.get('holder') or '').strip()
+    query = (request.GET.get('q') or '').strip()
+    plots_qs = land_record.plots.all()
+    if holder_filter:
+        plots_qs = plots_qs.filter(possession_holder__iexact=holder_filter)
+    if query:
+        plots_qs = plots_qs.filter(
+            Q(plot_no__icontains=query)
+            | Q(land_name__icontains=query)
+            | Q(land_class__icontains=query)
+            | Q(possession_holder__icontains=query)
+            | Q(boundaries__icontains=query)
+            | Q(notes__icontains=query)
+        )
+
+    return render(
+        request,
+        'person/land_detail.html',
+        {
+            'land_record': land_record,
+            'plots': plots_qs,
+            'share_summary': land_record.get_owner_share_summary(),
+            'holder_filter': holder_filter,
+            'query': query,
+            'can_edit': can_edit,
+            'plot_form': plot_form,
+        },
     )
 
 
@@ -514,6 +612,19 @@ def move_document(request, kind, pk, field):
                 'year_of_pass': request.POST.get('year_of_pass_special', today_iso),
                 'scored': request.POST.get('scored_special', ''),
             }
+        elif selected_kind == 'land':
+            metadata = {
+                'doc_type': request.POST.get('land_doc_type', 'register2'),
+                'district': request.POST.get('district', ''),
+                'anchal': request.POST.get('anchal', ''),
+                'mauza': request.POST.get('mauza', ''),
+                'khata_no': request.POST.get('khata_no', ''),
+                'plot_no': request.POST.get('plot_no', ''),
+                'area': request.POST.get('area', ''),
+                'receipt_or_ref': request.POST.get('receipt_or_ref', ''),
+                'record_date': request.POST.get('record_date', ''),
+                'remark': request.POST.get('land_remark', ''),
+            }
 
         try:
             move_uploaded_document(
@@ -556,6 +667,7 @@ def move_document(request, kind, pk, field):
             'selected_field': selected_field,
             'id_types': Identy.ID,
             'jhar_types': Jharsewa.JHAR,
+            'land_types': LandRecord.DOC_TYPES,
             'exam_choices': Education.EXAM,
             'board_choices': Education.BOARD,
             'degree_options': degree_options,
@@ -577,7 +689,20 @@ def move_document(request, kind, pk, field):
             'prefill_roll_no': getattr(source_obj, 'roll_no', '') or '',
             'prefill_scored': getattr(source_obj, 'scored', '') or '',
             'prefill_specialisation': getattr(source_obj, 'specialisation', '') or '',
-            'default_delete_source': kind in {'identy', 'jharsewa'},
+            'prefill_land_doc_type': getattr(source_obj, 'doc_type', 'register2') or 'register2',
+            'prefill_district': getattr(source_obj, 'district', '') or '',
+            'prefill_anchal': getattr(source_obj, 'anchal', '') or '',
+            'prefill_mauza': getattr(source_obj, 'mauza', '') or '',
+            'prefill_khata_no': getattr(source_obj, 'khata_no', '') or '',
+            'prefill_plot_no': getattr(source_obj, 'plot_no', '') or '',
+            'prefill_area': getattr(source_obj, 'area', '') or '',
+            'prefill_receipt_or_ref': getattr(source_obj, 'receipt_or_ref', '') or '',
+            'prefill_record_date': (
+                source_obj.record_date.isoformat()
+                if getattr(source_obj, 'record_date', None)
+                else ''
+            ),
+            'default_delete_source': kind in {'identy', 'jharsewa', 'land'},
             'error': error,
         },
     )
@@ -627,7 +752,14 @@ def convert_person_to_parent_view(request, pk):
 @login_required
 def person_print(request, pk):
     person = get_object_or_404(doc_viewable_people_qs(request.user), pk=pk)
-    return render(request, 'person/person_print.html', {'person': person})
+    return render(
+        request,
+        'person/person_print.html',
+        {
+            'person': person,
+            'land_records': land_records_for_person(person),
+        },
+    )
 
 
 @login_required

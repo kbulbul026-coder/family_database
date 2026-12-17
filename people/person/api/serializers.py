@@ -13,6 +13,8 @@ from person.models import (
     FamilyMemberLink,
     Identy,
     Jharsewa,
+    LandPlot,
+    LandRecord,
     Parent,
     Person,
     ProfileHandover,
@@ -483,6 +485,89 @@ class SpecialSerializer(serializers.ModelSerializer):
 
     def get_marksheet_name(self, obj):
         return _doc_filename(obj.marksheet)
+
+
+class LandPlotSerializer(serializers.ModelSerializer):
+    possession_person_name = serializers.CharField(source='possession_person.name', read_only=True, default='')
+
+    class Meta:
+        model = LandPlot
+        fields = [
+            'id',
+            'plot_no',
+            'land_name',
+            'land_class',
+            'area_text',
+            'area_decimals',
+            'possession_holder',
+            'possession_person',
+            'possession_person_name',
+            'boundaries',
+            'notes',
+            'page_no',
+        ]
+
+
+class LandRecordSerializer(serializers.ModelSerializer):
+    doc_type_display = serializers.CharField(source='get_doc_type_display', read_only=True, default='')
+    document_url = serializers.SerializerMethodField()
+    document_name = serializers.SerializerMethodField()
+    related_map_url = serializers.SerializerMethodField()
+    related_map_name = serializers.SerializerMethodField()
+    co_owner_names = serializers.SerializerMethodField()
+    owner_summary = serializers.SerializerMethodField()
+    plots = LandPlotSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = LandRecord
+        fields = [
+            'id',
+            'person',
+            'co_owners',
+            'co_owner_names',
+            'recorded_owners',
+            'related_map',
+            'related_map_url',
+            'related_map_name',
+            'doc_type',
+            'doc_type_display',
+            'district',
+            'anchal',
+            'mauza',
+            'khata_no',
+            'plot_no',
+            'area',
+            'receipt_or_ref',
+            'record_date',
+            'remark',
+            'document',
+            'document_url',
+            'document_name',
+            'owner_summary',
+            'plots',
+        ]
+
+    def get_document_url(self, obj):
+        return _protected_doc_url('land', obj.pk, 'document', obj.document)
+
+    def get_document_name(self, obj):
+        return _doc_filename(obj.document)
+
+    def get_related_map_url(self, obj):
+        if obj.related_map_id and obj.related_map.document:
+            return _protected_doc_url('land', obj.related_map_id, 'document', obj.related_map.document)
+        return None
+
+    def get_related_map_name(self, obj):
+        if obj.related_map_id and obj.related_map.document:
+            return _doc_filename(obj.related_map.document)
+        return None
+
+    def get_co_owner_names(self, obj):
+        return [co.name or f'Member #{co.pk}' for co in obj.co_owners.all()]
+
+    def get_owner_summary(self, obj):
+        return obj.get_owner_share_summary()
 
 
 class ActivityLogSerializer(serializers.ModelSerializer):

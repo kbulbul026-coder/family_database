@@ -64,11 +64,36 @@
 
   {% if person.special_set.all %}
   <h4>Higher Education / Semesters</h4>
-  <table class="table table-sm table-bordered">
+  <table class="table table-sm table-bordered mb-4">
     <thead><tr><th>Year</th><th>Semester / Part</th><th>Specialisation</th><th>Score</th></tr></thead>
     <tbody>
       {% for s in person.special_set.all %}
         <tr><td>{{ s.year_of_pass }}</td><td>{{ s.get_exam_passed_display }}</td><td>{{ s.specialisation }}</td><td>{{ s.scored }} ({{ s.get_cgpa_perc_display }})</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  {% if land_records %}
+  <h4>Land / Property Records</h4>
+  <table class="table table-sm table-bordered">
+    <thead><tr><th>Type</th><th>District / Anchal / Mauza</th><th>Khata / Plot / Area</th><th>Ref No</th><th>Date</th><th>Raiyats / Share Summary</th></tr></thead>
+    <tbody>
+      {% for lr in land_records %}
+        <tr>
+          <td>{{ lr.get_doc_type_display }}</td>
+          <td>{{ lr.district|default:"-" }}{% if lr.anchal %} / {{ lr.anchal }}{% endif %}{% if lr.mauza %} / {{ lr.mauza }}{% endif %}</td>
+          <td>{{ lr.khata_no|default:"-" }} / {{ lr.plot_no|default:"-" }} / {{ lr.area|default:"-" }}</td>
+          <td>{{ lr.receipt_or_ref|default:"-" }}</td>
+          <td>{{ lr.record_date|default:"N/A" }}</td>
+          <td>
+            {% if lr.recorded_owners %}<div>{{ lr.recorded_owners }}</div>{% endif %}
+            {% for s in lr.get_owner_share_summary %}
+              <div class="small">{{ s.holder }}: {{ s.plot_count }} plots ({{ s.total_acres }} ac)</div>
+            {% endfor %}
+            {% if lr.remark %}<div class="small text-muted">{{ lr.remark }}</div>{% endif %}
+          </td>
+        </tr>
       {% endfor %}
     </tbody>
   </table>

@@ -761,6 +761,143 @@ Future<bool> showJharsewaFormSheet(
   return saved == true;
 }
 
+Future<bool> showLandRecordFormSheet(
+  BuildContext context, {
+  required FamilyService service,
+  required AppChoices choices,
+  required int personId,
+  List<PersonModel> people = const [],
+  LandRecordItem? existing,
+}) async {
+  var selectedPersonId = personId;
+  final fallbackTypes = const [
+    ChoiceOption(value: 'register2', label: 'Register-II (Jamabandi)', group: ''),
+    ChoiceOption(value: 'khatiyan', label: 'Khatiyan / Record of Rights', group: ''),
+    ChoiceOption(value: 'sale_deed', label: 'Sale Deed / Registry (Kewala)', group: ''),
+    ChoiceOption(value: 'mutation', label: 'Mutation Order / Correction Slip', group: ''),
+    ChoiceOption(value: 'lagan', label: 'Land Revenue / Lagan Receipt', group: ''),
+    ChoiceOption(value: 'lpc', label: 'Land Possession Certificate (LPC)', group: ''),
+    ChoiceOption(value: 'map', label: 'Naksha / Plot Map', group: ''),
+    ChoiceOption(value: 'other', label: 'Other Land Document', group: ''),
+  ];
+  final docTypeOptions = choices.landDocTypes.isNotEmpty ? choices.landDocTypes : fallbackTypes;
+  var docType = existing?.docType.isNotEmpty == true ? existing!.docType : docTypeOptions.first.value;
+  final districtCtrl = TextEditingController(text: existing?.district ?? '');
+  final anchalCtrl = TextEditingController(text: existing?.anchal ?? '');
+  final mauzaCtrl = TextEditingController(text: existing?.mauza ?? '');
+  final khataCtrl = TextEditingController(text: existing?.khataNo ?? '');
+  final plotCtrl = TextEditingController(text: existing?.plotNo ?? '');
+  final areaCtrl = TextEditingController(text: existing?.area ?? '');
+  final refCtrl = TextEditingController(text: existing?.receiptOrRef ?? '');
+  final ownersCtrl = TextEditingController(text: existing?.recordedOwners ?? '');
+  final dateCtrl = TextEditingController(text: existing?.recordDate ?? '');
+  final remarkCtrl = TextEditingController(text: existing?.remark ?? '');
+  File? docFile;
+  var saving = false;
+  String? error;
+
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => Padding(
+        padding: EdgeInsets.only(left: 16, right: 16, top: 16, bottom: MediaQuery.of(ctx).viewInsets.bottom + 16),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(existing == null ? 'Add Land / Property Record' : 'Update Land Record', style: Theme.of(ctx).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              if (existing != null && people.length > 1) ...[
+                _memberDropdownField(
+                  label: 'Family Member',
+                  selectedPersonId: selectedPersonId,
+                  people: people,
+                  onChanged: (id) => setState(() => selectedPersonId = id),
+                ),
+                const SizedBox(height: 10),
+              ],
+              _dropdownField(
+                label: 'Document Type',
+                value: docType,
+                options: docTypeOptions,
+                onChanged: (v) => setState(() => docType = v ?? docType),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: districtCtrl, decoration: const InputDecoration(labelText: 'District', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: anchalCtrl, decoration: const InputDecoration(labelText: 'Anchal / Circle', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: mauzaCtrl, decoration: const InputDecoration(labelText: 'Mauza / Village', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: khataCtrl, decoration: const InputDecoration(labelText: 'Khata / Holding No', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: plotCtrl, decoration: const InputDecoration(labelText: 'Plot / Khasra No', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: areaCtrl, decoration: const InputDecoration(labelText: 'Area / Rakba', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: refCtrl, decoration: const InputDecoration(labelText: 'Receipt / Deed / Case No', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: ownersCtrl, decoration: const InputDecoration(labelText: 'Recorded Raiyats / Owners', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              _dateField(ctx, 'Document / Receipt Date (optional)', dateCtrl),
+              const SizedBox(height: 10),
+              TextField(controller: remarkCtrl, decoration: const InputDecoration(labelText: 'Notes / Remark', border: OutlineInputBorder())),
+              const SizedBox(height: 6),
+              _fileTile(ctx, 'Land Document (PDF/Image)', docFile, (f) => setState(() => docFile = f)),
+              if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setState(() {
+                          saving = true;
+                          error = null;
+                        });
+                        try {
+                          final fields = <String, String>{
+                            'person': selectedPersonId.toString(),
+                            'doc_type': docType,
+                            'district': districtCtrl.text.trim(),
+                            'anchal': anchalCtrl.text.trim(),
+                            'mauza': mauzaCtrl.text.trim(),
+                            'khata_no': khataCtrl.text.trim(),
+                            'plot_no': plotCtrl.text.trim(),
+                            'area': areaCtrl.text.trim(),
+                            'receipt_or_ref': refCtrl.text.trim(),
+                            'recorded_owners': ownersCtrl.text.trim(),
+                            'remark': remarkCtrl.text.trim(),
+                          };
+                          if (dateCtrl.text.trim().isNotEmpty) {
+                            fields['record_date'] = dateCtrl.text.trim();
+                          }
+                          await service.saveChildRecord(
+                            resource: 'land-records',
+                            recordId: existing?.id,
+                            fields: fields,
+                            files: docFile != null ? {'document': docFile!} : const {},
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx, true);
+                        } catch (e) {
+                          setState(() {
+                            error = e.toString();
+                            saving = false;
+                          });
+                        }
+                      },
+                child: saving ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Save Land Record'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  return saved == true;
+}
+
 Future<bool> showEducationFormSheet(
   BuildContext context, {
   required FamilyService service,
@@ -1005,7 +1142,8 @@ Future<bool> showMoveDocumentSheet(
   var eduExam = choices.exams.isNotEmpty ? choices.exams.first.value : '10';
   var eduBoard = choices.boards.isNotEmpty ? choices.boards.first.value : 'cbse';
   var specialExam = choices.degreeChoices.isNotEmpty ? choices.degreeChoices.first.value : 'sem1';
-  var deleteSource = sourceKind == 'identy' || sourceKind == 'jharsewa';
+  var landDocType = choices.landDocTypes.isNotEmpty ? choices.landDocTypes.first.value : 'register2';
+  var deleteSource = sourceKind == 'identy' || sourceKind == 'jharsewa' || sourceKind == 'land';
   var saving = false;
   String? error;
 
@@ -1018,6 +1156,10 @@ Future<bool> showMoveDocumentSheet(
   final rollCtrl = TextEditingController(text: initialRollNo);
   final scoreCtrl = TextEditingController(text: initialScored);
   final specCtrl = TextEditingController(text: initialSpecialisation);
+  final districtCtrl = TextEditingController();
+  final khataCtrl = TextEditingController();
+  final plotCtrl = TextEditingController();
+  final areaCtrl = TextEditingController();
 
   List<ChoiceOption> slotsForKind(String kind) {
     switch (kind) {
@@ -1025,6 +1167,8 @@ Future<bool> showMoveDocumentSheet(
         return const [ChoiceOption(value: 'idcard', label: 'ID Document', group: '')];
       case 'jharsewa':
         return const [ChoiceOption(value: 'document', label: 'Certificate File', group: '')];
+      case 'land':
+        return const [ChoiceOption(value: 'document', label: 'Land Document', group: '')];
       case 'education':
         return const [
           ChoiceOption(value: 'marksheet', label: 'Marksheet', group: ''),
@@ -1058,6 +1202,7 @@ Future<bool> showMoveDocumentSheet(
           const ChoiceOption(value: 'jharsewa', label: 'State Certificate (Jharsewa)', group: ''),
           const ChoiceOption(value: 'education', label: 'Education', group: ''),
           const ChoiceOption(value: 'special', label: 'Higher Education / Semesters', group: ''),
+          const ChoiceOption(value: 'land', label: 'Land / Property Record', group: ''),
           if (canMoveAsProfilePhoto) const ChoiceOption(value: 'person', label: 'Profile Photo', group: ''),
         ];
         final targetSlots = slotsForKind(targetKind);
@@ -1174,6 +1319,26 @@ Future<bool> showMoveDocumentSheet(
                   _dateField(ctx, 'Year / Date of Passing', yearPassCtrl),
                   const SizedBox(height: 10),
                   TextField(controller: scoreCtrl, decoration: const InputDecoration(labelText: 'Marks / Score', border: OutlineInputBorder())),
+                ] else if (targetKind == 'land') ...[
+                  const SizedBox(height: 10),
+                  _dropdownField(
+                    label: 'Document Type',
+                    value: landDocType,
+                    options: choices.landDocTypes.isNotEmpty
+                        ? choices.landDocTypes
+                        : const [ChoiceOption(value: 'register2', label: 'Register-II (Jamabandi)', group: '')],
+                    onChanged: (v) => setState(() => landDocType = v ?? landDocType),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(controller: districtCtrl, decoration: const InputDecoration(labelText: 'District', border: OutlineInputBorder())),
+                  const SizedBox(height: 10),
+                  TextField(controller: khataCtrl, decoration: const InputDecoration(labelText: 'Khata / Holding No', border: OutlineInputBorder())),
+                  const SizedBox(height: 10),
+                  TextField(controller: plotCtrl, decoration: const InputDecoration(labelText: 'Plot / Khasra No', border: OutlineInputBorder())),
+                  const SizedBox(height: 10),
+                  TextField(controller: areaCtrl, decoration: const InputDecoration(labelText: 'Area / Rakba', border: OutlineInputBorder())),
+                  const SizedBox(height: 10),
+                  TextField(controller: remarkCtrl, decoration: const InputDecoration(labelText: 'Notes / Remark', border: OutlineInputBorder())),
                 ],
                 if (sourceKind != 'person')
                   CheckboxListTile(
@@ -1217,6 +1382,13 @@ Future<bool> showMoveDocumentSheet(
                               metadata['specialisation'] = specCtrl.text.trim();
                               metadata['year_of_pass'] = yearPassCtrl.text.trim();
                               metadata['scored'] = scoreCtrl.text.trim();
+                            } else if (targetKind == 'land') {
+                              metadata['doc_type'] = landDocType;
+                              metadata['district'] = districtCtrl.text.trim();
+                              metadata['khata_no'] = khataCtrl.text.trim();
+                              metadata['plot_no'] = plotCtrl.text.trim();
+                              metadata['area'] = areaCtrl.text.trim();
+                              metadata['remark'] = remarkCtrl.text.trim();
                             }
 
                             final attachToSameRecord =
