@@ -23,6 +23,7 @@ from .views import (
     HandoverListCreateAPIView,
     IdentyViewSet,
     JharsewaViewSet,
+    LandRecordMapDataAPIView,
     LandRecordViewSet,
     MeAPIView,
     MoveDocumentAPIView,
@@ -79,5 +80,6 @@ urlpatterns = [
     path('activity/', ActivityLogAPIView.as_view(), name='api_activity_log'),
 
     # Router endpoints
+    path('land-records/<int:pk>/map-data/', LandRecordMapDataAPIView.as_view(), name='api_land_map_data'),
     path('', include(router.urls)),
 ]

@@ -3,6 +3,8 @@
 *.pdf
 *.jpg
 *.png
+!people/person/static/person/maps/*.png
+!people/media/land/*/*.pdf
 *.mp4
 # Python
 *.pyc/

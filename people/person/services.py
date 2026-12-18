@@ -1,9 +1,12 @@
 import io
+import json
 import mimetypes
 import os
 import secrets
 import zipfile
 from datetime import date, timedelta
+from functools import lru_cache
+from pathlib import Path
 
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
@@ -13,6 +16,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 
@@ -357,6 +361,98 @@ def user_can_access_land_record(user, land_record, *, for_view=False):
     if check(user, land_record.person):
         return True
     return any(check(user, co_owner) for co_owner in land_record.co_owners.all())
+
+
+_LAND_OWNER_COLORS = {
+    'rupo hasda': '#2563eb',
+    'akal hasda': '#16a34a',
+    'sufal hasda': '#d97706',
+    'lodho hasda': '#9333ea',
+    'ijmal (joint)': '#e11d48',
+}
+_LAND_FALLBACK_COLORS = ['#0891b2', '#4f46e5', '#059669', '#dc2626', '#ca8a04', '#7c3aed']
+
+
+@lru_cache(maxsize=1)
+def _load_bhalbinda_geometry():
+    geom_path = Path(__file__).resolve().parent / 'data' / 'bhalbinda_plots.json'
+    if not geom_path.is_file():
+        return {'width': 1620, 'height': 2940, 'plots': {}}
+    return json.loads(geom_path.read_text(encoding='utf-8'))
+
+
+def _color_for_holder(holder, fallback_idx=0):
+    key = (holder or '').strip().lower()
+    if key in _LAND_OWNER_COLORS:
+        return _LAND_OWNER_COLORS[key]
+    return _LAND_FALLBACK_COLORS[fallback_idx % len(_LAND_FALLBACK_COLORS)]
+
+
+def build_land_map_payload(land_record):
+    """Build BhuNaksha-style interactive map payload for a LandRecord (resolving linked Khatiyan plots if needed)."""
+    target_record = land_record
+    if not target_record.plots.exists():
+        linked = (
+            target_record.linked_records.filter(plots__isnull=False)
+            .select_related('person', 'related_map')
+            .prefetch_related('co_owners', 'plots', 'plots__possession_person')
+            .distinct()
+            .first()
+        )
+        if linked is not None:
+            target_record = linked
+
+    map_record = target_record.related_map or (land_record if land_record.doc_type == 'map' else None)
+    is_bhalbinda = 'bhalbinda' in (target_record.mauza or '').lower()
+    geom = _load_bhalbinda_geometry() if is_bhalbinda else {'width': 1620, 'height': 2940, 'plots': {}}
+    geom_plots = geom.get('plots', {})
+
+    share_summary = target_record.get_owner_share_summary()
+    holder_colors = {}
+    for idx, item in enumerate(share_summary):
+        col = _color_for_holder(item['holder'], idx)
+        item['color'] = col
+        holder_colors[item['holder'].lower()] = col
+
+    plots_payload = []
+    for plot in target_record.plots.all():
+        holder = (plot.possession_holder or 'Unspecified').strip() or 'Unspecified'
+        col = holder_colors.get(holder.lower()) or _color_for_holder(holder, len(holder_colors))
+        g = geom_plots.get(str(plot.plot_no).strip(), {})
+        plots_payload.append(
+            {
+                'id': plot.pk,
+                'plot_no': plot.plot_no,
+                'land_name': plot.land_name,
+                'land_class': plot.land_class,
+                'area_text': plot.area_text,
+                'area_decimals': float(plot.area_decimals or 0),
+                'possession_holder': holder,
+                'possession_person_id': plot.possession_person_id,
+                'possession_person_url': (
+                    reverse('person-detail', args=[plot.possession_person_id])
+                    if plot.possession_person_id
+                    else ''
+                ),
+                'boundaries': plot.boundaries,
+                'notes': plot.notes,
+                'page_no': plot.page_no,
+                'color': col,
+                'center': g.get('center'),
+                'polygon': g.get('polygon'),
+            }
+        )
+
+    return {
+        'target_record': target_record,
+        'map_record': map_record,
+        'has_cadastral_map': is_bhalbinda and bool(geom_plots),
+        'map_image_url': static('person/maps/bhalbinda_map.png') if is_bhalbinda else '',
+        'map_width': geom.get('width', 1620),
+        'map_height': geom.get('height', 2940),
+        'share_summary': share_summary,
+        'plots_payload': plots_payload,
+    }
 
 
 def build_person_dashboard_context(user, person):

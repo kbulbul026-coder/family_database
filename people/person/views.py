@@ -27,6 +27,7 @@ from .services import (
     _get_protected_doc_spec_and_object,
     accept_profile_handover,
     accessible_people_qs as _accessible_people_qs,
+    build_land_map_payload,
     build_person_dashboard_context as _build_person_dashboard_context,
     build_person_export_zip_bytes,
     build_protected_document_response,
@@ -524,6 +525,46 @@ def land_detail(request, pk):
             'query': query,
             'can_edit': can_edit,
             'plot_form': plot_form,
+        },
+    )
+
+
+@login_required
+def land_map(request, pk):
+    """Render Jharkhand BhuNaksha-style interactive zoom/pan cadastral map with owner share highlights."""
+    land_record = get_object_or_404(
+        LandRecord.objects.select_related('person', 'related_map').prefetch_related(
+            'co_owners', 'plots', 'plots__possession_person', 'linked_records'
+        ),
+        pk=pk,
+    )
+    if not user_can_access_land_record(request.user, land_record, for_view=True):
+        return HttpResponse(status=404)
+
+    payload = build_land_map_payload(land_record)
+    target_record = payload['target_record']
+    raw_holder = (request.GET.get('holder') or '').strip()
+    valid_holders = {p['possession_holder'].lower() for p in payload['plots_payload']}
+    holder_filter = raw_holder if raw_holder.lower() in valid_holders else ''
+    initial_plot = (request.GET.get('plot') or '').strip()
+
+    return render(
+        request,
+        'person/land_map.html',
+        {
+            'land_record': target_record,
+            'source_record': land_record,
+            'map_record': payload['map_record'],
+            'has_cadastral_map': payload['has_cadastral_map'],
+            'map_image_url': payload['map_image_url'],
+            'map_width': payload['map_width'],
+            'map_height': payload['map_height'],
+            'share_summary': payload['share_summary'],
+            'plots_payload': payload['plots_payload'],
+            'holder_filter': holder_filter,
+            'initial_plot': initial_plot,
+            'total_plots_count': len(payload['plots_payload']),
+            'total_acres': f"{sum(p['area_decimals'] for p in payload['plots_payload']) / 100:.2f}",
         },
     )
 

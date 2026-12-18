@@ -27,6 +27,7 @@ from person.models import (
 from person.services import (
     accept_profile_handover,
     accessible_people_qs,
+    build_land_map_payload,
     build_person_dashboard_context,
     build_person_export_zip_bytes,
     build_protected_document_response,
@@ -53,6 +54,7 @@ from person.services import (
     respond_family_connection,
     tree_visible_people_qs,
     update_family_connection,
+    user_can_access_land_record,
     user_can_access_person,
 )
 
@@ -476,6 +478,40 @@ class LandRecordViewSet(BaseOwnedChildViewSet):
         if person_id:
             qs = qs.filter(Q(person_id=person_id) | Q(co_owners__id=person_id))
         return qs.distinct().order_by('-record_date', '-id')
+
+
+class LandRecordMapDataAPIView(APIView):
+    """Return BhuNaksha-style map image, owner color summary, and plot polygons for a LandRecord."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        land_record = get_object_or_404(
+            LandRecord.objects.select_related('person', 'related_map').prefetch_related(
+                'co_owners', 'plots', 'plots__possession_person', 'linked_records'
+            ),
+            pk=pk,
+        )
+        if not user_can_access_land_record(request.user, land_record, for_view=True):
+            return Response({'detail': 'Not found.'}, status=404)
+        payload = build_land_map_payload(land_record)
+        target = payload['target_record']
+        return Response(
+            {
+                'record_id': target.pk,
+                'mauza': target.mauza,
+                'anchal': target.anchal,
+                'district': target.district,
+                'khata_no': target.khata_no,
+                'recorded_owners': target.recorded_owners,
+                'has_cadastral_map': payload['has_cadastral_map'],
+                'map_image_url': payload['map_image_url'],
+                'map_width': payload['map_width'],
+                'map_height': payload['map_height'],
+                'share_summary': payload['share_summary'],
+                'plots': payload['plots_payload'],
+            }
+        )
 
 
 class ProtectedDocumentAPIView(APIView):

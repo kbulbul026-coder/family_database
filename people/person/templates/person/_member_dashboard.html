@@ -496,9 +496,12 @@
         <tr>
           <td>
             <strong>{{ lr.get_doc_type_display }}</strong>
-            {% if lr.plots.count %}
-              <div class="mt-1">
-                <a href="{% url 'land-detail' lr.id %}" class="btn btn-xs btn-info text-white"><i class="fa fa-table"></i> {{ lr.plots.count }} Plots Breakdown</a>
+            {% if lr.plots.count or lr.doc_type == 'map' %}
+              <div class="d-flex flex-wrap gap-1 mt-1">
+                {% if lr.plots.count %}
+                  <a href="{% url 'land-detail' lr.id %}" class="btn btn-xs btn-info text-white"><i class="fa fa-table"></i> {{ lr.plots.count }} Plots Breakdown</a>
+                {% endif %}
+                <a href="{% url 'land-map' lr.id %}{% if person.name %}?holder={{ person.name|urlencode }}{% endif %}" class="btn btn-xs btn-warning text-dark"><i class="fa fa-map-marker"></i> Interactive Map</a>
               </div>
             {% endif %}
           </td>

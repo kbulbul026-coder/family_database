@@ -922,6 +922,30 @@ class FamilyDigilockerApiTests(APITestCase):
         self.assertEqual(co_dash.data['land_records'][0]['plots'][0]['plot_no'], '3.6')
         self.assertEqual(co_dash.data['land_records'][0]['owner_summary'][0]['holder'], 'Co Owner')
 
+        # BhuNaksha map data API returns plot payload and rejects unauthorized user
+        lr_obj.mauza = 'Bhalbinda'
+        lr_obj.save(update_fields=['mauza'])
+        LandPlot.objects.create(
+            land_record=lr_obj,
+            plot_no='81',
+            land_name='Gharbari',
+            land_class='Bari Awwal',
+            area_text='0-19',
+            area_decimals=19,
+            possession_holder='Rupo Hasda',
+        )
+        map_api_url = reverse('api_land_map_data', args=[lr_obj.pk])
+        map_res = self.client.get(map_api_url)
+        self.assertEqual(map_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(map_res.data['has_cadastral_map'])
+        plot_81 = next(p for p in map_res.data['plots'] if p['plot_no'] == '81')
+        self.assertIsNotNone(plot_81['polygon'])
+        self.assertIsNotNone(plot_81['center'])
+
+        self.client.force_authenticate(user=self.user2)
+        self.assertEqual(self.client.get(map_api_url).status_code, status.HTTP_404_NOT_FOUND)
+        self.client.force_authenticate(user=self.user1)
+
         patch_res = self.client.patch(
             reverse('api-land-records-detail', args=[land_id]),
             {'area': '2200 sq ft'},

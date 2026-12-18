@@ -1236,6 +1236,38 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         self.assertRedirects(add_plot, detail_url)
         self.assertEqual(khatian.plots.count(), 3)
 
+        # Interactive BhuNaksha map view works for both khatian and linked map record, and denies unauthorized users
+        map_url = reverse('land-map', args=[khatian.pk])
+        map_res = self.client.get(map_url, {'holder': 'Brother One'})
+        self.assertEqual(map_res.status_code, 200)
+        self.assertContains(map_res, 'bhalbinda_map.png')
+        self.assertContains(map_res, 'Brother One')
+        self.assertContains(map_res, '81')
+
+        linked_map_res = self.client.get(reverse('land-map', args=[map_rec.pk]))
+        self.assertEqual(linked_map_res.status_code, 200)
+        self.assertContains(linked_map_res, 'bhalbinda_map.png')
+
+        self.client.force_login(self.user2)
+        self.assertEqual(self.client.get(map_url).status_code, 404)
+
+    def test_seed_hasda_land_management_command_is_idempotent(self):
+        from django.core.management import call_command
+
+        call_command('seed_hasda_land', username=self.user1.username)
+        rupo = Person.objects.get(managed_by=self.user1, name='Rupo Hasda')
+        khatian = LandRecord.objects.get(person=rupo, doc_type='khatiyan')
+        self.assertEqual(khatian.plots.count(), 71)
+        self.assertEqual(khatian.plots.filter(possession_person=rupo).count(), 15)
+        self.assertIsNotNone(khatian.related_map)
+
+        # Second run does not duplicate records or plots
+        call_command('seed_hasda_land', username=self.user1.username)
+        self.assertEqual(Person.objects.filter(managed_by=self.user1, name='Rupo Hasda').count(), 1)
+        self.assertEqual(LandRecord.objects.filter(person=rupo, doc_type='khatiyan').count(), 1)
+        self.assertEqual(khatian.plots.count(), 71)
+
+
 
 
 

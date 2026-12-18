@@ -36,6 +36,7 @@ urlpatterns = [
     path('special/', views.special, name='special'),
     path('land/', views.land, name='land'),
     path('land/<int:pk>/', views.land_detail, name='land-detail'),
+    path('land/<int:pk>/map/', views.land_map, name='land-map'),
     path('', views.index, name='index'),
     path('idupdate/<int:pk>/update', views.idupdate, name='idupdate'),
     path('eduupdate/<int:pk>/update', views.eduupdate, name='eduupdate'),

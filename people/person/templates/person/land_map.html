@@ -1,0 +1,691 @@
+{% extends "base_generic.html" %}
+{% load static %}
+{% block title %}<title>BhuNaksha Interactive Map - {{ land_record.mauza|default:land_record }}</title>{% endblock %}
+{% block content %}
+<style>
+.bn-shell {
+  display: grid;
+  grid-template-columns: 350px 1fr;
+  gap: 14px;
+  align-items: stretch;
+}
+@media (max-width: 991px) {
+  .bn-shell {
+    grid-template-columns: 1fr;
+  }
+}
+.bn-sidebar {
+  background: #ffffff;
+  border: 1px solid #dbe4f0;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 78vh;
+}
+@media (max-width: 991px) {
+  .bn-sidebar {
+    max-height: none;
+  }
+}
+.bn-owner-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.bn-owner-btn {
+  text-align: left;
+  border: 1.5px solid #e2e8f0;
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 6px 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-size: 0.78rem;
+}
+.bn-owner-btn:hover {
+  border-color: #94a3b8;
+  background: #f1f5f9;
+}
+.bn-owner-btn.active {
+  border-color: var(--owner-color, #2563eb);
+  background: #eff6ff;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+.bn-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.bn-plot-list {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 180px;
+  max-height: 300px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+.bn-plot-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+.bn-plot-row:hover {
+  background: #f8fafc;
+}
+.bn-plot-row.active {
+  background: #dbeafe;
+  font-weight: 600;
+}
+.bn-map-card {
+  background: #ffffff;
+  border: 1px solid #dbe4f0;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 78vh;
+  min-height: 500px;
+  position: relative;
+}
+.bn-map-card.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  height: 100vh;
+  border-radius: 0;
+}
+.bn-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+.bn-viewport {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background: radial-gradient(circle at center, #ffffff 0%, #eef2f7 100%);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.bn-viewport.dragging {
+  cursor: grabbing;
+}
+.bn-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.bn-plot-poly {
+  cursor: pointer;
+  transition: fill-opacity 0.15s ease, stroke-width 0.15s ease;
+}
+.bn-plot-poly:hover {
+  fill-opacity: 0.72 !important;
+  stroke-width: 4px !important;
+}
+.bn-plot-poly.selected {
+  fill-opacity: 0.78 !important;
+  stroke: #0f172a !important;
+  stroke-width: 5px !important;
+}
+.bn-plot-label {
+  pointer-events: none;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  fill: #0f172a;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.bn-tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: rgba(15, 23, 42, 0.92);
+  color: #ffffff;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  z-index: 20;
+  display: none;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+.bn-legend-bar {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 15;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 5px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.75rem;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h4 class="mb-0"><i class="fa fa-map text-primary"></i> BhuNaksha Cadastral Map &mdash; {{ land_record.mauza|default:"Land Map" }}</h4>
+    <div class="text-muted small">
+      {{ land_record.district|default:"-" }}{% if land_record.anchal %} &bull; {{ land_record.anchal }}{% endif %}
+      {% if land_record.khata_no %} &bull; <strong>{{ land_record.khata_no }}</strong>{% endif %}
+      {% if land_record.area %} &bull; Total: <strong>{{ land_record.area }}</strong>{% endif %}
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'land-detail' land_record.id %}{% if holder_filter %}?holder={{ holder_filter|urlencode }}{% endif %}" class="btn btn-sm btn-outline-info">
+      <i class="fa fa-table"></i> Table View ({{ total_plots_count }} Plots)
+    </a>
+    {% if land_record.document %}
+      <a href="{% url 'protected-document' 'land' land_record.id 'document' %}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
+        <i class="fa fa-file-pdf-o"></i> Khatiyan PDF
+      </a>
+    {% endif %}
+    {% if map_record and map_record.document %}
+      <a href="{% url 'protected-document' 'land' map_record.id 'document' %}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary">
+        <i class="fa fa-map-o"></i> Naksha PDF
+      </a>
+    {% endif %}
+    {% if land_record.person %}
+      <a href="{% url 'person-detail' land_record.person.id %}" class="btn btn-sm btn-outline-dark">Back to Profile</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if not has_cadastral_map %}
+  <div class="alert alert-info">
+    Interactive village cadastral polygon geometry is not yet calibrated for this mauza. Use the
+    <a href="{% url 'land-detail' land_record.id %}">Plot Breakdown Table</a> or open the attached PDF document above.
+  </div>
+{% else %}
+<div class="bn-shell">
+  <!-- Left BhuNaksha Sidebar -->
+  <aside class="bn-sidebar shadow-sm">
+    <div>
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <strong class="small text-uppercase text-muted">Property By Owner</strong>
+        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="selectOwner('')">Show All</button>
+      </div>
+      <div class="bn-owner-grid">
+        <button type="button" class="bn-owner-btn" data-holder="" onclick="selectOwner('')">
+          <div class="fw-bold text-dark">All Owners</div>
+          <div class="text-muted">{{ total_plots_count }} plots &bull; {{ total_acres }} ac</div>
+        </button>
+        {% for s in share_summary %}
+        <button type="button" class="bn-owner-btn" data-holder="{{ s.holder }}" style="--owner-color: {{ s.color }};" onclick="selectOwner('{{ s.holder|escapejs }}')">
+          <div class="fw-bold text-dark text-truncate"><span class="bn-swatch" style="background:{{ s.color }};"></span>{{ s.holder }}</div>
+          <div class="text-muted">{{ s.plot_count }} plots &bull; {{ s.total_acres }} ac</div>
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Selected Plot Details (BhuNaksha Plot Info) -->
+    <div id="bnPlotInfoCard" class="card border-primary bg-light" style="display:none;">
+      <div class="card-body p-2 small">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <strong class="fs-6" id="infoPlotTitle">Plot</strong>
+            <span id="infoOwnerBadge" class="badge ms-1"></span>
+          </div>
+          <button type="button" class="btn btn-xs btn-primary" onclick="zoomSelectedPlot()"><i class="fa fa-search-plus"></i> Zoom</button>
+        </div>
+        <div class="mt-1" id="infoPlotMeta"></div>
+      </div>
+    </div>
+
+    <!-- Plot Search & Quick Jump -->
+    <div class="d-flex flex-column flex-grow-1" style="min-height:0;">
+      <div class="input-group input-group-sm mb-2">
+        <span class="input-group-text"><i class="fa fa-search"></i></span>
+        <input type="text" id="bnPlotSearch" class="form-control" placeholder="Search plot no, land name, class..." oninput="renderPlotList()">
+      </div>
+      <div id="bnPlotList" class="bn-plot-list"></div>
+    </div>
+  </aside>
+
+  <!-- Right Interactive Map Viewport -->
+  <section id="bnMapCard" class="bn-map-card shadow-sm">
+    <div class="bn-toolbar">
+      <div class="d-flex flex-wrap align-items-center gap-1">
+        <button type="button" class="btn btn-sm btn-outline-primary" onclick="zoomBy(1.35)" title="Zoom In"><i class="fa fa-plus"></i> Zoom In</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" onclick="zoomBy(1/1.35)" title="Zoom Out"><i class="fa fa-minus"></i> Zoom Out</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="fitToViewport()" title="Fit Full Village"><i class="fa fa-compress"></i> Fit Village</button>
+        <button type="button" class="btn btn-sm btn-outline-info" onclick="zoomToCurrentOwner()" title="Zoom to Selected Owner"><i class="fa fa-crosshairs"></i> Fit Owner</button>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="form-check form-switch mb-0 small">
+          <input class="form-check-input" type="checkbox" id="bnToggleLabels" checked onchange="toggleLabels()">
+          <label class="form-check-label" for="bnToggleLabels">Plot Nos</label>
+        </div>
+        <div class="form-check form-switch mb-0 small">
+          <input class="form-check-input" type="checkbox" id="bnToggleColors" checked onchange="updatePlotStyles()">
+          <label class="form-check-label" for="bnToggleColors">Highlight</label>
+        </div>
+        <span id="bnZoomBadge" class="badge bg-dark">100%</span>
+        <button type="button" class="btn btn-sm btn-outline-dark" onclick="toggleFullscreen()" title="Fullscreen"><i class="fa fa-arrows-alt"></i></button>
+      </div>
+    </div>
+
+    <div id="bnViewport" class="bn-viewport">
+      <div id="bnStage" class="bn-stage" style="width:{{ map_width }}px;height:{{ map_height }}px;">
+        <img src="{{ map_image_url }}" width="{{ map_width }}" height="{{ map_height }}" alt="Mauza {{ land_record.mauza }} BhuNaksha" draggable="false" style="display:block;pointer-events:none;">
+        <svg id="bnSvg" viewBox="0 0 {{ map_width }} {{ map_height }}" width="{{ map_width }}" height="{{ map_height }}" style="position:absolute;inset:0;"></svg>
+      </div>
+      <div id="bnTooltip" class="bn-tooltip"></div>
+      <div class="bn-legend-bar">
+        {% for s in share_summary %}
+          <span class="d-inline-flex align-items-center" style="cursor:pointer;" onclick="selectOwner('{{ s.holder|escapejs }}')">
+            <span class="bn-swatch" style="background:{{ s.color }};"></span>{{ s.holder }}
+          </span>
+        {% endfor %}
+        <span class="text-muted">&bull; Scroll / Pinch to zoom, Drag to pan, Click plot for details</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+{{ plots_payload|json_script:"bn-plots-data" }}
+<script>
+(function () {
+  var MAP_W = {{ map_width }};
+  var MAP_H = {{ map_height }};
+  var PLOTS = JSON.parse(document.getElementById("bn-plots-data").textContent || "[]");
+  var activeHolder = "{{ holder_filter|escapejs }}";
+  var initialPlotNo = "{{ initial_plot|escapejs }}";
+  var selectedPlotId = null;
+
+  var mapCard = document.getElementById("bnMapCard");
+  var viewport = document.getElementById("bnViewport");
+  var stage = document.getElementById("bnStage");
+  var svg = document.getElementById("bnSvg");
+  var tooltip = document.getElementById("bnTooltip");
+  var zoomBadge = document.getElementById("bnZoomBadge");
+
+  var scale = 1;
+  var fitScale = 1;
+  var tx = 0;
+  var ty = 0;
+
+  var svgNS = "http://www.w3.org/2000/svg";
+  var polyEls = {};
+  var labelEls = {};
+
+  function buildSvgOverlays() {
+    svg.innerHTML = "";
+    PLOTS.forEach(function (p) {
+      if (!p.polygon || p.polygon.length < 3) return;
+      var poly = document.createElementNS(svgNS, "polygon");
+      poly.setAttribute("points", p.polygon.map(function (pt) { return pt[0] + "," + pt[1]; }).join(" "));
+      poly.setAttribute("class", "bn-plot-poly");
+      poly.setAttribute("fill", p.color);
+      poly.setAttribute("stroke", p.color);
+      poly.setAttribute("stroke-width", "2");
+      poly.setAttribute("fill-opacity", "0.45");
+      poly.addEventListener("mouseenter", function (e) { showTooltip(e, p); });
+      poly.addEventListener("mousemove", function (e) { moveTooltip(e); });
+      poly.addEventListener("mouseleave", hideTooltip);
+      poly.addEventListener("click", function (e) {
+        if (wasDragging) return;
+        e.stopPropagation();
+        selectPlot(p.id, false);
+      });
+      svg.appendChild(poly);
+      polyEls[p.id] = poly;
+
+      if (p.center) {
+        var txt = document.createElementNS(svgNS, "text");
+        txt.setAttribute("x", p.center[0]);
+        txt.setAttribute("y", p.center[1]);
+        txt.setAttribute("class", "bn-plot-label");
+        txt.textContent = p.plot_no;
+        svg.appendChild(txt);
+        labelEls[p.id] = txt;
+      }
+    });
+  }
+
+  function showTooltip(e, p) {
+    tooltip.textContent = "Plot " + p.plot_no + " — " + p.possession_holder + " (" + (p.area_text || (p.area_decimals + " dec")) + ")";
+    tooltip.style.display = "block";
+    moveTooltip(e);
+  }
+  function moveTooltip(e) {
+    var rect = viewport.getBoundingClientRect();
+    tooltip.style.left = Math.min(rect.width - 220, Math.max(8, e.clientX - rect.left + 12)) + "px";
+    tooltip.style.top = Math.max(8, e.clientY - rect.top - 28) + "px";
+  }
+  function hideTooltip() {
+    tooltip.style.display = "none";
+  }
+
+  function applyTransform() {
+    stage.style.transform = "translate(" + tx + "px, " + ty + "px) scale(" + scale + ")";
+    var pct = Math.round((scale / (fitScale || 1)) * 100);
+    zoomBadge.textContent = pct + "%";
+  }
+
+  function clampScale(s) {
+    var minS = Math.max(0.08, fitScale * 0.65);
+    var maxS = Math.max(6.0, fitScale * 14);
+    return Math.min(maxS, Math.max(minS, s));
+  }
+
+  window.fitToViewport = function () {
+    var vw = viewport.clientWidth || 800;
+    var vh = viewport.clientHeight || 600;
+    fitScale = Math.min(vw / MAP_W, vh / MAP_H) * 0.96;
+    scale = fitScale;
+    tx = (vw - MAP_W * scale) / 2;
+    ty = (vh - MAP_H * scale) / 2;
+    applyTransform();
+  };
+
+  window.zoomBy = function (factor, clientX, clientY) {
+    var rect = viewport.getBoundingClientRect();
+    var cx = clientX !== undefined ? clientX - rect.left : rect.width / 2;
+    var cy = clientY !== undefined ? clientY - rect.top : rect.height / 2;
+    var newScale = clampScale(scale * factor);
+    var ratio = newScale / scale;
+    tx = cx - (cx - tx) * ratio;
+    ty = cy - (cy - ty) * ratio;
+    scale = newScale;
+    applyTransform();
+  };
+
+  function zoomToBounds(plotsSubset, maxBoost) {
+    var pts = [];
+    plotsSubset.forEach(function (p) {
+      if (p.polygon) {
+        p.polygon.forEach(function (pt) { pts.push(pt); });
+      } else if (p.center) {
+        pts.push(p.center);
+      }
+    });
+    if (!pts.length) {
+      fitToViewport();
+      return;
+    }
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    pts.forEach(function (pt) {
+      if (pt[0] < minX) minX = pt[0];
+      if (pt[1] < minY) minY = pt[1];
+      if (pt[0] > maxX) maxX = pt[0];
+      if (pt[1] > maxY) maxY = pt[1];
+    });
+    var pad = 65;
+    minX = Math.max(0, minX - pad);
+    minY = Math.max(0, minY - pad);
+    maxX = Math.min(MAP_W, maxX + pad);
+    maxY = Math.min(MAP_H, maxY + pad);
+
+    var vw = viewport.clientWidth || 800;
+    var vh = viewport.clientHeight || 600;
+    var boxW = Math.max(40, maxX - minX);
+    var boxH = Math.max(40, maxY - minY);
+    var targetScale = Math.min(vw / boxW, vh / boxH) * 0.85;
+    if (maxBoost) targetScale = Math.min(targetScale, maxBoost);
+    scale = clampScale(targetScale);
+    var cx = (minX + maxX) / 2;
+    var cy = (minY + maxY) / 2;
+    tx = vw / 2 - cx * scale;
+    ty = vh / 2 - cy * scale;
+    applyTransform();
+  }
+
+  window.zoomToCurrentOwner = function () {
+    var subset = activeHolder
+      ? PLOTS.filter(function (p) { return p.possession_holder.toLowerCase() === activeHolder.toLowerCase(); })
+      : PLOTS;
+    if (!activeHolder) {
+      fitToViewport();
+    } else {
+      zoomToBounds(subset, 2.5);
+    }
+  };
+
+  window.zoomSelectedPlot = function () {
+    var p = PLOTS.find(function (item) { return item.id === selectedPlotId; });
+    if (p) zoomToBounds([p], 3.2);
+  };
+
+  window.toggleLabels = function () {
+    var show = document.getElementById("bnToggleLabels").checked;
+    Object.keys(labelEls).forEach(function (id) {
+      var p = PLOTS.find(function (item) { return String(item.id) === String(id); });
+      var ownerMatch = !activeHolder || (p && p.possession_holder.toLowerCase() === activeHolder.toLowerCase());
+      labelEls[id].style.display = (show && ownerMatch) ? "" : "none";
+    });
+  };
+
+  window.updatePlotStyles = function () {
+    var showColors = document.getElementById("bnToggleColors").checked;
+    var showLabels = document.getElementById("bnToggleLabels").checked;
+    PLOTS.forEach(function (p) {
+      var poly = polyEls[p.id];
+      var lbl = labelEls[p.id];
+      var isOwnerMatch = !activeHolder || p.possession_holder.toLowerCase() === activeHolder.toLowerCase();
+      var isSelected = p.id === selectedPlotId;
+      if (poly) {
+        if (!showColors) {
+          poly.setAttribute("fill-opacity", isSelected ? "0.45" : "0.02");
+          poly.setAttribute("stroke-opacity", isSelected ? "1" : "0.25");
+        } else if (isOwnerMatch) {
+          poly.setAttribute("fill-opacity", isSelected ? "0.75" : "0.48");
+          poly.setAttribute("stroke-opacity", "1");
+          poly.setAttribute("stroke-width", isSelected ? "5" : "2.5");
+        } else {
+          poly.setAttribute("fill-opacity", "0.08");
+          poly.setAttribute("stroke-opacity", "0.28");
+          poly.setAttribute("stroke-width", "1");
+        }
+        poly.classList.toggle("selected", isSelected);
+      }
+      if (lbl) {
+        lbl.style.display = (showLabels && isOwnerMatch) ? "" : "none";
+      }
+    });
+  };
+
+  window.selectOwner = function (holder) {
+    activeHolder = holder || "";
+    document.querySelectorAll(".bn-owner-btn").forEach(function (btn) {
+      var bh = btn.getAttribute("data-holder") || "";
+      btn.classList.toggle("active", bh.toLowerCase() === activeHolder.toLowerCase());
+    });
+    updatePlotStyles();
+    renderPlotList();
+    zoomToCurrentOwner();
+  };
+
+  function showPlotInfo(p) {
+    var card = document.getElementById("bnPlotInfoCard");
+    var title = document.getElementById("infoPlotTitle");
+    var badge = document.getElementById("infoOwnerBadge");
+    var meta = document.getElementById("infoPlotMeta");
+    title.textContent = "Plot " + p.plot_no;
+    badge.textContent = p.possession_holder;
+    badge.style.backgroundColor = p.color;
+    badge.style.color = "#fff";
+
+    var lines = [];
+    if (p.land_name) lines.push("<div><strong>Land Name:</strong> " + escapeHtml(p.land_name) + "</div>");
+    if (p.land_class) lines.push("<div><strong>Class:</strong> " + escapeHtml(p.land_class) + "</div>");
+    lines.push("<div><strong>Area:</strong> " + escapeHtml(p.area_text || "-") + " (" + (p.area_decimals / 100).toFixed(2) + " acres)</div>");
+    if (p.boundaries) lines.push("<div><strong>Boundaries:</strong> " + escapeHtml(p.boundaries) + "</div>");
+    if (p.notes) lines.push("<div><strong>Notes:</strong> " + escapeHtml(p.notes) + "</div>");
+    if (p.page_no) lines.push("<div><strong>Khatian Page:</strong> " + p.page_no + "</div>");
+    if (p.possession_person_url) {
+      lines.push('<div class="mt-1"><a href="' + p.possession_person_url + '" class="btn btn-xs btn-outline-primary">Open ' + escapeHtml(p.possession_holder) + ' Profile</a></div>');
+    }
+    meta.innerHTML = lines.join("");
+    card.style.display = "block";
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  window.selectPlot = function (plotId, shouldZoom) {
+    selectedPlotId = plotId;
+    var p = PLOTS.find(function (item) { return item.id === plotId; });
+    if (!p) return;
+    showPlotInfo(p);
+    updatePlotStyles();
+    renderPlotList();
+    if (shouldZoom) zoomToBounds([p], 3.2);
+  };
+
+  window.renderPlotList = function () {
+    var q = (document.getElementById("bnPlotSearch").value || "").trim().toLowerCase();
+    var container = document.getElementById("bnPlotList");
+    var filtered = PLOTS.filter(function (p) {
+      if (activeHolder && p.possession_holder.toLowerCase() !== activeHolder.toLowerCase()) return false;
+      if (!q) return true;
+      return (
+        String(p.plot_no).toLowerCase().indexOf(q) !== -1 ||
+        String(p.land_name).toLowerCase().indexOf(q) !== -1 ||
+        String(p.land_class).toLowerCase().indexOf(q) !== -1 ||
+        String(p.possession_holder).toLowerCase().indexOf(q) !== -1
+      );
+    });
+    if (!filtered.length) {
+      container.innerHTML = '<div class="p-3 text-center text-muted small">No matching plots.</div>';
+      return;
+    }
+    container.innerHTML = filtered.map(function (p) {
+      var cls = "bn-plot-row" + (p.id === selectedPlotId ? " active" : "");
+      return (
+        '<div class="' + cls + '" data-pid="' + p.id + '">' +
+          '<div class="text-truncate">' +
+            '<span class="bn-swatch" style="background:' + p.color + ';"></span>' +
+            '<strong>Plot ' + escapeHtml(p.plot_no) + '</strong> ' +
+            '<span class="text-muted">' + escapeHtml(p.land_name || "") + '</span>' +
+          '</div>' +
+          '<span class="badge bg-light text-dark border">' + escapeHtml(p.area_text || "-") + '</span>' +
+        '</div>'
+      );
+    }).join("");
+    container.querySelectorAll(".bn-plot-row").forEach(function (row) {
+      row.addEventListener("click", function () {
+        selectPlot(Number(row.getAttribute("data-pid")), true);
+      });
+    });
+  };
+
+  window.toggleFullscreen = function () {
+    mapCard.classList.toggle("fullscreen");
+    setTimeout(fitToViewport, 60);
+  };
+
+  // Pointer pan & wheel zoom + pinch-to-zoom
+  var isPointerDown = false;
+  var wasDragging = false;
+  var startX = 0, startY = 0, startTx = 0, startTy = 0;
+
+  viewport.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    var factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+    zoomBy(factor, e.clientX, e.clientY);
+  }, { passive: false });
+
+  viewport.addEventListener("pointerdown", function (e) {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    isPointerDown = true;
+    wasDragging = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    startTx = tx;
+    startTy = ty;
+    viewport.classList.add("dragging");
+  });
+
+  window.addEventListener("pointermove", function (e) {
+    if (!isPointerDown) return;
+    var dx = e.clientX - startX;
+    var dy = e.clientY - startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      wasDragging = true;
+    }
+    tx = startTx + dx;
+    ty = startTy + dy;
+    applyTransform();
+  });
+
+  window.addEventListener("pointerup", function () {
+    isPointerDown = false;
+    viewport.classList.remove("dragging");
+    setTimeout(function () { wasDragging = false; }, 20);
+  });
+
+  // Two-finger touch pinch zoom
+  var pinchDist = 0;
+  viewport.addEventListener("touchstart", function (e) {
+    if (e.touches.length === 2) {
+      isPointerDown = false;
+      var dx = e.touches[0].clientX - e.touches[1].clientX;
+      var dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchDist = Math.hypot(dx, dy);
+    }
+  }, { passive: true });
+
+  viewport.addEventListener("touchmove", function (e) {
+    if (e.touches.length === 2 && pinchDist > 0) {
+      e.preventDefault();
+      var dx = e.touches[0].clientX - e.touches[1].clientX;
+      var dy = e.touches[0].clientY - e.touches[1].clientY;
+      var newDist = Math.hypot(dx, dy);
+      var midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+      var midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      zoomBy(newDist / pinchDist, midX, midY);
+      pinchDist = newDist;
+    }
+  }, { passive: false });
+
+  viewport.addEventListener("touchend", function (e) {
+    if (e.touches.length < 2) pinchDist = 0;
+  });
+
+  window.addEventListener("resize", fitToViewport);
+
+  buildSvgOverlays();
+  fitToViewport();
+  selectOwner(activeHolder);
+  if (initialPlotNo) {
+    var target = PLOTS.find(function (p) { return String(p.plot_no) === String(initialPlotNo); });
+    if (target) selectPlot(target.id, true);
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}
