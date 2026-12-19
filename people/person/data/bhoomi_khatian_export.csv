@@ -1,0 +1,72 @@
+﻿row_no,page_no,khesra_devanagari,khesra_no,seed_plot_no_before_fix,land_name,land_class,area_text,area_decimals,kiyari_count,possession_holder,boundaries,notes,verification_status,verification_note
+1,2,४३,43,43,पथलगड़ी (Pathalgadi),बाड़ी दोयम (Bari Doyam),0-27,27,,Sufal Hasda,N: कुमार कहार वो० | S: टीरू सोरेन,,verified_by_handwriting_and_map,"Area corrected 0-26 -> 0-27 (०-२७, +1 dec) per locked ७=7 rule (6-like loop) and user confirmation; map estimate ~28.1 dec."
+2,2,४४,44,44,पथलगड़ी (Pathalgadi),धानी सेम (Dhani Sem),0-06,6,,Akal Hasda,N: लोधो हास्दा | S: टीरू सोरेन,,ok,
+3,2,४५,45,45,पोखरनाला (Pokharnala),धानी सेम (Dhani Sem),0-06,6,,Lodho Hasda,N: कुमार कहार | S: अकल हास्दा,,ok,
+4,2,४७,47,46,पोखरनाला (Pokharnala),धानी सेम (Dhani Sem),0-06,6,,Rupo Hasda,N: कुमार कहार वो० | S: सुफल हास्दा,,verified_by_handwriting_and_map,Corrected from seed 46 -> 47 (४७). On BhuNaksha map plot 46 is a large Kumar Kahar plot; 47 matches 0-06 and neighbors 46 (N) / 50 (S).
+5,2,४८,48,47,पोखरनाला (Pokharnala),धानी सेम (Dhani Sem),0-06,6,,Akal Hasda,N: कुमार कहार वो० | S: लोधो हास्दा,,verified_by_handwriting_and_map,Corrected from seed 47 -> 48 (४८). Matches shallow-trough ८ stroke and map neighbors 46 (N) / 49 (S).
+6,2,४९,49,48,पोखरनाला (Pokharnala),धानी सेम (Dhani Sem),0-08,8,,Lodho Hasda,N: अकल हास्दा | S: टीरू सोरेन,,verified_by_handwriting_and_map,Corrected from seed 48 -> 49 (४९). Matches locked ९ stroke and map neighbors 48 (N) / Tiru Soren (S).
+7,2,५०,50,50,पोखरनाला (Pokharnala),धानी सेम (Dhani Sem),0-07,7,,Sufal Hasda,N: रुपु हास्दा | S: टीरू सोरेन,,verified_by_handwriting_and_summary,"Area corrected 0-06 -> 0-07 (०-०७, +1 dec) per locked ७=7 rule (6-like loop, distinct from Devanagari ६ in rows 44/45/47/48). Brings Dhani Sem to exact 3.82."
+8,2,८९,89,79,घरबाड़ी (Gharbari),बाड़ी औवल (Bari Awwal),0-16,16,,Lodho Hasda,N: सुफल हास्दा | S: रास्ता,कटहल 1 (दः लोधो हास्दा),verified_by_handwriting_and_map,Corrected from seed 79 -> 89 (८९). Matches ८ + locked ९ stroke and map south boundary (रास्ता).
+9,3,९०,90,80,घरबाड़ी (Gharbari),बाड़ी औवल (Bari Awwal),0-14,14,,Akal Hasda,N: सुफल हास्दा | S: रास्ता,कटहल 1 (दः अकल हास्दा),verified_by_handwriting_and_map,Corrected from seed 80 -> 90 (९०) per locked ९ pattern and BhuNaksha map.
+10,3,९१,91,81,घरबाड़ी (Gharbari),बाड़ी औवल (Bari Awwal),0-19,19,,Rupo Hasda,N: सुफल हास्दा | S: रास्ता,बैर 1 (दः रुपु हास्दा),verified_by_handwriting_and_map,Corrected from seed 81 -> 91 (९१) per locked ९ pattern and BhuNaksha map.
+11,3,९२,92,82,घरबाड़ी (Gharbari),बाड़ी औवल (Bari Awwal),0-34,34,,Sufal Hasda,N: रुपु हास्दा | S: रास्ता,"महुआ 1, ईमली 1 (दः सुफल हास्दा)",verified_by_handwriting_and_map,Corrected from seed 82 -> 92 (९२) per locked ९ pattern and BhuNaksha map (large parcel).
+12,3,९३,93,83,घरबाड़ी (Gharbari),बाड़ी औवल (Bari Awwal),0-19,19,,Rupo Hasda,N: अकल हास्दा | S: सुफल हास्दा,,verified_by_handwriting_and_map,Plot 83 -> 93 (९३) and area 0-16 -> 0-19 (०-१९) per locked ९=9 rule.
+13,3,९४,94,84,घरबाड़ी (Gharbari),बाड़ी औवल (Bari Awwal),0-21,21,,Akal Hasda,N: लोधो हास्दा | S: रुपु हास्दा,,verified_by_handwriting_and_map,Corrected from seed 84 -> 94 (९४) per locked ९ pattern and BhuNaksha map.
+14,3,९५,95,85,घरबाड़ी (Gharbari),बाड़ी दोयम (Bari Doyam),0-19,19,,Lodho Hasda,N: सुफल हास्दा | S: अकल हास्दा,,verified_by_handwriting_and_map,Plot 85 -> 95 (९५) and area 0-16 -> 0-19 (०-१९) per locked ९=9 rule.
+15,3,९६,96,86,सड़कधार (Sadakdhar),धानी सेम (Dhani Sem),0-04,4,,Lodho Hasda,N: रास्ता | S: नीज,,verified_by_handwriting_and_map,Corrected from seed 86 -> 96 (९६) per locked ९ pattern and map road boundary (N: रास्ता).
+16,4,९७,97,87,सड़कधार (Sadakdhar),धानी सेम (Dhani Sem),0-05,5,,Akal Hasda,N: रास्ता | S: लोधो हास्दा,,verified_by_handwriting_and_map,Corrected from seed 87 -> 97 (९७) per locked ९ + ७ patterns and map road boundary (N: रास्ता).
+17,4,९८,98,88,सड़कधार (Sadakdhar),बाड़ी दोयम (Bari Doyam),0-03,3,,Rupo Hasda,N: रास्ता | S: सुफल हास्दा,,verified_by_handwriting_and_map,Corrected from seed 88 -> 98 (९८) per locked ९ + ८ patterns and map road boundary (N: रास्ता).
+18,4,९९,99,89,सड़कधार (Sadakdhar),बाड़ी दोयम (Bari Doyam),0-03,3,,Sufal Hasda,N: रुपु हास्दा | S: लोधो हास्दा,,verified_by_handwriting_and_map,Corrected from seed 89 -> 99 (९९) per locked ९ pattern (not 89 or 86). Directly south of 97/98 on map.
+19,4,१५४,154,154,सड़कधार (Sadakdhar),बाड़ी दोयम (Bari Doyam),0-27,27,,Akal Hasda,N: रुपु हास्दा | S: रास्ता,,verified_by_handwriting_and_map,"Area corrected 0-26 -> 0-27 (०-२७, +1 dec) per locked ७=7 rule (6-like loop) and user confirmation; map estimate ~28.2 dec."
+20,4,१५५,155,155,सड़कधार (Sadakdhar),धानी सेम (Dhani Sem),0-05-2,5,2,Akal Hasda,N: रुपु हास्दा | S: नीज,2 कियारी,ok,
+21,4,१६३,163,163,जोरधार (Jordhar),बाड़ी दोयम (Bari Doyam),0-25,25,,Sufal Hasda,N: खेपा सोरेन | S: गेड़ा हास्दा वो०,,ok,
+22,4,१६४,164,164,जोरधार (Jordhar),धानी सेम (Dhani Sem),0-19,19,,Akal Hasda,N: सुफल हास्दा | S: रुपु हास्दा,,verified_by_handwriting_and_map,Area 0-16 -> 0-19 (०-१९) per locked ९=9 rule; confirmed by BhuNaksha polygon estimate (~19.8 dec).
+23,4,१६५,165,165,जोरधार (Jordhar),धानी सेम (Dhani Sem),0-04,4,,Rupo Hasda,N: नीज | S: नीज,,ok,
+24,4,१६६,166,166,जोरधार (Jordhar),बाड़ी दोयम (Bari Doyam),0-38,38,,Rupo Hasda,N: अकल हास्दा | S: अकल हास्दा,,ok,
+25,4,१६७,167,168,जोरधार (Jordhar),बाड़ी दोयम (Bari Doyam),0-08,8,,Akal Hasda,N: सुफल हास्दा | S: रुपु हास्दा,,verified_by_handwriting_and_map,Corrected from 168 -> 167 (१६७) per locked ७=7 rule and user confirmation; matches BhuNaksha strip between 163/164/166. Area corrected 0-06 -> 0-08 (०-०८).
+26,5,२६२,262,262,बगदहा (Bagdaha),धानी सेम (Dhani Sem),0-08,8,,Rupo Hasda,N: लीटाई सोरेन | S: अकल हास्दा,,ok,
+27,5,२६७,267,266,बगदहा (Bagdaha),धानी सेम (Dhani Sem),0-05,5,,Akal Hasda,N: रुपु हास्दा | S: लोधो हास्दा,,verified_by_handwriting_and_map,Corrected from 266 -> 267 (२६७) per locked ७=7 rule (round 6-like loop). Verified on BhuNaksha map: 267 sits directly between 262 (N) and 268 (S).
+28,5,२६८,268,268,बगदहा (Bagdaha),धानी सेम (Dhani Sem),0-04,4,,Lodho Hasda,N: अकल हास्दा | S: सुफल हास्दा,,ok,
+29,5,२९३,293,263,बगदहा (Bagdaha),धानी सेम (Dhani Sem),0-05,5,,Akal Hasda,N: सुफल हास्दा | S: हरमा सोरेन वो०,,verified_by_handwriting_and_map,Corrected from seed 263 -> 293 (२९३) per locked ९ pattern and BhuNaksha map (small plot next to 294).
+30,5,२९४,294,264,बगदहा (Bagdaha),धानी सेम (Dhani Sem),0-54-4,54,4,Sufal Hasda,N: लोधो हास्दा | S: लेदा सोरेन,4 कियारी,verified_by_handwriting_and_map,"Plot 264 -> 294 (२९४) per locked ९=9 rule. Area corrected 0-24-4 -> 0-54-4 (०-५४-४, +30 dec); confirmed by handwritten ५ stroke and BhuNaksha map size (~1.5x plot 332)."
+31,5,२९५,295,265,बगदहा (Bagdaha),धानी सेम (Dhani Sem),0-06-2,6,2,Ijmal (Joint),N: लेदा सोरेन वो० | S: लेदा सोरेन वो०,2 कियारी,verified_by_handwriting_and_map,Corrected from seed 265 -> 295 (२९५) per locked ९ pattern and BhuNaksha map (strip between 294 and 332).
+32,5,३३२,332,332,बगदहा (Bagdaha),धानी औवल (Dhani Awwal),0-36,36,,Ijmal (Joint),N: मुनु सोरेन वो० | S: हरमा सोरेन वो०,,ok,
+33,6,३२२,322,322,बगदहा (Bagdaha),बाड़ी दोयम (Bari Doyam),0-01,1,,Sufal Hasda,N: नीज | S: हरमा सोरेन वो०,,ok,
+34,6,३४३,343,343,आहरखुटू (Aharkhutu),बाड़ी दोयम (Bari Doyam),0-47,47,,Sufal Hasda,N: सीः मगडीहा | S: नीज,,verified_by_handwriting_and_summary,"Area corrected 0-46 -> 0-47 (०-४७, +1 dec) per locked ७=7 rule (6-like loop)."
+35,6,३५४,354,354,आहरखुटू (Aharkhutu),बाड़ी दोयम (Bari Doyam),0-10,10,,Akal Hasda,N: साधुशरण राय | S: धुमा सोरेन,,ok,
+36,6,३५५,355,355,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-22,22,,Sufal Hasda,N: साधुशरण राय | S: धुमा सोरेन,,ok,
+37,6,३५६,356,356,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-20,20,,Rupo Hasda,N: साधुशरण राय | S: धुमा सोरेन,,ok,
+38,6,३५७,357,358,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-19,19,,Lodho Hasda,N: साधुशरण राय | S: धुमा सोरेन,,verified_by_handwriting_and_map,Corrected from 358 -> 357 (३५७) per locked ७=7 rule. Verified on BhuNaksha map: 354-357 form a straight row bordering plot 351 (N) and 366 (S); 358 does not border 366.
+39,6,३६०,360,360,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-22,22,,Akal Hasda,N: हरमा सोरेन वो० | S: सुफल हास्दा,,ok,
+40,6,३६४,364,364,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-11,11,,Akal Hasda,N: धुमा सोरेन | S: खेपा सोरेन,,ok,
+41,6,३६५,365,365,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-17,17,,Sufal Hasda,N: लेदा सोरेन वो० | S: लेदा सोरेन वो०,,verified_by_handwriting_and_summary,"Area corrected 0-16 -> 0-17 (०-१७, +1 dec) per locked ७=7 rule (6-like loop)."
+42,7,३७०,370,370,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-14,14,,Rupo Hasda,N: धुमा सोरेन | S: लिटाई सोरेन वो०,,ok,
+43,7,३७१,371,371,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-20,20,,Lodho Hasda,N: धुमा सोरेन | S: धुमा सोरेन,,ok,
+44,7,३७५,375,375,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-21,21,,Sufal Hasda,N: धुरकु बासकी वो० | S: कन्दना हेमरम वो०,,ok,
+45,7,३७६,376,376,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-12,12,,Akal Hasda,N: धुरकु बासकी वो० | S: कन्दना हेमरम वो०,,ok,
+46,7,३७७,377,377,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-34,34,,Rupo Hasda,N: धुरकु बासकी वो० | S: कन्दना हेमरम वो०,,ok,
+47,7,३७८,378,378,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-24,24,,Sufal Hasda,N: अकल हास्दा | S: रुपु हास्दा,,ok,
+48,7,३७९,379,379,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-25,25,,Lodho Hasda,N: रुपु हास्दा | S: धुमा सोरेन,,ok,
+49,8,४५५,455,455,गलीमुरा (Galimura),धानी सेम (Dhani Sem),0-76-2,76,2,Ijmal (Joint),N: बाबुलाल सोरेन वो० | S: हरमा सोरेन वो०,2 कियारी,verified_by_handwriting_and_map,"Area corrected 0-66-2 -> 0-76-2 (०-७६-२, +10 dec) per locked ७=7 rule; confirmed by BhuNaksha polygon estimate (~81.5 dec)."
+50,8,४५६,456,456,गलीमुरा (Galimura),धानी सेम (Dhani Sem),0-10,10,,Lodho Hasda,N: दुरकु बासकी वो० | S: नीज ईजमाल,,ok,
+51,8,४५७,457,457,गलीमुरा (Galimura),धानी सेम (Dhani Sem),0-22,22,,Rupo Hasda,N: दुरकु बासकी वो० | S: नीज ईजमाल,,ok,
+52,8,४५८,458,458,गलीमुरा (Galimura),धानी सेम (Dhani Sem),0-23,23,,Sufal Hasda,N: दुरकु बासकी वो० | S: रसीका सोरेन,,ok,
+53,8,४६७,467,466,गलीमुरा (Galimura),धानी दोयम (Dhani Doyam),0-49,49,,Ijmal (Joint),N: दुरकु बासकी वो० | S: लीटाई सोरेन वो०,ईजमाल आम,verified_by_handwriting_and_map,"Corrected plot from 466 -> 467 (४६७) per locked ७=7 rule; area remains 0-49 (०-४९) per locked ९=9 rule, matching Page 1 धानी दोयम summary (0-49). Verified on BhuNaksha map: 467 is the large parcel directly south of 466."
+54,8,४६८,468,468,गलीमुरा (Galimura),धानी सेम (Dhani Sem),0-10,10,,Lodho Hasda,N: दुरकु बासकी वो० | S: अकल हास्दा वो०,Written लोधो सोरेन in slip,ok,
+55,8,४६९,469,469,गलीमुरा (Galimura),बाड़ी दोयम (Bari Doyam),0-05,5,,Akal Hasda,N: नीज | S: नीज,,ok,
+56,8,४७०,470,470,गलीमुरा (Galimura),धानी सेम (Dhani Sem),0-15-3,15,3,Akal Hasda,N: महादेवो मुर्मू | S: सुफल हास्दा,3 कियारी,ok,
+57,8,४८०,480,480,जंगलधार (Jangaldhar),धानी सेम (Dhani Sem),0-04,4,,Akal Hasda,N: नाला | S: सुफल हास्दा,,ok,
+58,9,४८१,481,481,जंगलधार (Jangaldhar),धानी सेम (Dhani Sem),0-04,4,,Sufal Hasda,N: अकल हास्दा | S: लोधो हास्दा,,ok,
+59,9,४८२,482,482,जंगलधार (Jangaldhar),धानी सेम (Dhani Sem),0-05,5,,Lodho Hasda,N: सुफल हास्दा | S: रुपु हास्दा,,ok,
+60,9,४८३,483,483,जंगलधार (Jangaldhar),धानी सेम (Dhani Sem),0-05,5,,Rupo Hasda,N: लोधो हास्दा | S: जीतू सोरेन,,ok,
+61,9,४९६,496,486,जंगलधार (Jangaldhar),बाड़ी दोयम (Bari Doyam),0-04,4,,Rupo Hasda,N: नाला | S: नीज,,verified_by_handwriting_and_map,Corrected from seed 486 -> 496 (४९६) per locked ९ pattern and BhuNaksha map (0-04 along नाला).
+62,9,४९७,497,487,जंगलधार (Jangaldhar),धानी सेम (Dhani Sem),0-16-2,16,2,Rupo Hasda,N: नीज | S: लोधो हास्दा,2 कियारी,verified_by_handwriting_and_map,Corrected from seed 487 -> 497 (४९७) per locked ९ pattern and BhuNaksha map (0-16-2 next to 496).
+63,9,५०१,501,501,सुमारी (Sumari),धानी सेम (Dhani Sem),0-11,11,,Sufal Hasda,N: रुपु हास्दा | S: अकल हास्दा,,ok,
+64,9,५०२,502,502,सुमारी (Sumari),धानी सेम (Dhani Sem),0-11-2,11,2,Lodho Hasda,N: रुपु हास्दा | S: धुमा सोरेन,2 कियारी,ok,
+65,10,५०७,507,506,सुमारी (Sumari),धानी सेम (Dhani Sem),0-12,12,,Akal Hasda,N: सुफल हास्दा | S: मंगल टुडू,,verified_by_handwriting_and_map,Corrected from 506 -> 507 (५०७) per locked ७=7 rule. Verified on BhuNaksha map: 507 is the ~0-12 parcel next to 501 (506 is much larger).
+66,10,३४४,344,344,आहरपींड़ (Aharpind),बाड़ी दोयम (Bari Doyam),0-34,34,,Ijmal (Joint),N: नीज | S: नाला,,ok,
+67,10,४४५,445,445,जंगल साल / बीड़,बीड़ (Other / Beed),0-60,60,,Ijmal (Joint),N: सुफल हास्दा | S: जंगल साल,खजूर (दः नीज रैयत ईजमाल),ok,
+68,10,३५२,352,352,आहरखुटू / कुईटांड,बाड़ी दोयम (Bari Doyam),0-12,12,,Sufal Hasda,N: लीटाई सोरेन वो० | S: अकल हास्दा,,ok,
+69,10,३८४,384,384,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-06,6,,Sufal Hasda,N: दुरकु बासकी वो० | S: जंगल साल,,ok,
+70,10,३५३,353,353,आहरखुटू (Aharkhutu),बाड़ी दोयम (Bari Doyam),0-22,22,,Akal Hasda,N: सुफल हास्दा | S: जंगल साल,,ok,
+71,10,३६७,367,368,कुईटांड (Kuitand),बाड़ी दोयम (Bari Doyam),0-13,13,,Rupo Hasda,N: जंगल साल | S: लीटाई सोरेन,,verified_by_handwriting_and_map,"Plot 368 -> 367 (३६७) per locked ७=7 rule. Area corrected 0-12 -> 0-13 (०-१३, Devanagari ३ with bottom loop)."
