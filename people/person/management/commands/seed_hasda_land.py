@@ -160,9 +160,19 @@ class Command(BaseCommand):
 
         return id_to_record
 
+    LEGACY_MISREAD_BHALBINDA_PLOTS = frozenset({
+        '46', '79', '80', '81', '82', '83', '84', '85', '86', '87', '88',
+        '168', '263', '264', '265', '266', '358', '368', '466', '486', '487', '506',
+    })
+
     def _sync_plots(self, id_to_record, id_to_person, plots_data):
         created = 0
         updated = 0
+        seeded_plot_nos = {row['plot_no'] for row in plots_data}
+        stale_to_remove = self.LEGACY_MISREAD_BHALBINDA_PLOTS - seeded_plot_nos
+        for rec in id_to_record.values():
+            if rec.doc_type == 'khatiyan' and 'bhalbinda' in (rec.mauza or '').lower() and stale_to_remove:
+                LandPlot.objects.filter(land_record=rec, plot_no__in=stale_to_remove).delete()
         for row in plots_data:
             rec = id_to_record.get(row['land_record_id'])
             if rec is None:
