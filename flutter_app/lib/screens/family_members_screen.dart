@@ -90,6 +90,8 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                 children: [
                   for (final entry in const [
                     ('', 'All'),
+                    ('living', 'Living'),
+                    ('deceased', 'Deceased'),
                     ('male', 'Male'),
                     ('female', 'Female'),
                     ('spouse', 'Spouse'),
@@ -180,13 +182,18 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                       : (m.isOwnAccount ? 'Primary Account' : ''));
                               final isMale = m.gender == 'male';
                               final isFemale = m.gender == 'female';
-                              final avatarBg = isMale
-                                  ? Colors.blue.shade100
-                                  : (isFemale ? Colors.pink.shade100 : null);
-                              final avatarFg = isMale
-                                  ? Colors.blue.shade800
-                                  : (isFemale ? Colors.pink.shade800 : null);
+                              final avatarBg = m.isDeceased
+                                  ? Colors.blueGrey.shade200
+                                  : (isMale
+                                      ? Colors.blue.shade100
+                                      : (isFemale ? Colors.pink.shade100 : null));
+                              final avatarFg = m.isDeceased
+                                  ? Colors.blueGrey.shade900
+                                  : (isMale
+                                      ? Colors.blue.shade800
+                                      : (isFemale ? Colors.pink.shade800 : null));
                               return Card(
+                                color: m.isDeceased ? Colors.blueGrey.shade50 : null,
                                 child: ListTile(
                                   leading: CircleAvatar(
                                     backgroundColor: avatarBg,
@@ -197,9 +204,26 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          roleLabel.isNotEmpty ? '$displayName ($roleLabel)' : displayName,
+                                          () {
+                                            final titled = m.isDeceased ? 'Late $displayName' : displayName;
+                                            return roleLabel.isNotEmpty ? '$titled ($roleLabel)' : titled;
+                                          }(),
                                         ),
                                       ),
+                                      if (m.bloodGroup.isNotEmpty)
+                                        Container(
+                                          margin: const EdgeInsets.only(right: 4),
+                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                          decoration: BoxDecoration(
+                                            color: Colors.red.shade50,
+                                            borderRadius: BorderRadius.circular(999),
+                                            border: Border.all(color: Colors.red.shade200),
+                                          ),
+                                          child: Text(
+                                            m.bloodGroup,
+                                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.red.shade800),
+                                          ),
+                                        ),
                                       if (isMale || isFemale)
                                         Icon(
                                           isMale ? Icons.male : Icons.female,
@@ -210,6 +234,10 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                   ),
                                   subtitle: Text(
                                     [
+                                      if (m.isDeceased)
+                                        (m.dateOfDeath != null && m.dateOfDeath!.isNotEmpty
+                                            ? 'Deceased (${m.dateOfDeath})'
+                                            : 'Deceased (Late)'),
                                       if (m.genderDisplay.isNotEmpty) m.genderDisplay,
                                       if (m.isConnected)
                                         m.canViewDocs

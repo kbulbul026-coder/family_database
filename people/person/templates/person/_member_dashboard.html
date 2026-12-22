@@ -42,14 +42,16 @@
   <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
     <div class="d-flex align-items-center gap-3">
       {% if person.image and person.image.name != 'default.jpg' %}
-        <img src="{% url 'protected-document' 'person' person.id 'image' %}" class="fd-avatar-lg {{ person.gender }}" alt="{{ person.name }}">
+        <img src="{% url 'protected-document' 'person' person.id 'image' %}" class="fd-avatar-lg {{ person.gender }}{% if person.is_deceased %} deceased{% endif %}" alt="{{ person.name }}">
       {% else %}
-        <div class="fd-avatar-lg {{ person.gender }}">
+        <div class="fd-avatar-lg {{ person.gender }}{% if person.is_deceased %} deceased{% endif %}">
           {{ person.name|default:person.django_username|slice:":1"|upper }}
         </div>
       {% endif %}
       <div>
-        <h1 class="mb-1">{{ person.name|default:person.django_username }}</h1>
+        <h1 class="mb-1">
+          {% if person.is_deceased %}<span class="text-muted fw-normal">Late</span> {% endif %}{{ person.name|default:person.django_username }}
+        </h1>
         <div class="d-flex flex-wrap gap-1 align-items-center">
           {% if person.gender == 'male' %}
             <span class="badge bg-primary">&#9794; Male</span>
@@ -60,6 +62,14 @@
           {% endif %}
           {% if person.relation %}
             <span class="badge bg-info text-dark">{{ person.get_relation_display }}</span>
+          {% endif %}
+          {% if person.blood_group %}
+            <span class="badge fd-badge-blood"><i class="fa fa-tint"></i> {{ person.blood_group }}</span>
+          {% endif %}
+          {% if person.is_deceased %}
+            <span class="badge fd-badge-deceased">
+              Late / Deceased{% if person.date_of_death %} &bull; {{ person.date_of_death }}{% endif %}
+            </span>
           {% endif %}
           {% if person.django_username %}
             <span class="badge bg-light text-dark border">@{{ person.django_username.username }}</span>
@@ -114,6 +124,29 @@
       <div class="fd-info-value">{{ person.dob|default:"N/A" }}</div>
     </div>
     <div class="fd-info-item">
+      <div class="fd-info-label">Blood Group</div>
+      <div class="fd-info-value">
+        {% if person.blood_group %}
+          <span class="badge fd-badge-blood"><i class="fa fa-tint"></i> {{ person.blood_group }}</span>
+        {% else %}
+          Not specified
+        {% endif %}
+      </div>
+    </div>
+    <div class="fd-info-item">
+      <div class="fd-info-label">Life Status</div>
+      <div class="fd-info-value">
+        {% if person.is_deceased %}
+          <span class="badge fd-badge-deceased">Deceased (Late)</span>
+          {% if person.date_of_death %}
+            <div class="small text-muted mt-1">Died: {{ person.date_of_death }}</div>
+          {% endif %}
+        {% else %}
+          <span class="text-success">Living</span>
+        {% endif %}
+      </div>
+    </div>
+    <div class="fd-info-item">
       <div class="fd-info-label">Mother's Name</div>
       <div class="fd-info-value">{{ person.mother|default:"N/A" }}</div>
     </div>
@@ -166,7 +199,7 @@
           <option value="{% url 'home' %}" {% if person.django_username_id == user.id %}selected{% endif %}>My Profile ({{ user.username }})</option>
           {% for member in managed_members %}
             <option value="{% url 'person-detail' member.id %}" {% if member.id == person.id %}selected{% endif %}>
-              {{ member.name|default:"Unnamed Member" }}{% if member.relation %} ({{ member.get_relation_display }}){% endif %}
+              {% if member.is_deceased %}Late {% endif %}{{ member.name|default:"Unnamed Member" }}{% if member.relation %} ({{ member.get_relation_display }}){% endif %}{% if member.blood_group %} [{{ member.blood_group }}]{% endif %}
             </option>
           {% endfor %}
           {% for cm in connected_members %}

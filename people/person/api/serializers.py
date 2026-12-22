@@ -78,6 +78,11 @@ class RegisterSerializer(serializers.Serializer):
         required=False,
         allow_blank=True,
     )
+    blood_group = serializers.ChoiceField(
+        choices=[('', '')] + Person.BLOOD_GROUP_CHOICES,
+        required=False,
+        allow_blank=True,
+    )
     father_name = serializers.CharField(max_length=200, required=False, allow_blank=True)
     mother_name = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
@@ -106,6 +111,9 @@ class RegisterSerializer(serializers.Serializer):
         gender = (validated_data.get('gender') or '').strip()
         if gender:
             person.gender = gender
+        blood_group = (validated_data.get('blood_group') or '').strip()
+        if blood_group:
+            person.blood_group = blood_group
         father = resolve_parent(validated_data.get('father_name'), None)
         mother = resolve_parent(validated_data.get('mother_name'), None)
         if father is not None:
@@ -122,6 +130,7 @@ class PersonSerializer(serializers.ModelSerializer):
     father_display = serializers.CharField(source='father.name', read_only=True, default='')
     mother_display = serializers.CharField(source='mother.name', read_only=True, default='')
     gender_display = serializers.CharField(source='get_gender_display', read_only=True, default='')
+    blood_group_display = serializers.CharField(source='get_blood_group_display', read_only=True, default='')
     relation_display = serializers.CharField(source='get_relation_display', read_only=True, default='')
     spouse_display = serializers.SerializerMethodField()
     is_parent = serializers.SerializerMethodField()
@@ -163,6 +172,10 @@ class PersonSerializer(serializers.ModelSerializer):
             'is_parent',
             'phone',
             'dob',
+            'blood_group',
+            'blood_group_display',
+            'is_deceased',
+            'date_of_death',
             'vaccine',
             'vaccine_display',
             'image',
@@ -270,6 +283,16 @@ class PersonSerializer(serializers.ModelSerializer):
 
     def validate_mother_person(self, value):
         return self._validate_related_person(value, 'mother')
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        dob = attrs.get('dob', getattr(self.instance, 'dob', None))
+        date_of_death = attrs.get('date_of_death', getattr(self.instance, 'date_of_death', None))
+        if date_of_death is not None:
+            attrs['is_deceased'] = True
+            if dob and date_of_death < dob:
+                raise serializers.ValidationError({'date_of_death': 'Date of death cannot be earlier than date of birth.'})
+        return attrs
 
     def _apply_parents(self, validated_data, instance=None):
         father_typed = validated_data.pop('father_name', None)

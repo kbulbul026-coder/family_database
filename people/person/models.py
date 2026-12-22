@@ -147,6 +147,17 @@ class Person(models.Model):
         ('other', 'Other'),
     ]
 
+    BLOOD_GROUP_CHOICES = [
+        ('A+', 'A+'),
+        ('A-', 'A-'),
+        ('B+', 'B+'),
+        ('B-', 'B-'),
+        ('AB+', 'AB+'),
+        ('AB-', 'AB-'),
+        ('O+', 'O+'),
+        ('O-', 'O-'),
+    ]
+
     MALE_RELATIONS = {'father', 'husband', 'son', 'brother', 'grandfather'}
     FEMALE_RELATIONS = {'mother', 'wife', 'daughter', 'sister', 'grandmother'}
 
@@ -242,6 +253,24 @@ class Person(models.Model):
     )
     phone = models.CharField(max_length=200, null=True, blank=True, verbose_name='Phone Number')
     dob = models.DateField(auto_now=False, auto_now_add=False, null=True, blank=True, verbose_name='Date of Birth')
+    blood_group = models.CharField(
+        max_length=8,
+        blank=True,
+        default='',
+        choices=BLOOD_GROUP_CHOICES,
+        verbose_name='Blood Group',
+    )
+    is_deceased = models.BooleanField(
+        default=False,
+        verbose_name='Deceased (Late / Mrit)',
+    )
+    date_of_death = models.DateField(
+        auto_now=False,
+        auto_now_add=False,
+        null=True,
+        blank=True,
+        verbose_name='Date of Death',
+    )
     vaccine = models.CharField(
         max_length=200,
         blank=True,
@@ -249,6 +278,11 @@ class Person(models.Model):
         choices=VAC,
         verbose_name='COVID-19 Vaccination',
     )
+
+    def save(self, *args, **kwargs):
+        if kwargs.get('update_fields') is None and self.date_of_death and not self.is_deceased:
+            self.is_deceased = True
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name or str(self.django_username or f'Person #{self.pk}')

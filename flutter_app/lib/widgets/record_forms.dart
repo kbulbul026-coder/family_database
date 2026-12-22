@@ -271,6 +271,18 @@ const List<ChoiceOption> _defaultGenderOptions = [
   ChoiceOption(value: 'other', label: 'Other'),
 ];
 
+const List<ChoiceOption> _defaultBloodGroupOptions = [
+  ChoiceOption(value: '', label: 'Not specified'),
+  ChoiceOption(value: 'A+', label: 'A+'),
+  ChoiceOption(value: 'A-', label: 'A-'),
+  ChoiceOption(value: 'B+', label: 'B+'),
+  ChoiceOption(value: 'B-', label: 'B-'),
+  ChoiceOption(value: 'AB+', label: 'AB+'),
+  ChoiceOption(value: 'AB-', label: 'AB-'),
+  ChoiceOption(value: 'O+', label: 'O+'),
+  ChoiceOption(value: 'O-', label: 'O-'),
+];
+
 String _inferGenderFromRelation(String relation) {
   switch (relation.trim().toLowerCase()) {
     case 'father':
@@ -302,9 +314,12 @@ Future<bool> showPersonFormSheet(
   final nameCtrl = TextEditingController(text: existing?.name ?? '');
   final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
   final dobCtrl = TextEditingController(text: existing?.dob ?? '');
+  final dodCtrl = TextEditingController(text: existing?.dateOfDeath ?? '');
   final fatherCtrl = TextEditingController(text: existing?.fatherDisplay ?? '');
   final motherCtrl = TextEditingController(text: existing?.motherDisplay ?? '');
   var vaccine = existing?.vaccine.isNotEmpty == true ? existing!.vaccine : 'unknown';
+  var bloodGroup = existing?.bloodGroup ?? '';
+  var isDeceased = existing?.isDeceased ?? false;
   var relation = (existing?.relation.isNotEmpty == true)
       ? existing!.relation
       : (initialRelation ?? (isOwnProfile ? 'self' : ''));
@@ -315,6 +330,9 @@ Future<bool> showPersonFormSheet(
   final genderOptions = choices.genderChoices.isNotEmpty
       ? [const ChoiceOption(value: '', label: 'Not specified'), ...choices.genderChoices]
       : _defaultGenderOptions;
+  final bloodGroupOptions = choices.bloodGroupChoices.isNotEmpty
+      ? [const ChoiceOption(value: '', label: 'Not specified'), ...choices.bloodGroupChoices]
+      : _defaultBloodGroupOptions;
   final relationOptions = choices.relationChoices.isNotEmpty
       ? [const ChoiceOption(value: '', label: 'Not specified'), ...choices.relationChoices]
       : _defaultRelationOptions;
@@ -466,6 +484,60 @@ Future<bool> showPersonFormSheet(
               const SizedBox(height: 10),
               _dateField(ctx, 'Date of Birth (YYYY-MM-DD)', dobCtrl),
               const SizedBox(height: 10),
+              _dropdownField(
+                label: 'Blood Group (optional)',
+                value: bloodGroup,
+                options: bloodGroupOptions,
+                onChanged: (v) => setState(() => bloodGroup = v ?? ''),
+              ),
+              const SizedBox(height: 6),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Deceased (Late / Mrit)'),
+                subtitle: const Text('Mark if this family member has passed away'),
+                value: isDeceased,
+                onChanged: (v) => setState(() => isDeceased = v),
+              ),
+              TextFormField(
+                controller: dodCtrl,
+                readOnly: true,
+                decoration: InputDecoration(
+                  labelText: 'Date of Death (optional, YYYY-MM-DD)',
+                  border: const OutlineInputBorder(),
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (dodCtrl.text.isNotEmpty)
+                        IconButton(
+                          icon: const Icon(Icons.clear, size: 18),
+                          onPressed: () => setState(() => dodCtrl.clear()),
+                        ),
+                      IconButton(
+                        icon: const Icon(Icons.calendar_today, size: 18),
+                        onPressed: () async {
+                          final d = await _pickDateString(ctx, dodCtrl.text);
+                          if (d != null) {
+                            setState(() {
+                              dodCtrl.text = d;
+                              isDeceased = true;
+                            });
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                onTap: () async {
+                  final d = await _pickDateString(ctx, dodCtrl.text);
+                  if (d != null) {
+                    setState(() {
+                      dodCtrl.text = d;
+                      isDeceased = true;
+                    });
+                  }
+                },
+              ),
+              const SizedBox(height: 10),
               TextField(controller: fatherCtrl, decoration: const InputDecoration(labelText: "Father's Name", border: OutlineInputBorder())),
               const SizedBox(height: 10),
               TextField(controller: motherCtrl, decoration: const InputDecoration(labelText: "Mother's Name", border: OutlineInputBorder())),
@@ -506,10 +578,17 @@ Future<bool> showPersonFormSheet(
                             'phone': phoneCtrl.text.trim(),
                             'father_name': fatherCtrl.text.trim(),
                             'mother_name': motherCtrl.text.trim(),
+                            'blood_group': bloodGroup,
+                            'is_deceased': (isDeceased || dodCtrl.text.trim().isNotEmpty).toString(),
                             'vaccine': vaccine,
                           };
                           if (dobCtrl.text.trim().isNotEmpty) {
                             fields['dob'] = dobCtrl.text.trim();
+                          }
+                          if (dodCtrl.text.trim().isNotEmpty) {
+                            fields['date_of_death'] = dodCtrl.text.trim();
+                          } else if (existing != null) {
+                            fields['date_of_death'] = '';
                           }
                           if (isOwnProfile) {
                             await service.updateProfile(fields: fields, imageFile: photo);

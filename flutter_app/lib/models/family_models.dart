@@ -80,6 +80,10 @@ class PersonModel {
   final bool isParent;
   final String phone;
   final String? dob;
+  final String bloodGroup;
+  final String bloodGroupDisplay;
+  final bool isDeceased;
+  final String? dateOfDeath;
   final String vaccine;
   final String vaccineDisplay;
   final String? imageUrl;
@@ -113,6 +117,10 @@ class PersonModel {
     this.isParent = false,
     required this.phone,
     this.dob,
+    this.bloodGroup = '',
+    this.bloodGroupDisplay = '',
+    this.isDeceased = false,
+    this.dateOfDeath,
     required this.vaccine,
     required this.vaccineDisplay,
     this.imageUrl,
@@ -147,6 +155,10 @@ class PersonModel {
         isParent: _asBool(json['is_parent']),
         phone: _asStr(json['phone']),
         dob: _asNullableStr(json['dob']),
+        bloodGroup: _asStr(json['blood_group']),
+        bloodGroupDisplay: _asStr(json['blood_group_display']),
+        isDeceased: _asBool(json['is_deceased']),
+        dateOfDeath: _asNullableStr(json['date_of_death']),
         vaccine: _asStr(json['vaccine']),
         vaccineDisplay: _asStr(json['vaccine_display']),
         imageUrl: _asNullableStr(json['image_url']),
@@ -181,6 +193,10 @@ class PersonModel {
         'is_parent': isParent,
         'phone': phone,
         'dob': dob,
+        'blood_group': bloodGroup,
+        'blood_group_display': bloodGroupDisplay,
+        'is_deceased': isDeceased,
+        'date_of_death': dateOfDeath,
         'vaccine': vaccine,
         'vaccine_display': vaccineDisplay,
         'image_url': imageUrl,
@@ -918,6 +934,10 @@ class FamilyChartNode {
   final String photoUrl;
   final String birthYear;
   final String dob;
+  final String bloodGroup;
+  final bool isDeceased;
+  final String dateOfDeath;
+  final String deathYear;
   final String relation;
   final String relationDisplay;
   final String side;
@@ -938,6 +958,10 @@ class FamilyChartNode {
     this.photoUrl = '',
     this.birthYear = '',
     this.dob = '',
+    this.bloodGroup = '',
+    this.isDeceased = false,
+    this.dateOfDeath = '',
+    this.deathYear = '',
     this.relation = '',
     this.relationDisplay = '',
     this.side = 'extended',
@@ -961,6 +985,10 @@ class FamilyChartNode {
         photoUrl: _asStr(json['photo_url']),
         birthYear: _asStr(json['birth_year']),
         dob: _asStr(json['dob']),
+        bloodGroup: _asStr(json['blood_group']),
+        isDeceased: _asBool(json['is_deceased']),
+        dateOfDeath: _asStr(json['date_of_death']),
+        deathYear: _asStr(json['death_year']),
         relation: _asStr(json['relation']),
         relationDisplay: _asStr(json['relation_display']),
         side: _asStr(json['side'], 'extended'),
@@ -1050,6 +1078,7 @@ class AppChoices {
   final List<ChoiceOption> vaccineChoices;
   final List<ChoiceOption> relationChoices;
   final List<ChoiceOption> genderChoices;
+  final List<ChoiceOption> bloodGroupChoices;
 
   const AppChoices({
     required this.idTypes,
@@ -1062,6 +1091,7 @@ class AppChoices {
     required this.vaccineChoices,
     this.relationChoices = const [],
     this.genderChoices = const [],
+    this.bloodGroupChoices = const [],
   });
 
   factory AppChoices.fromJson(Map<String, dynamic> json) {
@@ -1079,6 +1109,7 @@ class AppChoices {
       vaccineChoices: parseList('vaccine_choices'),
       relationChoices: parseList('relation_choices'),
       genderChoices: parseList('gender_choices'),
+      bloodGroupChoices: parseList('blood_group_choices'),
     );
   }
 
@@ -1093,6 +1124,7 @@ class AppChoices {
         'vaccine_choices': vaccineChoices.map((e) => e.toJson()).toList(),
         'relation_choices': relationChoices.map((e) => e.toJson()).toList(),
         'gender_choices': genderChoices.map((e) => e.toJson()).toList(),
+        'blood_group_choices': bloodGroupChoices.map((e) => e.toJson()).toList(),
       };
 }
 

@@ -122,6 +122,18 @@
 .ft-f3-pill.side-descendant { background: #059669; color: #fff; }
 .ft-f3-pill.side-self { background: #d97706; color: #fff; }
 .ft-f3-pill.side-spouse { background: #be185d; color: #fff; }
+.ft-f3-pill.blood { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+.ft-f3-pill.deceased { background: #1e293b; color: #f8fafc; }
+.ft-f3-card.is-deceased {
+  background: linear-gradient(180deg, #e2e8f0 0%, #f8fafc 48%) !important;
+  border-color: #475569 !important;
+  border-top-width: 4px !important;
+  border-top-color: #1e293b !important;
+}
+.ft-f3-card.is-deceased .ft-f3-avatar {
+  filter: grayscale(100%);
+  border-color: #334155;
+}
 .ft-selected-bar {
   background: #ffffff;
   border-top: 1px solid #dbe4f0;
@@ -315,6 +327,39 @@
 .ft-focus {
   box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.55), 0 10px 22px rgba(15, 23, 42, 0.15);
 }
+.ft-deceased {
+  border-color: #475569 !important;
+  border-top: 4px solid #1e293b;
+  background: linear-gradient(180deg, #e2e8f0 0%, #f8fafc 42%) !important;
+}
+.ft-deceased .ft-avatar-img, .ft-deceased .ft-avatar-fallback {
+  filter: grayscale(100%);
+  border-color: #334155;
+}
+.ft-status-row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.ft-deceased-pill {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #1e293b;
+  color: #f8fafc;
+}
+.ft-blood-pill {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
 .ft-placeholder {
   border-style: dashed;
   background: #ffffffd9;
@@ -425,6 +470,8 @@
       <span class="badge" style="background:#2563eb;color:#fff;">Husband Side</span>
       <span class="badge" style="background:#db2777;color:#fff;">Wife Side</span>
       <span class="badge" style="background:#059669;color:#fff;">Descendants (Children)</span>
+      <span class="badge bg-dark">Late / Deceased</span>
+      <span class="badge bg-danger">Blood Group</span>
       <span class="badge bg-warning text-dark">Highlighted = Selected Center</span>
     </div>
   </div>
@@ -847,11 +894,19 @@ function setTreeViewMode(mode) {
     if (!datum) return;
     var raw = datum.data || datum;
     var name = raw['first name'] || datum.name || 'Member';
+    var isDeceased = Boolean(raw.is_deceased);
     var kin = kinships[datum.id] || raw.role || sideLabel(raw.side);
-    document.getElementById('ftSelName').textContent = name;
+    document.getElementById('ftSelName').textContent = (isDeceased ? 'Late ' : '') + name;
     document.getElementById('ftSelKinship').textContent = kin || 'Member';
     var parts = [];
-    if (raw.birthday) parts.push('Born: ' + raw.birthday);
+    if (raw.blood_group) parts.push('Blood: ' + raw.blood_group);
+    if (isDeceased) {
+      if (raw.birthday && raw.death_year) parts.push(raw.birthday + ' – ' + raw.death_year + ' (Late)');
+      else if (raw.date_of_death) parts.push('Late • Died ' + raw.date_of_death);
+      else parts.push('Late / Deceased');
+    } else if (raw.birthday) {
+      parts.push('Born: ' + raw.birthday);
+    }
     if (raw.connected_username) parts.push('Connected @' + raw.connected_username);
     document.getElementById('ftSelMeta').textContent = parts.join(' • ') || 'Tap any card to re-center tree • Pinch/scroll to zoom';
 
@@ -887,25 +942,37 @@ function setTreeViewMode(mode) {
       var raw = (d.data && d.data.data) ? d.data.data : {};
       var id = d.data ? d.data.id : '';
       var name = raw['first name'] || 'Member';
+      var isDeceased = Boolean(raw.is_deceased);
+      var bloodGroup = raw.blood_group || '';
       var gender = raw.gender === 'M' ? '♂ Male' : (raw.gender === 'F' ? '♀ Female' : 'Member');
       var genderCls = raw.gender === 'M' ? 'male' : (raw.gender === 'F' ? 'female' : '');
       var side = raw.side || 'extended';
       var sideTxt = sideLabel(side);
       var kin = kinships[id] || raw.role || '';
+      var lifeMeta = '';
+      if (isDeceased) {
+        if (raw.birthday && raw.death_year) lifeMeta = raw.birthday + ' – ' + raw.death_year;
+        else if (raw.date_of_death) lifeMeta = 'Died ' + raw.date_of_death;
+        else lifeMeta = raw.birthday ? 'Born ' + raw.birthday + ' (Late)' : 'Late / Deceased';
+      } else {
+        lifeMeta = raw.birthday ? 'Born ' + raw.birthday : (kin || 'Family Member');
+      }
       var avatarHtml = raw.avatar
         ? '<img class="ft-f3-avatar" src="' + escHtml(raw.avatar) + '" alt="">'
         : '<div class="ft-f3-avatar">' + escHtml(name.charAt(0).toUpperCase()) + '</div>';
       return (
-        '<div class="ft-f3-card side-' + escHtml(side) + '">' +
+        '<div class="ft-f3-card side-' + escHtml(side) + (isDeceased ? ' is-deceased' : '') + '">' +
           '<div class="ft-f3-top">' +
             avatarHtml +
             '<div class="ft-f3-info">' +
-              '<div class="ft-f3-name">' + escHtml(name) + '</div>' +
-              '<div class="ft-f3-meta">' + escHtml(raw.birthday ? 'Born ' + raw.birthday : (kin || 'Family Member')) + '</div>' +
+              '<div class="ft-f3-name">' + (isDeceased ? 'Late ' : '') + escHtml(name) + '</div>' +
+              '<div class="ft-f3-meta">' + escHtml(lifeMeta) + '</div>' +
             '</div>' +
           '</div>' +
           '<div class="ft-f3-badges">' +
             '<span class="ft-f3-pill ' + genderCls + '">' + gender + '</span>' +
+            (isDeceased ? '<span class="ft-f3-pill deceased">Late</span>' : '') +
+            (bloodGroup ? '<span class="ft-f3-pill blood">' + escHtml(bloodGroup) + '</span>' : '') +
             (sideTxt ? '<span class="ft-f3-pill side-' + escHtml(side) + '">' + escHtml(sideTxt) + '</span>' : '') +
             (kin ? '<span class="ft-f3-pill">' + escHtml(kin) + '</span>' : '') +
           '</div>' +

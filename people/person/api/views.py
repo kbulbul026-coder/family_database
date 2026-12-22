@@ -166,6 +166,7 @@ class ChoicesAPIView(APIView):
                 'vaccine_choices': _flatten_choices(Person.VAC),
                 'relation_choices': _flatten_choices(Person.RELATION_CHOICES),
                 'gender_choices': _flatten_choices(Person.GENDER_CHOICES),
+                'blood_group_choices': _flatten_choices(Person.BLOOD_GROUP_CHOICES),
                 'parents': parents,
             }
         )
@@ -200,6 +201,16 @@ class PersonViewSet(viewsets.ModelViewSet):
             qs = qs.filter(relation__in=['son', 'daughter'])
         elif status_filter in {'male', 'female'}:
             qs = qs.filter(gender=status_filter)
+        elif status_filter == 'deceased':
+            qs = qs.filter(Q(is_deceased=True) | Q(date_of_death__isnull=False))
+        elif status_filter == 'living':
+            qs = qs.filter(is_deceased=False, date_of_death__isnull=True)
+        raw_blood_group = self.request.query_params.get('blood_group') or ''
+        blood_group = raw_blood_group.strip().upper()
+        if blood_group:
+            if blood_group in {'A', 'B', 'AB', 'O'} and raw_blood_group.endswith(' '):
+                blood_group = f'{blood_group}+'
+            qs = qs.filter(blood_group=blood_group)
         return qs.distinct()
 
     def perform_create(self, serializer):

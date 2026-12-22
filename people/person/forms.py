@@ -136,6 +136,11 @@ class UserRegisterForm(UserCreationForm):
         required=False,
         label='Gender',
     )
+    blood_group = forms.ChoiceField(
+        choices=[('', '--- Select Blood Group (optional) ---')] + Person.BLOOD_GROUP_CHOICES,
+        required=False,
+        label='Blood Group',
+    )
     father = forms.ModelChoiceField(
         queryset=Parent.objects.order_by('name'),
         required=False,
@@ -161,7 +166,7 @@ class UserRegisterForm(UserCreationForm):
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'gender', 'father', 'father_name', 'mother', 'mother_name', 'password1', 'password2']
+        fields = ['username', 'email', 'gender', 'blood_group', 'father', 'father_name', 'mother', 'mother_name', 'password1', 'password2']
 
     def save(self, commit=True):
         user = super().save(commit=commit)
@@ -170,6 +175,9 @@ class UserRegisterForm(UserCreationForm):
             gender = (self.cleaned_data.get('gender') or '').strip()
             if gender:
                 person.gender = gender
+            blood_group = (self.cleaned_data.get('blood_group') or '').strip()
+            if blood_group:
+                person.blood_group = blood_group
             father = _resolve_parent(self.cleaned_data.get('father_name'), self.cleaned_data.get('father'))
             mother = _resolve_parent(self.cleaned_data.get('mother_name'), self.cleaned_data.get('mother'))
             if father is not None:
@@ -218,10 +226,21 @@ class ProfileUpdateForm(forms.ModelForm):
             'mother_name',
             'phone',
             'dob',
+            'blood_group',
+            'is_deceased',
+            'date_of_death',
             'vaccine',
         ]
         widgets = {
             'dob': DateInput(),
+            'date_of_death': DateInput(),
+        }
+        labels = {
+            'is_deceased': 'Deceased (Late / Mrit)',
+            'date_of_death': 'Date of Death (optional)',
+        }
+        help_texts = {
+            'date_of_death': 'Entering a date of death automatically marks this person as deceased.',
         }
 
     def __init__(self, *args, user=None, **kwargs):
@@ -232,6 +251,8 @@ class ProfileUpdateForm(forms.ModelForm):
             self.fields['relation'].required = False
         if 'gender' in self.fields:
             self.fields['gender'].required = False
+        if 'blood_group' in self.fields:
+            self.fields['blood_group'].required = False
         if user is not None:
             qs = tree_visible_people_qs(user).order_by('name', 'id')
             if self.instance and self.instance.pk:
@@ -248,6 +269,16 @@ class ProfileUpdateForm(forms.ModelForm):
                 self.fields[field_name].queryset = qs
                 self.fields[field_name].required = False
                 self.fields[field_name].empty_label = empty_label
+
+    def clean(self):
+        cleaned_data = super().clean()
+        dob = cleaned_data.get('dob')
+        date_of_death = cleaned_data.get('date_of_death')
+        if date_of_death:
+            cleaned_data['is_deceased'] = True
+            if dob and date_of_death < dob:
+                self.add_error('date_of_death', 'Date of death cannot be earlier than date of birth.')
+        return cleaned_data
 
     def save(self, commit=True):
         person = super().save(commit=False)

@@ -244,6 +244,22 @@ ul:not(.fd-nav-reset) {
 
 .fd-avatar-lg.male { border-color: #3b82f6; background: #dbeafe; color: #1d4ed8; }
 .fd-avatar-lg.female { border-color: #ec4899; background: #fce7f3; color: #be185d; }
+.fd-avatar-lg.deceased {
+  filter: grayscale(100%);
+  border-color: #334155;
+  box-shadow: 0 0 0 3px rgba(51, 65, 85, 0.25);
+}
+
+.fd-badge-blood {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.fd-badge-deceased {
+  background: #1e293b;
+  color: #f8fafc;
+}
 
 .fd-info-grid {
   display: grid;

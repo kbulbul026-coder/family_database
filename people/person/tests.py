@@ -1267,6 +1267,92 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         self.assertEqual(LandRecord.objects.filter(person=rupo, doc_type='khatiyan').count(), 1)
         self.assertEqual(khatian.plots.count(), 71)
 
+    def test_blood_group_and_deceased_status_web_flow(self):
+        self.client.force_login(self.user1)
+
+        # Validation rejects date_of_death before dob
+        bad_resp = self.client.post(
+            reverse('family-member-add'),
+            {
+                'name': 'Invalid Date Member',
+                'dob': '1990-05-10',
+                'date_of_death': '1980-01-01',
+                'blood_group': 'O+',
+            },
+        )
+        self.assertEqual(bad_resp.status_code, 200)
+        self.assertContains(bad_resp, 'Date of death cannot be earlier than date of birth.')
+
+        # Entering date_of_death automatically marks person as deceased
+        add_resp = self.client.post(
+            reverse('family-member-add'),
+            {
+                'name': 'Grandpa Demo',
+                'gender': 'male',
+                'relation': 'grandfather',
+                'dob': '1945-03-12',
+                'blood_group': 'O+',
+                'date_of_death': '2020-11-05',
+            },
+            follow=True,
+        )
+        self.assertEqual(add_resp.status_code, 200)
+        gp = Person.objects.get(managed_by=self.user1, name='Grandpa Demo')
+        self.assertEqual(gp.blood_group, 'O+')
+        self.assertTrue(gp.is_deceased)
+        self.assertEqual(gp.date_of_death.isoformat(), '2020-11-05')
+
+        # Dashboard renders blood group and Late / Deceased badges
+        self.assertContains(add_resp, 'O+')
+        self.assertContains(add_resp, 'Late / Deceased')
+        self.assertContains(add_resp, 'Nov. 5, 2020')
+
+        # Print summary renders blood group and deceased info
+        print_resp = self.client.get(reverse('person-print', args=[gp.pk]))
+        self.assertEqual(print_resp.status_code, 200)
+        self.assertContains(print_resp, 'Blood Group')
+        self.assertContains(print_resp, 'O+')
+        self.assertContains(print_resp, 'Deceased (Late)')
+
+        # ZIP export summary includes blood group and status
+        import io
+        import zipfile
+
+        zip_resp = self.client.get(reverse('person-export-zip', args=[gp.pk]))
+        self.assertEqual(zip_resp.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(zip_resp.content), 'r') as zf:
+            summary_txt = zf.read('summary.txt').decode('utf-8')
+        self.assertIn('Blood Group: O+', summary_txt)
+        self.assertIn('Status: Deceased (Late)', summary_txt)
+        self.assertIn('Date of Death: 2020-11-05', summary_txt)
+
+        # Family tree classic node and butterfly chart data include blood group & deceased
+        tree_resp = self.client.get(reverse('family-tree-person', args=[gp.pk]))
+        self.assertEqual(tree_resp.status_code, 200)
+        self.assertContains(tree_resp, 'ft-deceased')
+        self.assertContains(tree_resp, 'Late / Deceased')
+        self.assertContains(tree_resp, 'O+')
+        chart_node = next(n for n in tree_resp.context['chart_data']['nodes'] if n['id'] == str(gp.pk))
+        self.assertEqual(chart_node['blood_group'], 'O+')
+        self.assertTrue(chart_node['is_deceased'])
+        self.assertEqual(chart_node['death_year'], '2020')
+
+        # Superuser list view filters by deceased, living, and blood group (including unencoded +)
+        admin_user = User.objects.create_superuser('admin_bg', 'a@example.com', 'pass12345')
+        self.client.force_login(admin_user)
+        dec_list = self.client.get(reverse('persons') + '?filter=deceased')
+        self.assertContains(dec_list, 'Grandpa Demo')
+        self.assertContains(dec_list, 'Late / Deceased')
+
+        liv_list = self.client.get(reverse('persons') + '?filter=living')
+        self.assertNotContains(liv_list, 'Grandpa Demo')
+
+        bg_list = self.client.get(reverse('persons') + '?blood_group=O+')
+        self.assertContains(bg_list, 'Grandpa Demo')
+        bg_miss = self.client.get(reverse('persons') + '?blood_group=AB-')
+        self.assertNotContains(bg_miss, 'Grandpa Demo')
+
+
 
 
 

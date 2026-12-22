@@ -63,10 +63,28 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
               final data = jsonDecode(msg.message) as Map<String, dynamic>;
               if (!mounted) return;
               setState(() {
-                _selName = (data['name'] ?? '').toString();
+                final isDec = data['is_deceased'] == true;
+                final rawName = (data['name'] ?? '').toString();
+                _selName = isDec && rawName.isNotEmpty ? 'Late $rawName' : rawName;
                 _selKinship = (data['kinship'] ?? '').toString();
+                final parts = <String>[];
+                final bg = (data['blood_group'] ?? '').toString();
+                if (bg.isNotEmpty) parts.add('Blood: $bg');
                 final bday = (data['birthday'] ?? '').toString();
-                _selMeta = bday.isNotEmpty ? 'Born: $bday' : 'Tap any card to center tree';
+                final deathYear = (data['death_year'] ?? '').toString();
+                final dod = (data['date_of_death'] ?? '').toString();
+                if (isDec) {
+                  if (bday.isNotEmpty && deathYear.isNotEmpty) {
+                    parts.add('$bday – $deathYear (Late)');
+                  } else if (dod.isNotEmpty) {
+                    parts.add('Late • Died $dod');
+                  } else {
+                    parts.add('Late / Deceased');
+                  }
+                } else if (bday.isNotEmpty) {
+                  parts.add('Born: $bday');
+                }
+                _selMeta = parts.isNotEmpty ? parts.join(' • ') : 'Tap any card to center tree';
                 _selPersonId = int.tryParse((data['id'] ?? '').toString());
                 _selCanViewDocs = data['can_view_docs'] == true;
               });
@@ -354,16 +372,24 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
   }) {
     final isMale = m.gender == 'male';
     final isFemale = m.gender == 'female';
+    final isDeceased = m.isDeceased;
     final borderColor = isFocus
         ? Colors.amber.shade700
-        : (isMale ? Colors.blue.shade500 : (isFemale ? Colors.pink.shade400 : Colors.blueGrey.shade400));
-    final tintColor = isMale
-        ? Colors.blue.shade50
-        : (isFemale ? Colors.pink.shade50 : Colors.blueGrey.shade50);
-    final accentColor = isMale
-        ? Colors.blue.shade700
-        : (isFemale ? Colors.pink.shade700 : Colors.blueGrey.shade700);
+        : (isDeceased
+            ? Colors.blueGrey.shade700
+            : (isMale ? Colors.blue.shade500 : (isFemale ? Colors.pink.shade400 : Colors.blueGrey.shade400)));
+    final tintColor = isDeceased
+        ? Colors.blueGrey.shade100
+        : (isMale
+            ? Colors.blue.shade50
+            : (isFemale ? Colors.pink.shade50 : Colors.blueGrey.shade50));
+    final accentColor = isDeceased
+        ? Colors.blueGrey.shade800
+        : (isMale
+            ? Colors.blue.shade700
+            : (isFemale ? Colors.pink.shade700 : Colors.blueGrey.shade700));
     final name = m.name.isNotEmpty ? m.name : 'Member #${m.id}';
+    final displayTitle = isDeceased ? 'Late $name' : name;
     final role = (roleLabel != null && roleLabel.isNotEmpty)
         ? roleLabel
         : (m.connectionRelationDisplay.isNotEmpty ? m.connectionRelationDisplay : m.relationDisplay);
@@ -437,6 +463,41 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                   ),
               ],
             ),
+            if (isDeceased || m.bloodGroup.isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  if (isDeceased)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: Colors.blueGrey.shade900,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Text(
+                        'Late / Deceased',
+                        style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  if (m.bloodGroup.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: Colors.red.shade200),
+                      ),
+                      child: Text(
+                        m.bloodGroup,
+                        style: TextStyle(color: Colors.red.shade800, fontSize: 9.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 8),
             CircleAvatar(
               radius: 20,
@@ -449,17 +510,25 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              name,
+              displayTitle,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
             ),
-            if (m.dob != null && m.dob!.isNotEmpty)
+            if (isDeceased && (m.dateOfDeath != null && m.dateOfDeath!.isNotEmpty))
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  'DOB: ${m.dob}',
+                  'Died: ${m.dateOfDeath}',
+                  style: TextStyle(fontSize: 10, color: Colors.blueGrey.shade700),
+                ),
+              )
+            else if (m.dob != null && m.dob!.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  isDeceased ? 'Born: ${m.dob} (Late)' : 'DOB: ${m.dob}',
                   style: TextStyle(fontSize: 10, color: Colors.blueGrey.shade600),
                 ),
               ),

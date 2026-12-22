@@ -211,12 +211,16 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                       children: [
                         CircleAvatar(
                           radius: 26,
-                          backgroundColor: person.gender == 'male'
-                              ? Colors.blue.shade100
-                              : (person.gender == 'female' ? Colors.pink.shade100 : null),
-                          foregroundColor: person.gender == 'male'
-                              ? Colors.blue.shade800
-                              : (person.gender == 'female' ? Colors.pink.shade800 : null),
+                          backgroundColor: person.isDeceased
+                              ? Colors.blueGrey.shade200
+                              : (person.gender == 'male'
+                                  ? Colors.blue.shade100
+                                  : (person.gender == 'female' ? Colors.pink.shade100 : null)),
+                          foregroundColor: person.isDeceased
+                              ? Colors.blueGrey.shade900
+                              : (person.gender == 'male'
+                                  ? Colors.blue.shade800
+                                  : (person.gender == 'female' ? Colors.pink.shade800 : null)),
                           child: Text(
                             (person.name.isNotEmpty ? person.name[0] : 'M').toUpperCase(),
                             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
@@ -231,9 +235,13 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      person.relationDisplay.isNotEmpty
-                                          ? '${person.name.isNotEmpty ? person.name : "Unnamed Member"} (${person.relationDisplay})'
-                                          : (person.name.isNotEmpty ? person.name : 'Unnamed Member'),
+                                      () {
+                                        final base = person.name.isNotEmpty ? person.name : 'Unnamed Member';
+                                        final nameText = person.isDeceased ? 'Late $base' : base;
+                                        return person.relationDisplay.isNotEmpty
+                                            ? '$nameText (${person.relationDisplay})'
+                                            : nameText;
+                                      }(),
                                       style: Theme.of(context).textTheme.titleMedium,
                                     ),
                                   ),
@@ -245,6 +253,42 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                                     ),
                                 ],
                               ),
+                              if (person.bloodGroup.isNotEmpty || person.isDeceased) ...[
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    if (person.bloodGroup.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.red.shade50,
+                                          borderRadius: BorderRadius.circular(999),
+                                          border: Border.all(color: Colors.red.shade200),
+                                        ),
+                                        child: Text(
+                                          'Blood: ${person.bloodGroup}',
+                                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.red.shade800),
+                                        ),
+                                      ),
+                                    if (person.isDeceased)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.blueGrey.shade900,
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          person.dateOfDeath != null && person.dateOfDeath!.isNotEmpty
+                                              ? 'Late / Deceased • ${person.dateOfDeath}'
+                                              : 'Late / Deceased',
+                                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
                               if (person.genderDisplay.isNotEmpty)
                                 Text(
                                   'Gender: ${person.genderDisplay}${!dash.canEdit ? " • Read-only Shared" : ""}',

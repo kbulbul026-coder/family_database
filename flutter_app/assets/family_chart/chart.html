@@ -65,6 +65,18 @@
     .ft-pill.side-descendant { background: #059669; color: #fff; }
     .ft-pill.side-self { background: #d97706; color: #fff; }
     .ft-pill.side-spouse { background: #be185d; color: #fff; }
+    .ft-pill.blood { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+    .ft-pill.deceased { background: #1e293b; color: #f8fafc; }
+    .ft-card.is-deceased {
+      background: linear-gradient(180deg, #e2e8f0 0%, #f8fafc 50%) !important;
+      border-color: #475569 !important;
+      border-top-width: 4px !important;
+      border-top-color: #1e293b !important;
+    }
+    .ft-card.is-deceased .ft-avatar {
+      filter: grayscale(100%);
+      border-color: #334155;
+    }
   </style>
 </head>
 <body>
@@ -111,6 +123,10 @@
         name: raw['first name'] || 'Member',
         kinship: _kinships[datum.id] || raw.role || sideLabel(raw.side),
         birthday: raw.birthday || '',
+        blood_group: raw.blood_group || '',
+        is_deceased: Boolean(raw.is_deceased),
+        date_of_death: raw.date_of_death || '',
+        death_year: raw.death_year || '',
         side: raw.side || 'extended',
         can_view_docs: Boolean(raw.can_view_docs),
         can_edit: Boolean(raw.can_edit),
@@ -147,25 +163,37 @@
           var raw = (d.data && d.data.data) ? d.data.data : {};
           var id = d.data ? d.data.id : '';
           var name = raw['first name'] || 'Member';
+          var isDeceased = Boolean(raw.is_deceased);
+          var bloodGroup = raw.blood_group || '';
           var gTxt = raw.gender === 'M' ? '♂ Male' : (raw.gender === 'F' ? '♀ Female' : 'Member');
           var gCls = raw.gender === 'M' ? 'male' : (raw.gender === 'F' ? 'female' : '');
           var side = raw.side || 'extended';
           var sTxt = sideLabel(side);
           var kin = _kinships[id] || raw.role || '';
+          var lifeMeta = '';
+          if (isDeceased) {
+            if (raw.birthday && raw.death_year) lifeMeta = raw.birthday + ' – ' + raw.death_year;
+            else if (raw.date_of_death) lifeMeta = 'Died ' + raw.date_of_death;
+            else lifeMeta = raw.birthday ? 'Born ' + raw.birthday + ' (Late)' : 'Late / Deceased';
+          } else {
+            lifeMeta = raw.birthday ? 'Born ' + raw.birthday : (kin || 'Family Member');
+          }
           var avatarHtml = raw.avatar
             ? '<img class="ft-avatar" src="' + esc(raw.avatar) + '" alt="">'
             : '<div class="ft-avatar">' + esc(name.charAt(0).toUpperCase()) + '</div>';
           return (
-            '<div class="ft-card side-' + esc(side) + '">' +
+            '<div class="ft-card side-' + esc(side) + (isDeceased ? ' is-deceased' : '') + '">' +
               '<div class="ft-top">' +
                 avatarHtml +
                 '<div class="ft-info">' +
-                  '<div class="ft-name">' + esc(name) + '</div>' +
-                  '<div class="ft-meta">' + esc(raw.birthday ? 'Born ' + raw.birthday : (kin || 'Family Member')) + '</div>' +
+                  '<div class="ft-name">' + (isDeceased ? 'Late ' : '') + esc(name) + '</div>' +
+                  '<div class="ft-meta">' + esc(lifeMeta) + '</div>' +
                 '</div>' +
               '</div>' +
               '<div class="ft-badges">' +
                 '<span class="ft-pill ' + gCls + '">' + gTxt + '</span>' +
+                (isDeceased ? '<span class="ft-pill deceased">Late</span>' : '') +
+                (bloodGroup ? '<span class="ft-pill blood">' + esc(bloodGroup) + '</span>' : '') +
                 (sTxt ? '<span class="ft-pill side-' + esc(side) + '">' + esc(sTxt) + '</span>' : '') +
                 (kin ? '<span class="ft-pill">' + esc(kin) + '</span>' : '') +
               '</div>' +

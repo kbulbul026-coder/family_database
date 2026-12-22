@@ -11,12 +11,14 @@
         <span class="badge bg-primary fs-6">{{ person_list|length }} Result{{ person_list|length|pluralize }}</span>
       </div>
       <form method="get" class="row g-2">
-        <div class="col-md-5">
+        <div class="col-md-4">
           <input type="text" name="q" value="{{ query }}" class="form-control" placeholder="Search by name, phone, or username...">
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
           <select name="filter" class="form-select">
             <option value="" {% if not status_filter %}selected{% endif %}>All Members</option>
+            <option value="living" {% if status_filter == 'living' %}selected{% endif %}>Living</option>
+            <option value="deceased" {% if status_filter == 'deceased' %}selected{% endif %}>Deceased (Late)</option>
             <option value="spouse" {% if status_filter == 'spouse' %}selected{% endif %}>Spouse (Wife / Husband)</option>
             <option value="parents" {% if status_filter == 'parents' %}selected{% endif %}>Parents (Father / Mother)</option>
             <option value="children" {% if status_filter == 'children' %}selected{% endif %}>Children (Son / Daughter)</option>
@@ -25,6 +27,14 @@
             <option value="unvaccinated" {% if status_filter == 'unvaccinated' %}selected{% endif %}>Not Vaccinated</option>
             <option value="missing_aadhaar" {% if status_filter == 'missing_aadhaar' %}selected{% endif %}>Missing Aadhaar</option>
             <option value="missing_pan" {% if status_filter == 'missing_pan' %}selected{% endif %}>Missing PAN</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <select name="blood_group" class="form-select" aria-label="Filter by blood group">
+            <option value="">All Blood Groups</option>
+            {% for value, label in blood_groups %}
+              <option value="{{ value }}" {% if blood_group_filter == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
           </select>
         </div>
         <div class="col-md-3 d-flex gap-2">
@@ -38,13 +48,13 @@
       <div class="row g-3">
         {% for person in person_list %}
           <div class="col-md-6 col-lg-4">
-            <div class="fd-card h-100 d-flex flex-column justify-content-between">
+            <div class="fd-card h-100 d-flex flex-column justify-content-between"{% if person.is_deceased %} style="border-color:#475569;background:#f8fafc;"{% endif %}>
               <div>
                 <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                   <div>
                     <h5 class="mb-1">
                       <a href="{% url 'person-detail' person.id %}" class="text-decoration-none text-dark fw-bold">
-                        {{ person.name|default:person.django_username }}
+                        {% if person.is_deceased %}<span class="text-muted fw-normal">Late</span> {% endif %}{{ person.name|default:person.django_username }}
                       </a>
                     </h5>
                     <div class="d-flex flex-wrap gap-1">
@@ -56,11 +66,20 @@
                       {% if person.relation %}
                         <span class="badge bg-info text-dark">{{ person.get_relation_display }}</span>
                       {% endif %}
+                      {% if person.blood_group %}
+                        <span class="badge fd-badge-blood"><i class="fa fa-tint"></i> {{ person.blood_group }}</span>
+                      {% endif %}
+                      {% if person.is_deceased %}
+                        <span class="badge fd-badge-deceased">Late / Deceased</span>
+                      {% endif %}
                     </div>
                   </div>
                   <span class="badge bg-light text-muted border">#{{ person.id }}</span>
                 </div>
                 <div class="small text-muted mb-3">
+                  {% if person.is_deceased %}
+                    <div class="text-dark fw-semibold"><i class="fa fa-clock-o"></i> {% if person.date_of_death %}Died: {{ person.date_of_death }}{% else %}Deceased (Late){% endif %}</div>
+                  {% endif %}
                   {% if person.phone %}<div><i class="fa fa-phone"></i> {{ person.phone }}</div>{% endif %}
                   {% if person.vaccine and person.vaccine != 'unknown' %}
                     <div class="text-success"><i class="fa fa-check-circle"></i> Vaccinated: {{ person.get_vaccine_display }}</div>

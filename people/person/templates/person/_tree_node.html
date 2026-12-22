@@ -1,4 +1,4 @@
-<div class="ft-node {% if node.gender == 'male' %}ft-male{% elif node.gender == 'female' %}ft-female{% else %}ft-other{% endif %} {% if is_focus %}ft-focus{% endif %}">
+<div class="ft-node {% if node.gender == 'male' %}ft-male{% elif node.gender == 'female' %}ft-female{% else %}ft-other{% endif %} {% if is_focus %}ft-focus{% endif %} {% if node.is_deceased %}ft-deceased{% endif %}">
   <div class="ft-node-header">
     <span class="ft-gender-pill">
       {% if node.gender == 'male' %}&#9794; Male{% elif node.gender == 'female' %}&#9792; Female{% elif node.gender %}{{ node.get_gender_display }}{% else %}Member{% endif %}
@@ -9,6 +9,12 @@
       <span class="ft-role-pill">{{ node.get_relation_display }}</span>
     {% endif %}
   </div>
+  {% if node.is_deceased or node.blood_group %}
+  <div class="ft-status-row">
+    {% if node.is_deceased %}<span class="ft-deceased-pill">Late / Deceased</span>{% endif %}
+    {% if node.blood_group %}<span class="ft-blood-pill"><i class="fa fa-tint"></i> {{ node.blood_group }}</span>{% endif %}
+  </div>
+  {% endif %}
   <div class="ft-avatar-wrap">
     {% if node.image and node.image.name != 'default.jpg' and node.id in viewable_doc_ids %}
       <img src="{% url 'protected-document' 'person' node.id 'image' %}" alt="{{ node.name }}" class="ft-avatar-img">
@@ -19,10 +25,14 @@
     {% endif %}
   </div>
   <div class="ft-node-name">
-    <a href="{% url 'family-tree-person' node.id %}">{{ node.name|default:node.django_username }}</a>
+    <a href="{% url 'family-tree-person' node.id %}">{% if node.is_deceased %}<span class="text-muted">Late</span> {% endif %}{{ node.name|default:node.django_username }}</a>
   </div>
   <div class="ft-node-meta">
-    {% if node.dob %}DOB: {{ node.dob }}{% elif node.phone %}{{ node.phone }}{% else %}ID #{{ node.id }}{% endif %}
+    {% if node.is_deceased %}
+      {% if node.dob and node.date_of_death %}{{ node.dob.year }} &ndash; {{ node.date_of_death.year }}{% elif node.date_of_death %}Died: {{ node.date_of_death }}{% elif node.dob %}Born: {{ node.dob }} (Late){% else %}Late (Deceased){% endif %}
+    {% else %}
+      {% if node.dob %}DOB: {{ node.dob }}{% elif node.phone %}{{ node.phone }}{% else %}ID #{{ node.id }}{% endif %}
+    {% endif %}
   </div>
   {% if node.id in connection_map %}
     <div class="ft-connected-badge">

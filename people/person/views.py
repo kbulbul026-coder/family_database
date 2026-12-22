@@ -176,12 +176,28 @@ class PersonListView(LoginRequiredMixin, UserPassesTestMixin, generic.ListView):
             qs = qs.filter(relation__in=['son', 'daughter'])
         elif status_filter in {'male', 'female'}:
             qs = qs.filter(gender=status_filter)
+        elif status_filter == 'deceased':
+            qs = qs.filter(Q(is_deceased=True) | Q(date_of_death__isnull=False))
+        elif status_filter == 'living':
+            qs = qs.filter(is_deceased=False, date_of_death__isnull=True)
+        raw_blood_group = self.request.GET.get('blood_group') or ''
+        blood_group = raw_blood_group.strip().upper()
+        if blood_group:
+            if blood_group in {'A', 'B', 'AB', 'O'} and raw_blood_group.endswith(' '):
+                blood_group = f'{blood_group}+'
+            qs = qs.filter(blood_group=blood_group)
         return qs.distinct()
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx['query'] = self.request.GET.get('q', '')
         ctx['status_filter'] = self.request.GET.get('filter', '')
+        raw_bg = self.request.GET.get('blood_group') or ''
+        bg = raw_bg.strip().upper()
+        if bg in {'A', 'B', 'AB', 'O'} and raw_bg.endswith(' '):
+            bg = f'{bg}+'
+        ctx['blood_group_filter'] = bg
+        ctx['blood_groups'] = Person.BLOOD_GROUP_CHOICES
         return ctx
 
 

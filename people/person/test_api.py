@@ -978,4 +978,80 @@ class FamilyDigilockerApiTests(APITestCase):
         self.assertEqual(del_res.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(LandRecord.objects.filter(pk=land_id).exists())
 
+    def test_api_blood_group_and_deceased_status(self):
+        self._auth_as('api_alice')
+
+        # Choices include blood_group_choices
+        choices_res = self.client.get(reverse('api_choices'))
+        self.assertEqual(choices_res.status_code, status.HTTP_200_OK)
+        bg_values = [item['value'] for item in choices_res.data['blood_group_choices']]
+        self.assertIn('O+', bg_values)
+        self.assertIn('AB-', bg_values)
+
+        # Reject date_of_death earlier than dob
+        bad_res = self.client.post(
+            reverse('api-people-list'),
+            {
+                'name': 'Bad Dates',
+                'dob': '1990-01-01',
+                'date_of_death': '1985-01-01',
+                'blood_group': 'B+',
+            },
+            format='json',
+        )
+        self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Creating with date_of_death auto-sets is_deceased=True
+        create_res = self.client.post(
+            reverse('api-people-list'),
+            {
+                'name': 'Late Ancestor',
+                'gender': 'male',
+                'relation': 'grandfather',
+                'dob': '1940-04-01',
+                'blood_group': 'AB+',
+                'date_of_death': '2018-09-15',
+            },
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        pid = create_res.data['id']
+        self.assertEqual(create_res.data['blood_group'], 'AB+')
+        self.assertEqual(create_res.data['blood_group_display'], 'AB+')
+        self.assertTrue(create_res.data['is_deceased'])
+        self.assertEqual(create_res.data['date_of_death'], '2018-09-15')
+
+        # Patch living member blood group
+        patch_res = self.client.patch(
+            reverse('api_me'),
+            {'blood_group': 'O-'},
+            format='json',
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_res.data['person']['blood_group'], 'O-')
+
+        # Filters: deceased, living, blood_group (including unencoded +)
+        dec_res = self.client.get(reverse('api-people-list') + '?filter=deceased')
+        self.assertEqual([p['id'] for p in dec_res.data], [pid])
+
+        liv_res = self.client.get(reverse('api-people-list') + '?filter=living')
+        self.assertNotIn(pid, [p['id'] for p in liv_res.data])
+
+        bg_res = self.client.get(reverse('api-people-list') + '?blood_group=AB+')
+        self.assertEqual([p['id'] for p in bg_res.data], [pid])
+
+        bg_me = self.client.get(reverse('api-people-list') + '?blood_group=O-')
+        self.assertEqual([p['id'] for p in bg_me.data], [self.person1.pk])
+
+        # Family chart payload exposes blood_group & deceased fields
+        chart_res = self.client.get(reverse('api_family_tree_chart'))
+        self.assertEqual(chart_res.status_code, status.HTTP_200_OK)
+        node = next(n for n in chart_res.data['nodes'] if n['id'] == str(pid))
+        self.assertEqual(node['blood_group'], 'AB+')
+        self.assertTrue(node['is_deceased'])
+        self.assertEqual(node['death_year'], '2018')
+        self.assertEqual(node['data']['blood_group'], 'AB+')
+        self.assertTrue(node['data']['is_deceased'])
+
+
 
