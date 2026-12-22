@@ -28,6 +28,9 @@
     <tr><th>Spouse</th><td>{{ person.spouse|default:"N/A" }}</td><th>Phone Number</th><td>{{ person.phone|default:"N/A" }}</td></tr>
     <tr><th>Date of Birth</th><td>{{ person.dob|default:"N/A" }}</td><th>Vaccination</th><td>{{ person.get_vaccine_display|default:"N/A" }}</td></tr>
     <tr><th>Father's Name</th><td>{{ person.father|default:"N/A" }}</td><th>Mother's Name</th><td>{{ person.mother|default:"N/A" }}</td></tr>
+    {% if person.siblings.all %}
+    <tr><th>Siblings (Bhai / Behan)</th><td colspan="3">{% for sib in person.siblings.all %}{% if sib.is_deceased %}Late {% endif %}{{ sib.name|default:sib.django_username }}{% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>
+    {% endif %}
   </table>
 
   {% if person.identy_set.all %}

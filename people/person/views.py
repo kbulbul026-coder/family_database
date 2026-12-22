@@ -255,6 +255,7 @@ def profile(request):
             updated_person = p_form.save(commit=False)
             updated_person.django_username = request.user
             updated_person.save()
+            p_form.save_m2m()
             sync_person_relationships(
                 request.user,
                 updated_person,
@@ -286,6 +287,7 @@ def family_member_add(request):
             member = form.save(commit=False)
             member.managed_by = request.user
             member.save()
+            form.save_m2m()
             sync_person_relationships(
                 request.user,
                 member,

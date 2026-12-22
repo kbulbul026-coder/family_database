@@ -349,6 +349,11 @@ Future<bool> showPersonFormSheet(
   if (motherPersonId != null && !spouseChoices.any((p) => p.id == motherPersonId)) {
     motherPersonId = null;
   }
+  final validSiblingIds = spouseChoices.map((p) => p.id).toSet();
+  final selectedSiblingIds = <int>{
+    for (final sid in (existing?.siblings ?? const <int>[]))
+      if (validSiblingIds.contains(sid)) sid,
+  };
   File? photo;
   var saving = false;
   String? error;
@@ -478,6 +483,33 @@ Future<bool> showPersonFormSheet(
                     }
                   },
                 ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Siblings (Bhai / Behan — works even if parents are unknown)',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: spouseChoices
+                      .map(
+                        (p) => FilterChip(
+                          label: Text(p.name.isNotEmpty ? p.name : 'Member #${p.id}'),
+                          selected: selectedSiblingIds.contains(p.id),
+                          onSelected: (selected) {
+                            setState(() {
+                              if (selected) {
+                                selectedSiblingIds.add(p.id);
+                              } else {
+                                selectedSiblingIds.remove(p.id);
+                              }
+                            });
+                          },
+                        ),
+                      )
+                      .toList(),
+                ),
               ],
               const SizedBox(height: 10),
               TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone Number', border: OutlineInputBorder())),
@@ -591,9 +623,18 @@ Future<bool> showPersonFormSheet(
                             fields['date_of_death'] = '';
                           }
                           if (isOwnProfile) {
-                            await service.updateProfile(fields: fields, imageFile: photo);
+                            await service.updateProfile(
+                              fields: fields,
+                              imageFile: photo,
+                              siblings: spouseChoices.isNotEmpty ? selectedSiblingIds.toList() : null,
+                            );
                           } else {
-                            await service.saveFamilyMember(personId: existing?.id, fields: fields, imageFile: photo);
+                            await service.saveFamilyMember(
+                              personId: existing?.id,
+                              fields: fields,
+                              imageFile: photo,
+                              siblings: spouseChoices.isNotEmpty ? selectedSiblingIds.toList() : null,
+                            );
                           }
                           if (ctx.mounted) Navigator.pop(ctx, true);
                         } catch (e) {

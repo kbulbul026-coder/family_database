@@ -217,6 +217,7 @@ class ProfileUpdateForm(forms.ModelForm):
             'gender',
             'relation',
             'spouse',
+            'siblings',
             'image',
             'father_person',
             'father',
@@ -234,6 +235,7 @@ class ProfileUpdateForm(forms.ModelForm):
         widgets = {
             'dob': DateInput(),
             'date_of_death': DateInput(),
+            'siblings': forms.CheckboxSelectMultiple(),
         }
         labels = {
             'is_deceased': 'Deceased (Late / Mrit)',
@@ -269,6 +271,9 @@ class ProfileUpdateForm(forms.ModelForm):
                 self.fields[field_name].queryset = qs
                 self.fields[field_name].required = False
                 self.fields[field_name].empty_label = empty_label
+        if 'siblings' in self.fields:
+            self.fields['siblings'].queryset = qs
+            self.fields['siblings'].required = False
 
     def clean(self):
         cleaned_data = super().clean()
@@ -294,6 +299,7 @@ class ProfileUpdateForm(forms.ModelForm):
             person.mother = _resolve_parent(self.cleaned_data.get('mother_name'), self.cleaned_data.get('mother'))
         if commit:
             person.save()
+            self.save_m2m()
             sync_person_relationships(self.user, person, previous_spouse_id=self._previous_spouse_id)
         return person
 

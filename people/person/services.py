@@ -914,7 +914,7 @@ def get_family_tree_data(user, person):
             }
         )
 
-    siblings_q = Q()
+    siblings_q = Q(siblings=person)
     if person.father_person_id:
         siblings_q |= Q(father_person_id=person.father_person_id)
     if person.mother_person_id:
@@ -927,11 +927,7 @@ def get_family_tree_data(user, person):
         siblings_q |= Q(managed_by_id=person.django_username_id, relation__in=['brother', 'sister'])
 
     sib_exclude = set(ancestor_and_focus_ids) | child_ids
-    siblings_list = (
-        list(visible.filter(siblings_q).exclude(pk__in=sib_exclude).distinct())
-        if siblings_q
-        else []
-    )
+    siblings_list = list(visible.filter(siblings_q).exclude(pk__in=sib_exclude).distinct())
     if person.django_username_id == user.id:
         seen_sib = {s.pk for s in siblings_list}
         for map_src in (conn_map, tree_conn_map):
@@ -1083,6 +1079,7 @@ def get_family_chart_data(user, focus_person, *, request=None, use_api_urls=Fals
     visible_people = list(
         tree_visible_people_qs(user)
         .select_related('django_username', 'managed_by', 'father', 'mother')
+        .prefetch_related('siblings')
         .order_by('id')
     )
     person_map = {p.pk: p for p in visible_people}
@@ -1330,6 +1327,90 @@ def get_family_chart_data(user, focus_person, *, request=None, use_api_urls=Fals
                     node['fid'] = all_nodes[own_nid]['fid']
                 if not node['mid'] and all_nodes[own_nid]['mid']:
                     node['mid'] = all_nodes[own_nid]['mid']
+
+    # Second-b pass: group directly linked siblings when parents are unknown
+    sibling_adj = {}
+    for p in visible_people:
+        nid = str(p.pk)
+        for sib in p.siblings.all():
+            sid = str(sib.pk)
+            if sid in all_nodes and sid != nid:
+                sibling_adj.setdefault(nid, set()).add(sid)
+                sibling_adj.setdefault(sid, set()).add(nid)
+
+    visited_sib = set()
+    for start_nid in sorted(sibling_adj.keys()):
+        if start_nid in visited_sib:
+            continue
+        group = []
+        queue = [start_nid]
+        visited_sib.add(start_nid)
+        while queue:
+            cur = queue.pop(0)
+            group.append(cur)
+            for nxt in sorted(sibling_adj.get(cur, ())):
+                if nxt not in visited_sib:
+                    visited_sib.add(nxt)
+                    queue.append(nxt)
+        if len(group) < 2:
+            continue
+        shared_fid = next((all_nodes[m]['fid'] for m in group if all_nodes[m]['fid']), None)
+        shared_mid = next((all_nodes[m]['mid'] for m in group if all_nodes[m]['mid']), None)
+        if not shared_fid and not shared_mid:
+            vid = f'unknown_parent_{min(group)}'
+            if vid not in all_nodes:
+                all_nodes[vid] = {
+                    'id': vid,
+                    'name': 'Parents Unknown',
+                    'gender': '',
+                    'fid': None,
+                    'mid': None,
+                    'pids': [],
+                    'photo_url': '',
+                    'birth_year': '',
+                    'dob': '',
+                    'blood_group': '',
+                    'is_deceased': False,
+                    'date_of_death': '',
+                    'death_year': '',
+                    'relation': '',
+                    'relation_display': 'Parents Unknown',
+                    'side': 'extended',
+                    'is_virtual_parent': True,
+                    'parent_record_id': None,
+                    'can_view_docs': False,
+                    'can_edit': False,
+                    'connected_username': '',
+                    'data': {
+                        'gender': '',
+                        'first name': 'Parents Unknown',
+                        'birthday': '',
+                        'blood_group': '',
+                        'is_deceased': False,
+                        'date_of_death': '',
+                        'death_year': '',
+                        'avatar': '',
+                        'role': 'Parents Unknown (Sibling Link)',
+                        'side': 'extended',
+                        'is_virtual_parent': True,
+                        'parent_record_id': None,
+                        'can_view_docs': False,
+                        'can_edit': False,
+                        'connected_username': '',
+                    },
+                    'rels': {
+                        'parents': [],
+                        'spouses': [],
+                        'children': [],
+                    },
+                }
+            shared_fid = vid
+        for m in group:
+            if not all_nodes[m]['fid'] and not all_nodes[m]['mid']:
+                if shared_fid:
+                    all_nodes[m]['fid'] = shared_fid
+                elif shared_mid:
+                    all_nodes[m]['mid'] = shared_mid
 
     # Third pass: co-parent spouse symmetry and reciprocal parent<->child edges
     for nid, node in all_nodes.items():

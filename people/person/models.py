@@ -251,6 +251,13 @@ class Person(models.Model):
         related_name='spouse_reverse',
         verbose_name='Spouse (Wife / Husband)',
     )
+    siblings = models.ManyToManyField(
+        'self',
+        blank=True,
+        symmetrical=True,
+        verbose_name='Siblings (Brothers / Sisters)',
+        help_text='Link brothers or sisters directly even if parents are unknown.',
+    )
     phone = models.CharField(max_length=200, null=True, blank=True, verbose_name='Phone Number')
     dob = models.DateField(auto_now=False, auto_now_add=False, null=True, blank=True, verbose_name='Date of Birth')
     blood_group = models.CharField(

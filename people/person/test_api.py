@@ -1053,5 +1053,56 @@ class FamilyDigilockerApiTests(APITestCase):
         self.assertEqual(node['data']['blood_group'], 'AB+')
         self.assertTrue(node['data']['is_deceased'])
 
+    def test_api_direct_sibling_link_without_parents(self):
+        self._auth_as('api_alice')
+
+        u_res = self.client.post(
+            reverse('api-people-list'),
+            {'name': 'Uganti Devi', 'gender': 'female', 'relation': 'grandmother'},
+            format='json',
+        )
+        self.assertEqual(u_res.status_code, status.HTTP_201_CREATED)
+        u_id = u_res.data['id']
+
+        j_res = self.client.post(
+            reverse('api-people-list'),
+            {'name': 'Jilu Tudu', 'gender': 'male', 'relation': 'other', 'siblings': [u_id]},
+            format='json',
+        )
+        self.assertEqual(j_res.status_code, status.HTTP_201_CREATED)
+        j_id = j_res.data['id']
+        self.assertEqual(j_res.data['siblings'], [u_id])
+        self.assertEqual(j_res.data['sibling_names'], ['Uganti Devi'])
+
+        # Symmetrical read on Uganti
+        u_get = self.client.get(reverse('api-people-detail', args=[u_id]))
+        self.assertEqual(u_get.data['siblings'], [j_id])
+        self.assertEqual(u_get.data['sibling_names'], ['Jilu Tudu'])
+
+        # Family tree API returns sibling directly even without parents
+        tree_res = self.client.get(reverse('api_person_family_tree', args=[u_id]))
+        self.assertEqual(tree_res.status_code, status.HTTP_200_OK)
+        self.assertIn(j_id, [s['id'] for s in tree_res.data['siblings']])
+
+        # Chart API groups both under shared virtual parent node
+        chart_res = self.client.get(reverse('api_person_family_tree_chart', args=[u_id]))
+        self.assertEqual(chart_res.status_code, status.HTTP_200_OK)
+        nodes = {n['id']: n for n in chart_res.data['nodes']}
+        self.assertIsNotNone(nodes[str(u_id)]['fid'])
+        self.assertEqual(nodes[str(u_id)]['fid'], nodes[str(j_id)]['fid'])
+        shared = nodes[nodes[str(u_id)]['fid']]
+        self.assertTrue(shared['is_virtual_parent'])
+        self.assertIn(str(u_id), shared['rels']['children'])
+        self.assertIn(str(j_id), shared['rels']['children'])
+
+        # IDOR protection: cannot link another user's person as sibling
+        bad_res = self.client.patch(
+            reverse('api-people-detail', args=[u_id]),
+            {'siblings': [self.person2.pk]},
+            format='json',
+        )
+        self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+
 
 

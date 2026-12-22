@@ -295,6 +295,8 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                               if (person.spouseDisplay.isNotEmpty) Text('Spouse: ${person.spouseDisplay}'),
+                              if (person.siblingNames.isNotEmpty)
+                                Text('Siblings: ${person.siblingNames.join(", ")}'),
                               if (person.phone.isNotEmpty) Text('Phone: ${person.phone}'),
                               if (person.fatherDisplay.isNotEmpty || person.motherDisplay.isNotEmpty)
                                 Text(

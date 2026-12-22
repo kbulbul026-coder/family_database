@@ -20,11 +20,16 @@ class FamilyService {
   Future<void> updateProfile({
     required Map<String, String> fields,
     File? imageFile,
+    List<int>? siblings,
   }) async {
     if (imageFile != null) {
       await api.sendMultipart('PATCH', '/api/auth/me/', fields: fields, files: {'image': imageFile});
+      if (siblings != null) {
+        await api.requestJson('PATCH', '/api/auth/me/', body: {'siblings': siblings});
+      }
     } else {
-      await api.requestJson('PATCH', '/api/auth/me/', body: fields);
+      final body = <String, dynamic>{...fields, if (siblings != null) 'siblings': siblings};
+      await api.requestJson('PATCH', '/api/auth/me/', body: body);
     }
   }
 
@@ -82,13 +87,21 @@ class FamilyService {
     int? personId,
     required Map<String, String> fields,
     File? imageFile,
+    List<int>? siblings,
   }) async {
     final path = personId == null ? '/api/people/' : '/api/people/$personId/';
     final method = personId == null ? 'POST' : 'PATCH';
     if (imageFile != null) {
-      await api.sendMultipart(method, path, fields: fields, files: {'image': imageFile});
+      final res = await api.sendMultipart(method, path, fields: fields, files: {'image': imageFile});
+      if (siblings != null) {
+        final targetId = personId ?? res['id'];
+        if (targetId != null) {
+          await api.requestJson('PATCH', '/api/people/$targetId/', body: {'siblings': siblings});
+        }
+      }
     } else {
-      await api.requestJson(method, path, body: fields);
+      final body = <String, dynamic>{...fields, if (siblings != null) 'siblings': siblings};
+      await api.requestJson(method, path, body: body);
     }
   }
 

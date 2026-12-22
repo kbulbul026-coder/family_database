@@ -71,6 +71,8 @@ class PersonModel {
   final String relationDisplay;
   final int? spouseId;
   final String spouseDisplay;
+  final List<int> siblings;
+  final List<String> siblingNames;
   final int? fatherPersonId;
   final int? fatherId;
   final String fatherDisplay;
@@ -108,6 +110,8 @@ class PersonModel {
     this.relationDisplay = '',
     this.spouseId,
     this.spouseDisplay = '',
+    this.siblings = const [],
+    this.siblingNames = const [],
     this.fatherPersonId,
     this.fatherId,
     required this.fatherDisplay,
@@ -146,6 +150,8 @@ class PersonModel {
         relationDisplay: _asStr(json['relation_display']),
         spouseId: _asNullableInt(json['spouse']),
         spouseDisplay: _asStr(json['spouse_display']),
+        siblings: (json['siblings'] as List<dynamic>? ?? []).map(_asInt).toList(),
+        siblingNames: (json['sibling_names'] as List<dynamic>? ?? []).map(_asStr).toList(),
         fatherPersonId: _asNullableInt(json['father_person']),
         fatherId: _asNullableInt(json['father']),
         fatherDisplay: _asStr(json['father_display']),
@@ -184,6 +190,8 @@ class PersonModel {
         'relation_display': relationDisplay,
         'spouse': spouseId,
         'spouse_display': spouseDisplay,
+        'siblings': siblings,
+        'sibling_names': siblingNames,
         'father_person': fatherPersonId,
         'father': fatherId,
         'father_display': fatherDisplay,

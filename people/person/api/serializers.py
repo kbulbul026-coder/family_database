@@ -133,6 +133,12 @@ class PersonSerializer(serializers.ModelSerializer):
     blood_group_display = serializers.CharField(source='get_blood_group_display', read_only=True, default='')
     relation_display = serializers.CharField(source='get_relation_display', read_only=True, default='')
     spouse_display = serializers.SerializerMethodField()
+    siblings = serializers.PrimaryKeyRelatedField(
+        queryset=Person.objects.all(),
+        many=True,
+        required=False,
+    )
+    sibling_names = serializers.SerializerMethodField()
     is_parent = serializers.SerializerMethodField()
     vaccine_display = serializers.CharField(source='get_vaccine_display', read_only=True, default='')
     image_url = serializers.SerializerMethodField()
@@ -161,6 +167,8 @@ class PersonSerializer(serializers.ModelSerializer):
             'relation_display',
             'spouse',
             'spouse_display',
+            'siblings',
+            'sibling_names',
             'father_person',
             'father',
             'father_name',
@@ -208,6 +216,12 @@ class PersonSerializer(serializers.ModelSerializer):
         if obj.spouse_id and obj.spouse:
             return obj.spouse.name or str(obj.spouse.django_username or f'Member #{obj.spouse_id}')
         return ''
+
+    def get_sibling_names(self, obj):
+        return [
+            s.name or str(s.django_username or f'Member #{s.pk}')
+            for s in obj.siblings.all().order_by('name', 'id')
+        ]
 
     def get_is_parent(self, obj):
         return Parent.objects.filter(person=obj).exists()
@@ -283,6 +297,9 @@ class PersonSerializer(serializers.ModelSerializer):
 
     def validate_mother_person(self, value):
         return self._validate_related_person(value, 'mother')
+
+    def validate_siblings(self, value):
+        return [self._validate_related_person(sib, 'sibling') for sib in value]
 
     def validate(self, attrs):
         attrs = super().validate(attrs)

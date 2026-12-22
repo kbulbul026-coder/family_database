@@ -160,6 +160,16 @@
       <div class="fd-info-value"><a href="{% url 'person-detail' person.spouse.id %}">{{ person.spouse.name|default:person.spouse.django_username }}</a></div>
     </div>
     {% endif %}
+    {% if person.siblings.all %}
+    <div class="fd-info-item">
+      <div class="fd-info-label">Siblings (Bhai / Behan)</div>
+      <div class="fd-info-value">
+        {% for sib in person.siblings.all %}
+          <a href="{% url 'person-detail' sib.id %}" class="text-decoration-none">{% if sib.is_deceased %}Late {% endif %}{{ sib.name|default:sib.django_username }}</a>{% if not forloop.last %}, {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
     <div class="fd-info-item">
       <div class="fd-info-label">COVID-19 Vaccination</div>
       <div class="fd-info-value">{{ person.get_vaccine_display|default:"N/A" }}</div>

@@ -1352,6 +1352,57 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         bg_miss = self.client.get(reverse('persons') + '?blood_group=AB-')
         self.assertNotContains(bg_miss, 'Grandpa Demo')
 
+    def test_direct_sibling_link_without_known_parents_web(self):
+        self.client.force_login(self.user1)
+
+        # Create Uganti Devi with no father/mother
+        add_uganti = self.client.post(
+            reverse('family-member-add'),
+            {'name': 'Uganti Devi', 'gender': 'female', 'relation': 'grandmother'},
+            follow=True,
+        )
+        self.assertEqual(add_uganti.status_code, 200)
+        uganti = Person.objects.get(managed_by=self.user1, name='Uganti Devi')
+
+        # Create Jilu Tudu and link directly as sibling via form (save_m2m verified)
+        add_jilu = self.client.post(
+            reverse('family-member-add'),
+            {
+                'name': 'Jilu Tudu',
+                'gender': 'male',
+                'relation': 'other',
+                'siblings': [uganti.pk],
+            },
+            follow=True,
+        )
+        self.assertEqual(add_jilu.status_code, 200)
+        jilu = Person.objects.get(managed_by=self.user1, name='Jilu Tudu')
+
+        # Symmetrical link verified both ways with no parents set
+        self.assertIn(jilu, uganti.siblings.all())
+        self.assertIn(uganti, jilu.siblings.all())
+        self.assertIsNone(uganti.father)
+        self.assertIsNone(jilu.father)
+
+        # Dashboard and print summary show sibling
+        uganti_dash = self.client.get(reverse('person-detail', args=[uganti.pk]))
+        self.assertContains(uganti_dash, 'Jilu Tudu')
+        uganti_print = self.client.get(reverse('person-print', args=[uganti.pk]))
+        self.assertContains(uganti_print, 'Jilu Tudu')
+
+        # Family tree classic & butterfly chart group them under virtual "Parents Unknown"
+        tree_resp = self.client.get(reverse('family-tree-person', args=[uganti.pk]))
+        self.assertEqual(tree_resp.status_code, 200)
+        self.assertIn(jilu, tree_resp.context['siblings'])
+        nodes_by_id = {n['id']: n for n in tree_resp.context['chart_data']['nodes']}
+        u_node = nodes_by_id[str(uganti.pk)]
+        j_node = nodes_by_id[str(jilu.pk)]
+        self.assertIsNotNone(u_node['fid'])
+        self.assertEqual(u_node['fid'], j_node['fid'])
+        self.assertTrue(nodes_by_id[u_node['fid']]['is_virtual_parent'])
+        self.assertEqual(nodes_by_id[u_node['fid']]['name'], 'Parents Unknown')
+
+
 
 
 
