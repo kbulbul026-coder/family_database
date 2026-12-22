@@ -184,6 +184,8 @@ class PersonViewSet(viewsets.ModelViewSet):
             qs = qs.filter(
                 Q(name__icontains=query)
                 | Q(phone__icontains=query)
+                | Q(birth_place__icontains=query)
+                | Q(living_place__icontains=query)
                 | Q(django_username__username__icontains=query)
             )
         status_filter = (self.request.query_params.get('filter') or '').strip()

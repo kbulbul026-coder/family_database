@@ -298,6 +298,8 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                               if (person.siblingNames.isNotEmpty)
                                 Text('Siblings: ${person.siblingNames.join(", ")}'),
                               if (person.phone.isNotEmpty) Text('Phone: ${person.phone}'),
+                              if (person.birthPlace.isNotEmpty) Text('Birth Place: ${person.birthPlace}'),
+                              if (person.livingPlace.isNotEmpty) Text('Living Place: ${person.livingPlace}'),
                               if (person.fatherDisplay.isNotEmpty || person.motherDisplay.isNotEmpty)
                                 Text(
                                   'Parents: ${person.fatherDisplay.isEmpty ? "-" : person.fatherDisplay} / ${person.motherDisplay.isEmpty ? "-" : person.motherDisplay}',

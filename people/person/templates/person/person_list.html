@@ -12,7 +12,7 @@
       </div>
       <form method="get" class="row g-2">
         <div class="col-md-4">
-          <input type="text" name="q" value="{{ query }}" class="form-control" placeholder="Search by name, phone, or username...">
+          <input type="text" name="q" value="{{ query }}" class="form-control" placeholder="Search by name, phone, place, or username...">
         </div>
         <div class="col-md-3">
           <select name="filter" class="form-select">
@@ -79,6 +79,12 @@
                 <div class="small text-muted mb-3">
                   {% if person.is_deceased %}
                     <div class="text-dark fw-semibold"><i class="fa fa-clock-o"></i> {% if person.date_of_death %}Died: {{ person.date_of_death }}{% else %}Deceased (Late){% endif %}</div>
+                  {% endif %}
+                  {% if person.living_place %}
+                    <div><i class="fa fa-map-marker text-primary"></i> Living: {{ person.living_place }}</div>
+                  {% endif %}
+                  {% if person.birth_place %}
+                    <div><i class="fa fa-home text-secondary"></i> Born: {{ person.birth_place }}</div>
                   {% endif %}
                   {% if person.phone %}<div><i class="fa fa-phone"></i> {{ person.phone }}</div>{% endif %}
                   {% if person.vaccine and person.vaccine != 'unknown' %}

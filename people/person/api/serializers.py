@@ -83,6 +83,8 @@ class RegisterSerializer(serializers.Serializer):
         required=False,
         allow_blank=True,
     )
+    birth_place = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    living_place = serializers.CharField(max_length=200, required=False, allow_blank=True)
     father_name = serializers.CharField(max_length=200, required=False, allow_blank=True)
     mother_name = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
@@ -114,6 +116,12 @@ class RegisterSerializer(serializers.Serializer):
         blood_group = (validated_data.get('blood_group') or '').strip()
         if blood_group:
             person.blood_group = blood_group
+        birth_place = (validated_data.get('birth_place') or '').strip()
+        if birth_place:
+            person.birth_place = birth_place
+        living_place = (validated_data.get('living_place') or '').strip()
+        if living_place:
+            person.living_place = living_place
         father = resolve_parent(validated_data.get('father_name'), None)
         mother = resolve_parent(validated_data.get('mother_name'), None)
         if father is not None:
@@ -180,6 +188,8 @@ class PersonSerializer(serializers.ModelSerializer):
             'is_parent',
             'phone',
             'dob',
+            'birth_place',
+            'living_place',
             'blood_group',
             'blood_group_display',
             'is_deceased',

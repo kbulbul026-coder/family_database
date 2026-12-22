@@ -1103,6 +1103,46 @@ class FamilyDigilockerApiTests(APITestCase):
         )
         self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_api_birth_place_and_living_place(self):
+        self._auth_as('api_alice')
+
+        res = self.client.post(
+            reverse('api-people-list'),
+            {
+                'name': 'Place API Member',
+                'birth_place': 'Deoghar',
+                'living_place': 'Bengaluru',
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        pid = res.data['id']
+        self.assertEqual(res.data['birth_place'], 'Deoghar')
+        self.assertEqual(res.data['living_place'], 'Bengaluru')
+
+        # Search by birth_place and living_place
+        self.assertEqual([p['id'] for p in self.client.get(reverse('api-people-list') + '?q=Deoghar').data], [pid])
+        self.assertEqual([p['id'] for p in self.client.get(reverse('api-people-list') + '?q=Bengaluru').data], [pid])
+
+        # Patch /me
+        me_res = self.client.patch(
+            reverse('api_me'),
+            {'birth_place': 'Dumka', 'living_place': 'Patna'},
+            format='json',
+        )
+        self.assertEqual(me_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(me_res.data['person']['birth_place'], 'Dumka')
+        self.assertEqual(me_res.data['person']['living_place'], 'Patna')
+
+        # Chart API exposes birth_place & living_place
+        chart_res = self.client.get(reverse('api_family_tree_chart'))
+        node = next(n for n in chart_res.data['nodes'] if n['id'] == str(pid))
+        self.assertEqual(node['birth_place'], 'Deoghar')
+        self.assertEqual(node['living_place'], 'Bengaluru')
+        self.assertEqual(node['data']['birth_place'], 'Deoghar')
+        self.assertEqual(node['data']['living_place'], 'Bengaluru')
+
+
 
 
 

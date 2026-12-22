@@ -1402,6 +1402,54 @@ class FamilyDigilockerSecurityAndViewsTests(TestCase):
         self.assertTrue(nodes_by_id[u_node['fid']]['is_virtual_parent'])
         self.assertEqual(nodes_by_id[u_node['fid']]['name'], 'Parents Unknown')
 
+    def test_birth_place_and_living_place_web_flow(self):
+        self.client.force_login(self.user1)
+
+        resp = self.client.post(
+            reverse('family-member-add'),
+            {
+                'name': 'Place Demo Member',
+                'gender': 'male',
+                'birth_place': 'Bhalbinda, Deoghar',
+                'living_place': 'Ranchi, Jharkhand',
+            },
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        member = Person.objects.get(managed_by=self.user1, name='Place Demo Member')
+        self.assertEqual(member.birth_place, 'Bhalbinda, Deoghar')
+        self.assertEqual(member.living_place, 'Ranchi, Jharkhand')
+
+        # Dashboard, print summary, and family tree render places
+        self.assertContains(resp, 'Bhalbinda, Deoghar')
+        self.assertContains(resp, 'Ranchi, Jharkhand')
+        print_resp = self.client.get(reverse('person-print', args=[member.pk]))
+        self.assertContains(print_resp, 'Bhalbinda, Deoghar')
+        self.assertContains(print_resp, 'Ranchi, Jharkhand')
+
+        tree_resp = self.client.get(reverse('family-tree-person', args=[member.pk]))
+        self.assertContains(tree_resp, 'Ranchi, Jharkhand')
+        node = next(n for n in tree_resp.context['chart_data']['nodes'] if n['id'] == str(member.pk))
+        self.assertEqual(node['birth_place'], 'Bhalbinda, Deoghar')
+        self.assertEqual(node['living_place'], 'Ranchi, Jharkhand')
+
+        # ZIP export summary includes places
+        import io
+        import zipfile
+
+        zip_resp = self.client.get(reverse('person-export-zip', args=[member.pk]))
+        with zipfile.ZipFile(io.BytesIO(zip_resp.content), 'r') as zf:
+            summary_txt = zf.read('summary.txt').decode('utf-8')
+        self.assertIn('Birth Place: Bhalbinda, Deoghar', summary_txt)
+        self.assertIn('Living Place: Ranchi, Jharkhand', summary_txt)
+
+        # Admin list search matches birth_place & living_place
+        admin_user = User.objects.create_superuser('admin_place', 'ap@example.com', 'pass12345')
+        self.client.force_login(admin_user)
+        self.assertContains(self.client.get(reverse('persons') + '?q=Bhalbinda'), 'Place Demo Member')
+        self.assertContains(self.client.get(reverse('persons') + '?q=Ranchi'), 'Place Demo Member')
+
+
 
 
 

@@ -124,6 +124,14 @@
       <div class="fd-info-value">{{ person.dob|default:"N/A" }}</div>
     </div>
     <div class="fd-info-item">
+      <div class="fd-info-label">Birth Place</div>
+      <div class="fd-info-value">{{ person.birth_place|default:"Not specified" }}</div>
+    </div>
+    <div class="fd-info-item">
+      <div class="fd-info-label">Living Place</div>
+      <div class="fd-info-value">{{ person.living_place|default:"Not specified" }}</div>
+    </div>
+    <div class="fd-info-item">
       <div class="fd-info-label">Blood Group</div>
       <div class="fd-info-value">
         {% if person.blood_group %}

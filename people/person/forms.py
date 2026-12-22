@@ -141,6 +141,8 @@ class UserRegisterForm(UserCreationForm):
         required=False,
         label='Blood Group',
     )
+    birth_place = forms.CharField(max_length=200, required=False, label='Birth Place')
+    living_place = forms.CharField(max_length=200, required=False, label='Living Place / Current Address')
     father = forms.ModelChoiceField(
         queryset=Parent.objects.order_by('name'),
         required=False,
@@ -166,7 +168,7 @@ class UserRegisterForm(UserCreationForm):
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'gender', 'blood_group', 'father', 'father_name', 'mother', 'mother_name', 'password1', 'password2']
+        fields = ['username', 'email', 'gender', 'blood_group', 'birth_place', 'living_place', 'father', 'father_name', 'mother', 'mother_name', 'password1', 'password2']
 
     def save(self, commit=True):
         user = super().save(commit=commit)
@@ -178,6 +180,12 @@ class UserRegisterForm(UserCreationForm):
             blood_group = (self.cleaned_data.get('blood_group') or '').strip()
             if blood_group:
                 person.blood_group = blood_group
+            birth_place = (self.cleaned_data.get('birth_place') or '').strip()
+            if birth_place:
+                person.birth_place = birth_place
+            living_place = (self.cleaned_data.get('living_place') or '').strip()
+            if living_place:
+                person.living_place = living_place
             father = _resolve_parent(self.cleaned_data.get('father_name'), self.cleaned_data.get('father'))
             mother = _resolve_parent(self.cleaned_data.get('mother_name'), self.cleaned_data.get('mother'))
             if father is not None:
@@ -227,6 +235,8 @@ class ProfileUpdateForm(forms.ModelForm):
             'mother_name',
             'phone',
             'dob',
+            'birth_place',
+            'living_place',
             'blood_group',
             'is_deceased',
             'date_of_death',

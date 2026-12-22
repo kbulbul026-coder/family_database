@@ -907,6 +907,8 @@ function setTreeViewMode(mode) {
     } else if (raw.birthday) {
       parts.push('Born: ' + raw.birthday);
     }
+    if (raw.birth_place) parts.push('Birth Place: ' + raw.birth_place);
+    if (raw.living_place) parts.push('Living: ' + raw.living_place);
     if (raw.connected_username) parts.push('Connected @' + raw.connected_username);
     document.getElementById('ftSelMeta').textContent = parts.join(' • ') || 'Tap any card to re-center tree • Pinch/scroll to zoom';
 

@@ -75,7 +75,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
               child: TextField(
                 controller: _searchCtrl,
                 decoration: InputDecoration(
-                  hintText: 'Search family member by name or phone...',
+                  hintText: 'Search member by name, phone, or place...',
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: IconButton(icon: const Icon(Icons.arrow_forward), onPressed: _load),
                   border: const OutlineInputBorder(),
@@ -244,6 +244,8 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                             ? 'Connected (@${m.connectedUsername}) • Docs Shared'
                                             : 'Connected (@${m.connectedUsername}) • Tree Only',
                                       if (m.spouseDisplay.isNotEmpty) 'Spouse: ${m.spouseDisplay}',
+                                      if (m.livingPlace.isNotEmpty) 'Living: ${m.livingPlace}',
+                                      if (m.birthPlace.isNotEmpty && m.livingPlace.isEmpty) 'Born: ${m.birthPlace}',
                                       if (m.phone.isNotEmpty) m.phone,
                                       if (m.fatherDisplay.isNotEmpty) 'S/D/o ${m.fatherDisplay}',
                                     ].join(' • '),

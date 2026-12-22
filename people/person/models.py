@@ -260,6 +260,18 @@ class Person(models.Model):
     )
     phone = models.CharField(max_length=200, null=True, blank=True, verbose_name='Phone Number')
     dob = models.DateField(auto_now=False, auto_now_add=False, null=True, blank=True, verbose_name='Date of Birth')
+    birth_place = models.CharField(
+        max_length=200,
+        blank=True,
+        default='',
+        verbose_name='Birth Place',
+    )
+    living_place = models.CharField(
+        max_length=200,
+        blank=True,
+        default='',
+        verbose_name='Living Place / Current Address',
+    )
     blood_group = models.CharField(
         max_length=8,
         blank=True,

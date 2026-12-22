@@ -34,6 +34,11 @@
       {% if node.dob %}DOB: {{ node.dob }}{% elif node.phone %}{{ node.phone }}{% else %}ID #{{ node.id }}{% endif %}
     {% endif %}
   </div>
+  {% if node.living_place or node.birth_place %}
+    <div class="ft-node-meta" style="margin-top:-3px;">
+      <i class="fa fa-map-marker"></i> {{ node.living_place|default:node.birth_place }}
+    </div>
+  {% endif %}
   {% if node.id in connection_map %}
     <div class="ft-connected-badge">
       &#128279; {% if node.django_username %}Connected @{{ node.django_username.username }}{% elif node.managed_by %}From @{{ node.managed_by.username }}'s Tree{% else %}Connected Login{% endif %}

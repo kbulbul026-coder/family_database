@@ -82,6 +82,8 @@ class PersonModel {
   final bool isParent;
   final String phone;
   final String? dob;
+  final String birthPlace;
+  final String livingPlace;
   final String bloodGroup;
   final String bloodGroupDisplay;
   final bool isDeceased;
@@ -121,6 +123,8 @@ class PersonModel {
     this.isParent = false,
     required this.phone,
     this.dob,
+    this.birthPlace = '',
+    this.livingPlace = '',
     this.bloodGroup = '',
     this.bloodGroupDisplay = '',
     this.isDeceased = false,
@@ -161,6 +165,8 @@ class PersonModel {
         isParent: _asBool(json['is_parent']),
         phone: _asStr(json['phone']),
         dob: _asNullableStr(json['dob']),
+        birthPlace: _asStr(json['birth_place']),
+        livingPlace: _asStr(json['living_place']),
         bloodGroup: _asStr(json['blood_group']),
         bloodGroupDisplay: _asStr(json['blood_group_display']),
         isDeceased: _asBool(json['is_deceased']),
@@ -201,6 +207,8 @@ class PersonModel {
         'is_parent': isParent,
         'phone': phone,
         'dob': dob,
+        'birth_place': birthPlace,
+        'living_place': livingPlace,
         'blood_group': bloodGroup,
         'blood_group_display': bloodGroupDisplay,
         'is_deceased': isDeceased,
@@ -942,6 +950,8 @@ class FamilyChartNode {
   final String photoUrl;
   final String birthYear;
   final String dob;
+  final String birthPlace;
+  final String livingPlace;
   final String bloodGroup;
   final bool isDeceased;
   final String dateOfDeath;
@@ -966,6 +976,8 @@ class FamilyChartNode {
     this.photoUrl = '',
     this.birthYear = '',
     this.dob = '',
+    this.birthPlace = '',
+    this.livingPlace = '',
     this.bloodGroup = '',
     this.isDeceased = false,
     this.dateOfDeath = '',
@@ -993,6 +1005,8 @@ class FamilyChartNode {
         photoUrl: _asStr(json['photo_url']),
         birthYear: _asStr(json['birth_year']),
         dob: _asStr(json['dob']),
+        birthPlace: _asStr(json['birth_place']),
+        livingPlace: _asStr(json['living_place']),
         bloodGroup: _asStr(json['blood_group']),
         isDeceased: _asBool(json['is_deceased']),
         dateOfDeath: _asStr(json['date_of_death']),

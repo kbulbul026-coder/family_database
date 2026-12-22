@@ -314,6 +314,8 @@ Future<bool> showPersonFormSheet(
   final nameCtrl = TextEditingController(text: existing?.name ?? '');
   final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
   final dobCtrl = TextEditingController(text: existing?.dob ?? '');
+  final birthPlaceCtrl = TextEditingController(text: existing?.birthPlace ?? '');
+  final livingPlaceCtrl = TextEditingController(text: existing?.livingPlace ?? '');
   final dodCtrl = TextEditingController(text: existing?.dateOfDeath ?? '');
   final fatherCtrl = TextEditingController(text: existing?.fatherDisplay ?? '');
   final motherCtrl = TextEditingController(text: existing?.motherDisplay ?? '');
@@ -516,6 +518,16 @@ Future<bool> showPersonFormSheet(
               const SizedBox(height: 10),
               _dateField(ctx, 'Date of Birth (YYYY-MM-DD)', dobCtrl),
               const SizedBox(height: 10),
+              TextField(
+                controller: birthPlaceCtrl,
+                decoration: const InputDecoration(labelText: 'Birth Place (optional)', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: livingPlaceCtrl,
+                decoration: const InputDecoration(labelText: 'Living Place / Current Address (optional)', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 10),
               _dropdownField(
                 label: 'Blood Group (optional)',
                 value: bloodGroup,
@@ -608,6 +620,8 @@ Future<bool> showPersonFormSheet(
                             'father_person': fatherPersonId?.toString() ?? '',
                             'mother_person': motherPersonId?.toString() ?? '',
                             'phone': phoneCtrl.text.trim(),
+                            'birth_place': birthPlaceCtrl.text.trim(),
+                            'living_place': livingPlaceCtrl.text.trim(),
                             'father_name': fatherCtrl.text.trim(),
                             'mother_name': motherCtrl.text.trim(),
                             'blood_group': bloodGroup,

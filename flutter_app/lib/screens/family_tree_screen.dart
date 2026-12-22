@@ -84,6 +84,10 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                 } else if (bday.isNotEmpty) {
                   parts.add('Born: $bday');
                 }
+                final birthPlace = (data['birth_place'] ?? '').toString();
+                if (birthPlace.isNotEmpty) parts.add('Birth: $birthPlace');
+                final livingPlace = (data['living_place'] ?? '').toString();
+                if (livingPlace.isNotEmpty) parts.add('Living: $livingPlace');
                 _selMeta = parts.isNotEmpty ? parts.join(' • ') : 'Tap any card to center tree';
                 _selPersonId = int.tryParse((data['id'] ?? '').toString());
                 _selCanViewDocs = data['can_view_docs'] == true;
@@ -530,6 +534,16 @@ class _FamilyTreeScreenState extends State<FamilyTreeScreen> {
                 child: Text(
                   isDeceased ? 'Born: ${m.dob} (Late)' : 'DOB: ${m.dob}',
                   style: TextStyle(fontSize: 10, color: Colors.blueGrey.shade600),
+                ),
+              ),
+            if (m.livingPlace.isNotEmpty || m.birthPlace.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  m.livingPlace.isNotEmpty ? m.livingPlace : m.birthPlace,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 9.5, color: Colors.blueGrey.shade600),
                 ),
               ),
             if (m.isConnected)

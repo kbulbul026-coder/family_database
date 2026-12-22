@@ -1112,6 +1112,8 @@ def get_family_chart_data(user, focus_person, *, request=None, use_api_urls=Fals
         f3_gender = 'M' if gender_code == 'male' else ('F' if gender_code == 'female' else '')
         birth_year = str(p.dob.year) if p.dob else ''
         dob_str = p.dob.isoformat() if p.dob else ''
+        birth_place = p.birth_place or ''
+        living_place = p.living_place or ''
         death_year = str(p.date_of_death.year) if p.date_of_death else ''
         dod_str = p.date_of_death.isoformat() if p.date_of_death else ''
         blood_group = p.blood_group or ''
@@ -1134,6 +1136,8 @@ def get_family_chart_data(user, focus_person, *, request=None, use_api_urls=Fals
             'photo_url': photo_url,
             'birth_year': birth_year,
             'dob': dob_str,
+            'birth_place': birth_place,
+            'living_place': living_place,
             'blood_group': blood_group,
             'is_deceased': is_deceased,
             'date_of_death': dod_str,
@@ -1150,6 +1154,8 @@ def get_family_chart_data(user, focus_person, *, request=None, use_api_urls=Fals
                 'gender': f3_gender,
                 'first name': display_name,
                 'birthday': birth_year or dob_str,
+                'birth_place': birth_place,
+                'living_place': living_place,
                 'blood_group': blood_group,
                 'is_deceased': is_deceased,
                 'date_of_death': dod_str,
@@ -1188,6 +1194,8 @@ def get_family_chart_data(user, focus_person, *, request=None, use_api_urls=Fals
                 'photo_url': '',
                 'birth_year': '',
                 'dob': '',
+                'birth_place': '',
+                'living_place': '',
                 'blood_group': '',
                 'is_deceased': False,
                 'date_of_death': '',
@@ -1204,6 +1212,8 @@ def get_family_chart_data(user, focus_person, *, request=None, use_api_urls=Fals
                     'gender': f3_gender,
                     'first name': parent_obj.name.strip(),
                     'birthday': '',
+                    'birth_place': '',
+                    'living_place': '',
                     'blood_group': '',
                     'is_deceased': False,
                     'date_of_death': '',
@@ -1369,6 +1379,8 @@ def get_family_chart_data(user, focus_person, *, request=None, use_api_urls=Fals
                     'photo_url': '',
                     'birth_year': '',
                     'dob': '',
+                    'birth_place': '',
+                    'living_place': '',
                     'blood_group': '',
                     'is_deceased': False,
                     'date_of_death': '',
@@ -1385,6 +1397,8 @@ def get_family_chart_data(user, focus_person, *, request=None, use_api_urls=Fals
                         'gender': '',
                         'first name': 'Parents Unknown',
                         'birthday': '',
+                        'birth_place': '',
+                        'living_place': '',
                         'blood_group': '',
                         'is_deceased': False,
                         'date_of_death': '',
@@ -1477,6 +1491,8 @@ def build_person_export_zip_bytes(user, person):
         f'Spouse: {person.spouse or ""}',
         f'Phone: {person.phone or ""}',
         f'Date of Birth: {person.dob or ""}',
+        f'Birth Place: {person.birth_place or ""}',
+        f'Living Place: {person.living_place or ""}',
         f'Blood Group: {person.get_blood_group_display() or ""}',
         f'Status: {"Deceased (Late)" if person.is_deceased else "Living"}',
         f'Date of Death: {person.date_of_death or ""}',

@@ -123,6 +123,8 @@
         name: raw['first name'] || 'Member',
         kinship: _kinships[datum.id] || raw.role || sideLabel(raw.side),
         birthday: raw.birthday || '',
+        birth_place: raw.birth_place || '',
+        living_place: raw.living_place || '',
         blood_group: raw.blood_group || '',
         is_deceased: Boolean(raw.is_deceased),
         date_of_death: raw.date_of_death || '',
