@@ -11,4 +11,6 @@ python manage.py seed_hasda_land
 
 python manage.py seed_karma_roll
 
+python manage.py seed_karma_2026_roll
+
 python manage.py seed_jawabak_roll
