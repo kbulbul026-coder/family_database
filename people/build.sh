@@ -8,3 +8,5 @@ python manage.py collectstatic --no-input
 python manage.py migrate
 
 python manage.py seed_hasda_land
+
+python manage.py seed_karma_roll

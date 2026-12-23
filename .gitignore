@@ -5,6 +5,7 @@
 *.png
 !people/person/static/person/maps/*.png
 !people/media/land/*/*.pdf
+!people/person/data/Karma_Dumka.pdf
 *.mp4
 # Python
 *.pyc/

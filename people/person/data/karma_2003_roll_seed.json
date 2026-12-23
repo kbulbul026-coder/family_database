@@ -1,0 +1,173 @@
+{
+  "source_pdf": "Karma_Dumka.pdf",
+  "source_metadata": {
+    "title": "निर्वाचक नामावली 2003, राज्य (S27) झारखण्ड",
+    "revision_year": 2003,
+    "qualifying_date": "2003-01-01",
+    "effective_date": "2003-02-10",
+    "vidhan_sabha": "10, दुमका (अ.ज.जा.)",
+    "lok_sabha": "2, दुमका (अ.ज.जा.)",
+    "part_no": "079",
+    "section": "04",
+    "village": "करमाटांर (Karmatar / Karma)",
+    "thana_no": "19",
+    "main_village": "काठीजोरिया (Kathijoria)",
+    "post_office": "घासीपुर (Ghasipur)",
+    "pin_code": "814119",
+    "panchayat": "घासीपुर (Ghasipur)",
+    "block": "दुमका (Dumka)",
+    "police_station": "दुमका मुफसिल थाना (Dumka Muffasil)",
+    "subdivision": "दुमका सदर (Dumka Sadar)",
+    "district": "दुमका (Dumka)",
+    "polling_station": "79, प्राथमिक विद्यालय भवन, काठीजोरिया",
+    "page_no": 12,
+    "house_no": "15",
+    "serial_range": "532-537",
+    "total_pages": 23
+  },
+  "living_place": "House No. 15, Karmatar (Thana No. 19), PO Ghasipur, Dumka, Jharkhand 814119",
+  "people": [
+    {
+      "key": "losa_kol",
+      "name": "Losa Kol",
+      "name_hi": "लोसा कोल'",
+      "relation": "other",
+      "gender": "male",
+      "father_key": null,
+      "spouse_key": "duliya_kolin",
+      "sibling_keys": [],
+      "roll_sr_no": null,
+      "age_2003": null,
+      "approx_birth_year": null,
+      "voter_id": null
+    },
+    {
+      "key": "duliya_kolin",
+      "name": "Duliya Kolin",
+      "name_hi": "दुलिया कोलिन",
+      "relation": "other",
+      "gender": "female",
+      "father_key": null,
+      "spouse_key": "losa_kol",
+      "sibling_keys": [],
+      "roll_sr_no": null,
+      "age_2003": null,
+      "approx_birth_year": null,
+      "voter_id": null
+    },
+    {
+      "key": "jitu_kol",
+      "name": "Jitu Kol",
+      "name_hi": "जितु कोल'",
+      "relation": "other",
+      "gender": "male",
+      "father_key": "losa_kol",
+      "spouse_key": "muni_devi",
+      "sibling_keys": ["munsa_kol", "bhola_kol"],
+      "roll_sr_no": 532,
+      "age_2003": 53,
+      "approx_birth_year": "1949-1950",
+      "voter_id": null
+    },
+    {
+      "key": "muni_devi",
+      "name": "Muni Devi",
+      "name_hi": "मुनी देवी",
+      "relation": "other",
+      "gender": "female",
+      "father_key": null,
+      "spouse_key": "jitu_kol",
+      "sibling_keys": [],
+      "roll_sr_no": 533,
+      "age_2003": 58,
+      "approx_birth_year": "1944-1945",
+      "voter_id": "BR/27/160/234193"
+    },
+    {
+      "key": "munsa_kol",
+      "name": "Munsa Kol",
+      "name_hi": "मुनसा कोल'",
+      "relation": "other",
+      "gender": "male",
+      "father_key": "losa_kol",
+      "spouse_key": "dena_kolin",
+      "sibling_keys": ["jitu_kol", "bhola_kol"],
+      "roll_sr_no": 534,
+      "age_2003": 50,
+      "approx_birth_year": "1952-1953",
+      "voter_id": "BR/27/160/234194"
+    },
+    {
+      "key": "dena_kolin",
+      "name": "Dena Kolin",
+      "name_hi": "देना. कोलीन",
+      "relation": "other",
+      "gender": "female",
+      "father_key": null,
+      "spouse_key": "munsa_kol",
+      "sibling_keys": [],
+      "roll_sr_no": 535,
+      "age_2003": 50,
+      "approx_birth_year": "1952-1953",
+      "voter_id": "BR/27/160/234195"
+    },
+    {
+      "key": "bhola_kol",
+      "name": "Bhola Kol",
+      "name_hi": "भोला कोल",
+      "relation": "other",
+      "gender": "male",
+      "father_key": "losa_kol",
+      "spouse_key": "maha_wati_kolin",
+      "sibling_keys": ["jitu_kol", "munsa_kol"],
+      "roll_sr_no": 536,
+      "age_2003": 31,
+      "approx_birth_year": "1971-1972",
+      "voter_id": null
+    },
+    {
+      "key": "maha_wati_kolin",
+      "name": "Maha Wati Kolin",
+      "name_hi": "महा वती कोलिन",
+      "relation": "other",
+      "gender": "female",
+      "father_key": null,
+      "spouse_key": "bhola_kol",
+      "sibling_keys": [],
+      "roll_sr_no": 537,
+      "age_2003": 30,
+      "approx_birth_year": "1972-1973",
+      "voter_id": null
+    }
+  ],
+  "identities": [
+    {
+      "person_key": "losa_kol",
+      "id_type": "other",
+      "cert_no": "AC10-Part079-2003",
+      "remark": "2003 Electoral Roll, AC 10 Dumka (ST) Part 079, Sec 04 Karmatar (Thana 19), House 15, p.12, Sr.532-537: Jitu(53), Muni(58), Munsa(50), Dena(50), Bhola(31), Maha Wati(30).",
+      "attach_source_pdf": true
+    },
+    {
+      "person_key": "muni_devi",
+      "id_type": "voter_id",
+      "cert_no": "BR/27/160/234193",
+      "remark": "2003 Roll AC10 Part 079, Sec 04 Karmatar (Thana 19), House 15, p.12, Sr.533 | मुनी देवी, W/o जितु कोल', Age 58 (01.01.2003)",
+      "attach_source_pdf": false
+    },
+    {
+      "person_key": "munsa_kol",
+      "id_type": "voter_id",
+      "cert_no": "BR/27/160/234194",
+      "remark": "2003 Roll AC10 Part 079, Sec 04 Karmatar (Thana 19), House 15, p.12, Sr.534 | मुनसा कोल', S/o लोसा कोल', Age 50 (01.01.2003)",
+      "attach_source_pdf": false
+    },
+    {
+      "person_key": "dena_kolin",
+      "id_type": "voter_id",
+      "cert_no": "BR/27/160/234195",
+      "remark": "2003 Roll AC10 Part 079, Sec 04 Karmatar (Thana 19), House 15, p.12, Sr.535 | देना. कोलीन, W/o मुनसा कोल', Age 50 (01.01.2003)",
+      "attach_source_pdf": false
+    }
+  ]
+}
