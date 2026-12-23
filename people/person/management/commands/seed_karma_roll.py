@@ -99,6 +99,17 @@ class Command(BaseCommand):
                     person.father = father_parent
                     update_fields.append('father')
 
+            mother_key = row.get('mother_key')
+            if mother_key and mother_key in key_to_person:
+                mother_person = key_to_person[mother_key]
+                mother_parent = ensure_parent_for_person(mother_person)
+                if person.mother_person_id is None:
+                    person.mother_person = mother_person
+                    update_fields.append('mother_person')
+                if person.mother_id is None and mother_parent is not None:
+                    person.mother = mother_parent
+                    update_fields.append('mother')
+
             spouse_key = row.get('spouse_key')
             if spouse_key and spouse_key in key_to_person and person.spouse_id is None:
                 person.spouse = key_to_person[spouse_key]
