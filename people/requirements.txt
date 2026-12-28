@@ -2,7 +2,7 @@ asgiref>=3.8.1
 brotli>=1.1.0
 click>=8.1.8
 dj-database-url>=2.1.0
-Django>=4.2.25,<7.0
+Django>=6.1.4,<6.2
 django-cors-headers>=4.3.0
 django-crispy-forms>=2.0
 crispy-bootstrap4

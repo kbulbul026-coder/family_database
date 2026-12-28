@@ -368,9 +368,16 @@ class Identy(models.Model):
 
     @property
     def masked_cert_no(self):
-        if self.id_type == 'uida' and self.cert_no and len(self.cert_no) >= 4:
-            return f'XXXX XXXX {self.cert_no[-4:]}'
-        return self.cert_no or ''
+        if not self.cert_no:
+            return ''
+        val = self.cert_no.strip()
+        if self.id_type == 'uida' and len(val) >= 4:
+            return f'XXXX XXXX {val[-4:]}'
+        if self.id_type in {'eshram', 'apy'} and len(val) >= 4:
+            return f'XXXX XXXX {val[-4:]}'
+        if self.id_type in {'pan', 'passport', 'bank'} and len(val) > 4:
+            return f'{"X" * (len(val) - 4)}{val[-4:]}'
+        return val
 
     def clean(self):
         super().clean()

@@ -1,4 +1,6 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -7,6 +9,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
@@ -87,12 +90,35 @@ def _flatten_choices(choices):
     return items
 
 
-class CustomTokenObtainPairView(TokenObtainPairView):
+def _parse_int_query_param(raw_value, param_name):
+    """Parse an optional positive integer query parameter or raise HTTP 400."""
+    if raw_value in (None, ''):
+        return None
+    try:
+        return int(raw_value)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError({param_name: f'Invalid {param_name} ID.'}) from exc
+
+
+class ScopedThrottleMixin:
+    """Apply DRF ScopedRateThrottle outside automated test runs."""
+
+    throttle_scope = None
+
+    def get_throttles(self):
+        if getattr(settings, 'IS_TESTING', False) or not self.throttle_scope:
+            return []
+        return [ScopedRateThrottle()]
+
+
+class CustomTokenObtainPairView(ScopedThrottleMixin, TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
+    throttle_scope = 'auth'
 
 
-class RegisterAPIView(APIView):
+class RegisterAPIView(ScopedThrottleMixin, APIView):
     permission_classes = [AllowAny]
+    throttle_scope = 'auth'
 
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
@@ -126,7 +152,13 @@ class MeAPIView(APIView):
         person = get_user_person(request.user)
         email = request.data.get('email')
         if email is not None:
-            request.user.email = str(email).strip()
+            clean_email = str(email).strip()
+            if clean_email:
+                try:
+                    validate_email(clean_email)
+                except DjangoValidationError as exc:
+                    raise ValidationError({'email': 'Enter a valid email address.'}) from exc
+            request.user.email = clean_email
             request.user.save(update_fields=['email'])
 
         serializer = PersonSerializer(
@@ -178,7 +210,12 @@ class PersonViewSet(viewsets.ModelViewSet):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get_queryset(self):
-        qs = tree_visible_people_qs(self.request.user).select_related('django_username', 'father', 'mother', 'spouse').order_by('name', 'id')
+        qs = (
+            tree_visible_people_qs(self.request.user)
+            .select_related('django_username', 'father', 'mother', 'spouse', 'parent_record')
+            .prefetch_related('siblings')
+            .order_by('name', 'id')
+        )
         query = (self.request.query_params.get('q') or '').strip()
         if query:
             qs = qs.filter(
@@ -402,8 +439,8 @@ class BaseOwnedChildViewSet(viewsets.ModelViewSet):
         qs = self.model_class.objects.select_related('person')
         if not self.request.user.is_superuser:
             qs = qs.filter(person__in=accessible_people_qs(self.request.user))
-        person_id = self.request.query_params.get('person')
-        if person_id:
+        person_id = _parse_int_query_param(self.request.query_params.get('person'), 'person')
+        if person_id is not None:
             qs = qs.filter(person_id=person_id)
         return qs.order_by('-id')
 
@@ -487,8 +524,8 @@ class LandRecordViewSet(BaseOwnedChildViewSet):
         if not self.request.user.is_superuser:
             accessible = accessible_people_qs(self.request.user)
             qs = qs.filter(Q(person__in=accessible) | Q(co_owners__in=accessible))
-        person_id = self.request.query_params.get('person')
-        if person_id:
+        person_id = _parse_int_query_param(self.request.query_params.get('person'), 'person')
+        if person_id is not None:
             qs = qs.filter(Q(person_id=person_id) | Q(co_owners__id=person_id))
         return qs.distinct().order_by('-record_date', '-id')
 
@@ -711,8 +748,9 @@ class HandoverListCreateAPIView(APIView):
         return Response(ProfileHandoverSerializer(handover).data, status=status.HTTP_201_CREATED)
 
 
-class HandoverClaimAPIView(APIView):
+class HandoverClaimAPIView(ScopedThrottleMixin, APIView):
     permission_classes = [IsAuthenticated]
+    throttle_scope = 'claim_code'
 
     def post(self, request):
         code = str(request.data.get('claim_code') or '').strip()
