@@ -261,9 +261,9 @@ CORS_ALLOWED_ORIGINS = [
 ]
 CORS_ALLOW_ALL_ORIGINS = DEBUG and not CORS_ALLOWED_ORIGINS
 
-FLUTTER_APP_VERSION = os.environ.get('FLUTTER_APP_VERSION', '1.0.12').strip()
-FLUTTER_APP_UPDATED_DATE = os.environ.get('FLUTTER_APP_UPDATED_DATE', '25 Dec 2026').strip()
-FLUTTER_APP_UPDATED_TIME = os.environ.get('FLUTTER_APP_UPDATED_TIME', '09:05 PM IST').strip()
+FLUTTER_APP_VERSION = os.environ.get('FLUTTER_APP_VERSION', '1.0.13').strip()
+FLUTTER_APP_UPDATED_DATE = os.environ.get('FLUTTER_APP_UPDATED_DATE', '29 Dec 2026').strip()
+FLUTTER_APP_UPDATED_TIME = os.environ.get('FLUTTER_APP_UPDATED_TIME', '05:21 PM IST').strip()
 TUTORIAL_VIDEO_URL = os.environ.get('TUTORIAL_VIDEO_URL', 'https://youtu.be/ws_rcdSIyjA').strip()
 FLUTTER_APP_FEATURES = [
     'Birth place and living place fields on profiles and in the Family Tree',

@@ -35,4 +35,9 @@ flutter_app/.flutter-plugins-dependencies
 flutter_app/android/
 flutter_app/ios/
 
+# Android signing keys (never commit)
+*.jks
+*.keystore
+key.properties
+
 

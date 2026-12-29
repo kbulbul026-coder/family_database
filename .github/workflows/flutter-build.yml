@@ -113,6 +113,96 @@ jobs:
               groovy.write_text(g, encoding="utf-8")
           PY
 
+      - name: Prepare Release Keystore & Signing Config (if configured)
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+              echo "::error::KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD must be set when KEYSTORE_BASE64 is configured."
+              exit 1
+            fi
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > /tmp/release-keystore.jks
+            keytool -list -keystore /tmp/release-keystore.jks -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" >/dev/null
+            echo "KEYSTORE_FILE=/tmp/release-keystore.jks" >> "$GITHUB_ENV"
+            echo "has_release_key=true" >> "$GITHUB_OUTPUT"
+            python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          kts = Path("android/app/build.gradle.kts")
+          groovy = Path("android/app/build.gradle")
+
+          if kts.is_file():
+              text = kts.read_text(encoding="utf-8")
+              block = """    signingConfigs {
+                  create("release") {
+                      val ks = System.getenv("KEYSTORE_FILE")
+                      if (!ks.isNullOrBlank()) {
+                          storeFile = file(ks)
+                          storePassword = System.getenv("KEYSTORE_PASSWORD")
+                          keyAlias = System.getenv("KEY_ALIAS")
+                          keyPassword = System.getenv("KEY_PASSWORD")
+                      }
+                  }
+              }
+
+              buildTypes {"""
+              if "buildTypes {" not in text:
+                  raise SystemExit("Could not find 'buildTypes {' in build.gradle.kts")
+              text = text.replace("    buildTypes {", block, 1)
+              updated, count = re.subn(
+                  r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
+                  'signingConfig = signingConfigs.getByName("release")',
+                  text,
+                  count=1,
+              )
+              if count != 1:
+                  raise SystemExit("Could not patch release signingConfig in build.gradle.kts")
+              kts.write_text(updated, encoding="utf-8")
+              print("Patched android/app/build.gradle.kts for release signing.")
+          elif groovy.is_file():
+              text = groovy.read_text(encoding="utf-8")
+              block = """    signingConfigs {
+                  release {
+                      def ks = System.getenv("KEYSTORE_FILE")
+                      if (ks != null && !ks.trim().isEmpty()) {
+                          storeFile file(ks)
+                          storePassword System.getenv("KEYSTORE_PASSWORD")
+                          keyAlias System.getenv("KEY_ALIAS")
+                          keyPassword System.getenv("KEY_PASSWORD")
+                      }
+                  }
+              }
+
+              buildTypes {"""
+              if "buildTypes {" not in text:
+                  raise SystemExit("Could not find 'buildTypes {' in build.gradle")
+              text = text.replace("    buildTypes {", block, 1)
+              updated, count = re.subn(
+                  r'signingConfig\s*=?\s*signingConfigs\.debug',
+                  'signingConfig signingConfigs.release',
+                  text,
+                  count=1,
+              )
+              if count != 1:
+                  raise SystemExit("Could not patch release signingConfig in build.gradle")
+              groovy.write_text(updated, encoding="utf-8")
+              print("Patched android/app/build.gradle for release signing.")
+          else:
+              raise SystemExit("Neither android/app/build.gradle.kts nor build.gradle found.")
+          PY
+          elif [ -n "${{ inputs.release_tag }}" ]; then
+            echo "::error::Refusing to publish release ${{ inputs.release_tag }} without KEYSTORE_BASE64 secret."
+            exit 1
+          else
+            echo "has_release_key=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -123,10 +213,44 @@ jobs:
         run: flutter test
 
       - name: Build Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           APP_UPDATED_AT="$(TZ=Asia/Kolkata date '+%d %b %Y, %I:%M %p IST')"
           echo "APP_UPDATED_AT=$APP_UPDATED_AT" >> "$GITHUB_ENV"
           flutter build apk --release --dart-define=APP_UPDATED_AT="$APP_UPDATED_AT"
+
+      - name: Verify APK Signature & Write Summary
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          APKSIGNER="$(ls -1 "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          CERT_INFO="$("$APKSIGNER" verify --print-certs "$APK")"
+          echo "$CERT_INFO"
+          if [ "${{ steps.keystore.outputs.has_release_key }}" = "true" ]; then
+            if echo "$CERT_INFO" | grep -q "CN=Android Debug"; then
+              echo "::error::APK is signed with Android Debug key instead of the release keystore!"
+              exit 1
+            fi
+          fi
+          {
+            echo "## Family Digilocker Flutter Build Ready"
+            echo ""
+            if [ "${{ steps.keystore.outputs.has_release_key }}" = "true" ]; then
+              echo "Signed with **Release Keystore** from GitHub Secrets."
+            else
+              echo "> **Note:** Signed with a temporary debug key because \`KEYSTORE_BASE64\` secret is not set."
+            fi
+            echo ""
+            echo '```text'
+            echo "$CERT_INFO"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Package Flutter APK as ZIP
         run: |
@@ -161,9 +285,13 @@ jobs:
           with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
               zf.write(apk, arcname=f"family-digilocker-{tag}.apk")
           PY
-          NOTES="Native Flutter Android APK connected to Family Database Django REST API. Built: ${APP_UPDATED_AT}"
+          NOTES="Signed native Flutter Android APK connected to Family Database Django REST API. Built: ${APP_UPDATED_AT}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "/tmp/family-digilocker-${TAG}.apk" "/tmp/family-digilocker-${TAG}.zip" --clobber
           else
             gh release create "$TAG" "/tmp/family-digilocker-${TAG}.apk" "/tmp/family-digilocker-${TAG}.zip" --title "Family Digilocker Flutter (${TAG})" --notes "$NOTES"
           fi
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f /tmp/release-keystore.jks
