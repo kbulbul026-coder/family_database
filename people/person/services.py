@@ -1522,8 +1522,16 @@ def build_person_export_zip_bytes(user, person):
     summary_lines.append('')
     summary_lines.append('=== Higher Education / Semesters ===')
     for sp in person.special_set.all():
+        extras = []
+        if sp.roll_no:
+            extras.append(f'Roll: {sp.roll_no}')
+        if sp.reg_no:
+            extras.append(f'Reg: {sp.reg_no}')
+        if sp.sgpa:
+            extras.append(f'SGPA/Agg: {sp.sgpa}')
+        extra_str = f" | {' | '.join(extras)}" if extras else ''
         summary_lines.append(
-            f'- {sp.get_exam_passed_display()} ({sp.specialisation}) | {sp.year_of_pass} | Score: {sp.scored} {sp.get_cgpa_perc_display()}'
+            f'- {sp.get_exam_passed_display()} ({sp.specialisation}) | {sp.year_of_pass} | Score: {sp.scored} {sp.get_cgpa_perc_display()}{extra_str}'
         )
 
     summary_lines.append('')
@@ -1883,6 +1891,9 @@ def move_uploaded_document(
                     person=dest_person,
                     exam_passed=meta.get('exam_passed') or 'sem1',
                     specialisation=(meta.get('specialisation') or getattr(source_obj, 'specialisation', '') or 'General').strip(),
+                    roll_no=(meta.get('roll_no') or getattr(source_obj, 'roll_no', '') or '').strip(),
+                    reg_no=(meta.get('reg_no') or getattr(source_obj, 'reg_no', '') or '').strip(),
+                    sgpa=(meta.get('sgpa') or getattr(source_obj, 'sgpa', '') or '').strip(),
                     year_of_pass=_parse_optional_date(
                         meta.get('year_of_pass'),
                         'year of passing',

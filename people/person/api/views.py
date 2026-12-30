@@ -594,6 +594,8 @@ class MoveDocumentAPIView(APIView):
         'board',
         'year_of_pass',
         'roll_no',
+        'reg_no',
+        'sgpa',
         'cgpa_perc',
         'scored',
         'specialisation',

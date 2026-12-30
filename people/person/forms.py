@@ -56,7 +56,7 @@ class EducationForm(_PersonReassignFormMixin):
 class SpecialForm(_PersonReassignFormMixin):
     class Meta:
         model = Special
-        fields = ['person', 'year_of_pass', 'exam_passed', 'admit', 'marksheet', 'specialisation', 'cgpa_perc', 'scored']
+        fields = ['person', 'year_of_pass', 'exam_passed', 'admit', 'marksheet', 'specialisation', 'roll_no', 'reg_no', 'sgpa', 'cgpa_perc', 'scored']
         widgets = {
             'year_of_pass': DateInput(),
         }

@@ -76,7 +76,17 @@
     <thead><tr><th>Year</th><th>Semester / Part</th><th>Specialisation</th><th>Score</th></tr></thead>
     <tbody>
       {% for s in person.special_set.all %}
-        <tr><td>{{ s.year_of_pass }}</td><td>{{ s.get_exam_passed_display }}</td><td>{{ s.specialisation }}</td><td>{{ s.scored }} ({{ s.get_cgpa_perc_display }})</td></tr>
+        <tr>
+          <td>{{ s.year_of_pass }}</td>
+          <td>{{ s.get_exam_passed_display }}</td>
+          <td>
+            {{ s.specialisation }}
+            {% if s.roll_no or s.reg_no %}
+              <div class="small text-muted">{% if s.roll_no %}Roll: {{ s.roll_no }}{% endif %}{% if s.roll_no and s.reg_no %} | {% endif %}{% if s.reg_no %}Reg: {{ s.reg_no }}{% endif %}</div>
+            {% endif %}
+          </td>
+          <td>{{ s.scored }} ({{ s.get_cgpa_perc_display }}){% if s.sgpa %} &bull; {{ s.sgpa }}{% endif %}</td>
+        </tr>
       {% endfor %}
     </tbody>
   </table>

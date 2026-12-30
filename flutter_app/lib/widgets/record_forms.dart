@@ -1149,6 +1149,9 @@ Future<bool> showSpecialFormSheet(
   var sem = existing?.examPassed.isNotEmpty == true ? existing!.examPassed : (choices.degreeChoices.isNotEmpty ? choices.degreeChoices.first.value : 'sem1');
   var scoreType = existing?.cgpaPerc.isNotEmpty == true ? existing!.cgpaPerc : 'CGPA';
   final specCtrl = TextEditingController(text: existing?.specialisation ?? '');
+  final rollCtrl = TextEditingController(text: existing?.rollNo ?? '');
+  final regCtrl = TextEditingController(text: existing?.regNo ?? '');
+  final sgpaCtrl = TextEditingController(text: existing?.sgpa ?? '');
   final dateCtrl = TextEditingController(text: existing?.yearOfPass ?? '');
   final scoreCtrl = TextEditingController(text: existing?.scored ?? '');
   File? admitFile;
@@ -1182,11 +1185,17 @@ Future<bool> showSpecialFormSheet(
               const SizedBox(height: 10),
               TextField(controller: specCtrl, decoration: const InputDecoration(labelText: 'Course / Specialisation *', border: OutlineInputBorder())),
               const SizedBox(height: 10),
+              TextField(controller: rollCtrl, decoration: const InputDecoration(labelText: 'Roll Number (optional)', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: regCtrl, decoration: const InputDecoration(labelText: 'Registration Number (optional)', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
               _dateField(ctx, 'Year / Date of Passing *', dateCtrl),
               const SizedBox(height: 10),
               _dropdownField(label: 'Score Type', value: scoreType, options: choices.scoreTypes, onChanged: (v) => setState(() => scoreType = v ?? scoreType)),
               const SizedBox(height: 10),
               TextField(controller: scoreCtrl, decoration: const InputDecoration(labelText: 'Marks / Score *', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              TextField(controller: sgpaCtrl, decoration: const InputDecoration(labelText: 'SGPA / Aggregate (optional)', border: OutlineInputBorder())),
               _fileTile(ctx, 'Admit Card', admitFile, (f) => setState(() => admitFile = f)),
               _fileTile(ctx, 'Marksheet', marksheetFile, (f) => setState(() => marksheetFile = f)),
               if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
@@ -1210,6 +1219,9 @@ Future<bool> showSpecialFormSheet(
                               'person': selectedPersonId.toString(),
                               'exam_passed': sem,
                               'specialisation': specCtrl.text.trim(),
+                              'roll_no': rollCtrl.text.trim(),
+                              'reg_no': regCtrl.text.trim(),
+                              'sgpa': sgpaCtrl.text.trim(),
                               'year_of_pass': dateCtrl.text.trim(),
                               'cgpa_perc': scoreType,
                               'scored': scoreCtrl.text.trim(),

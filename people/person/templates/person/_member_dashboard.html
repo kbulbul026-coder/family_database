@@ -486,9 +486,23 @@
         <tr>
           <td>{{ sp.year_of_pass }}</td>
           <td><strong>{{ sp.get_exam_passed_display }}</strong></td>
-          <td>{{ sp.specialisation }}</td>
+          <td>
+            {{ sp.specialisation }}
+            {% if sp.roll_no or sp.reg_no %}
+              <div class="small text-muted">
+                {% if sp.roll_no %}Roll: {{ sp.roll_no }}{% endif %}
+                {% if sp.roll_no and sp.reg_no %} &bull; {% endif %}
+                {% if sp.reg_no %}Reg: {{ sp.reg_no }}{% endif %}
+              </div>
+            {% endif %}
+          </td>
           <td>{{ sp.get_cgpa_perc_display }}</td>
-          <td>{{ sp.scored }}</td>
+          <td>
+            {{ sp.scored }}
+            {% if sp.sgpa %}
+              <div class="small text-muted">{{ sp.sgpa }}</div>
+            {% endif %}
+          </td>
           <td>
             {% if sp.marksheet %}
               <div class="d-flex flex-wrap gap-1">
