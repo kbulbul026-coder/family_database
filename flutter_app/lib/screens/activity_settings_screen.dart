@@ -65,12 +65,19 @@ class _ActivitySettingsScreenState extends State<ActivitySettingsScreen> {
   }
 
   Future<void> _syncNotifications() async {
-    final alerts = await widget.service.fetchAllExpiringAlerts();
-    final count = await widget.notificationService.scheduleExpiryAlerts(alerts);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Synced ${alerts.length} alerts, scheduled $count reminders.')),
-    );
+    try {
+      final alerts = await widget.service.fetchAllExpiringAlerts();
+      final count = await widget.notificationService.scheduleExpiryAlerts(alerts);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Synced ${alerts.length} alerts, scheduled $count reminders.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not sync alerts: $e')),
+      );
+    }
   }
 
   @override

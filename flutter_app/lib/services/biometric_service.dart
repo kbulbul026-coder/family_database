@@ -28,8 +28,9 @@ class BiometricService {
 
   Future<bool> authenticate({String reason = 'Unlock Family Digilocker'}) async {
     try {
-      final supported = await isSupported();
-      if (!supported) return true;
+      final canCheck = await _auth.canCheckBiometrics;
+      final isDeviceSupported = await _auth.isDeviceSupported();
+      if (!canCheck && !isDeviceSupported) return true;
       return await _auth.authenticate(
         localizedReason: reason,
         options: const AuthenticationOptions(

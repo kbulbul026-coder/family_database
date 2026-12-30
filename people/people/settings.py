@@ -280,11 +280,14 @@ CORS_ALLOWED_ORIGINS = [
 ]
 CORS_ALLOW_ALL_ORIGINS = DEBUG and not CORS_ALLOWED_ORIGINS
 
-FLUTTER_APP_VERSION = os.environ.get('FLUTTER_APP_VERSION', '1.0.13').strip()
-FLUTTER_APP_UPDATED_DATE = os.environ.get('FLUTTER_APP_UPDATED_DATE', '29 Dec 2026').strip()
-FLUTTER_APP_UPDATED_TIME = os.environ.get('FLUTTER_APP_UPDATED_TIME', '05:21 PM IST').strip()
+FLUTTER_APP_VERSION = os.environ.get('FLUTTER_APP_VERSION', '1.0.14').strip()
+FLUTTER_APP_UPDATED_DATE = os.environ.get('FLUTTER_APP_UPDATED_DATE', '30 Dec 2026').strip()
+FLUTTER_APP_UPDATED_TIME = os.environ.get('FLUTTER_APP_UPDATED_TIME', '10:00 PM IST').strip()
 TUTORIAL_VIDEO_URL = os.environ.get('TUTORIAL_VIDEO_URL', 'https://youtu.be/ws_rcdSIyjA').strip()
 FLUTTER_APP_FEATURES = [
+    'Security & reliability upgrade: background biometric re-lock, fail-closed auth, allowBackup disabled, IST alert scheduling, and Server URL validation',
+    'ABHA Health Card (14-digit) and APAAR / ABC ID (12-digit) types with validation and Show/Hide masking',
+    'B.Ed exam/semester choices and optional Roll No., Registration No., and SGPA / Aggregate fields in Higher Education',
     'Birth place and living place fields on profiles and in the Family Tree',
     'Direct sibling linking without requiring known parents',
     'Blood group and deceased (Late) status badges across profiles, members list, and Family Tree',
