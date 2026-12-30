@@ -89,7 +89,7 @@ class FamilyDigilockerApiTests(APITestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertIn('id_types', res.data)
         id_type_values = {item['value'] for item in res.data['id_types']}
-        self.assertTrue({'eshram', 'apy', '5paisa_partner'}.issubset(id_type_values))
+        self.assertTrue({'eshram', 'apy', 'abha', 'apaar', '5paisa_partner'}.issubset(id_type_values))
         self.assertIn('jharsewa_types', res.data)
         self.assertIn('land_doc_types', res.data)
         self.assertIn('vaccine_choices', res.data)
@@ -1175,6 +1175,45 @@ class FamilyDigilockerApiTests(APITestCase):
         # Invalid ?person= filter returns 400 rather than 500
         bad = self.client.get(reverse('api-specials-list') + '?person=notanumber')
         self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_abha_and_apaar_id_validation_and_masking(self):
+        self.client.force_authenticate(user=self.user1)
+
+        bad_abha = self.client.post(
+            reverse('api-identies-list'),
+            {'id_type': 'abha', 'cert_no': '123456789012'},
+            format='json',
+        )
+        self.assertEqual(bad_abha.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('14 digits', str(bad_abha.data))
+
+        good_abha = self.client.post(
+            reverse('api-identies-list'),
+            {'id_type': 'abha', 'cert_no': '91-1234-5678-9012', 'remark': 'test@abdm'},
+            format='json',
+        )
+        self.assertEqual(good_abha.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(good_abha.data['cert_no'], '91123456789012')
+        self.assertEqual(good_abha.data['masked_cert_no'], 'XX-XXXX-XXXX-9012')
+        self.assertEqual(good_abha.data['id_type_display'], 'ABHA Health Card (ABDM)')
+
+        bad_apaar = self.client.post(
+            reverse('api-identies-list'),
+            {'id_type': 'apaar', 'cert_no': '12345'},
+            format='json',
+        )
+        self.assertEqual(bad_apaar.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('12 digits', str(bad_apaar.data))
+
+        good_apaar = self.client.post(
+            reverse('api-identies-list'),
+            {'id_type': 'apaar', 'cert_no': '111-222-333-444'},
+            format='json',
+        )
+        self.assertEqual(good_apaar.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(good_apaar.data['cert_no'], '111222333444')
+        self.assertEqual(good_apaar.data['masked_cert_no'], 'XXXX XXXX 3444')
+        self.assertEqual(good_apaar.data['id_type_display'], 'APAAR / ABC ID')
 
 
 

@@ -47,12 +47,19 @@ def normalize_and_validate_id_number(id_type, cert_no):
         'uida': ('Aadhaar number', '123456789012'),
         'eshram': ('e-Shram UAN', '123456789012'),
         'apy': ('APY PRAN', '500897530601'),
+        'apaar': ('APAAR / ABC ID', '123456789012'),
     }
     if id_type in twelve_digit_labels:
         label, example = twelve_digit_labels[id_type]
         cleaned = re.sub(r'[\s-]+', '', raw)
         if not re.fullmatch(r'\d{12}', cleaned):
             raise ValidationError(f'{label} must be exactly 12 digits (e.g. {example}).')
+        return cleaned
+
+    if id_type == 'abha':
+        cleaned = re.sub(r'[\s-]+', '', raw)
+        if not re.fullmatch(r'\d{14}', cleaned):
+            raise ValidationError('ABHA number must be exactly 14 digits (e.g. 91-1234-5678-9012).')
         return cleaned
 
     if id_type == 'pan':
@@ -350,6 +357,8 @@ class Identy(models.Model):
         ('birth', 'Birth Certificate'),
         ('eshram', 'e-Shram Card (UAN)'),
         ('apy', 'Atal Pension Yojana (APY / PRAN)'),
+        ('abha', 'ABHA Health Card (ABDM)'),
+        ('apaar', 'APAAR / ABC ID'),
         ('5paisa_partner', '5paisa Partner e-Visiting Card'),
         ('other', 'Other Document'),
     )
@@ -371,10 +380,10 @@ class Identy(models.Model):
         if not self.cert_no:
             return ''
         val = self.cert_no.strip()
-        if self.id_type == 'uida' and len(val) >= 4:
+        if self.id_type in {'uida', 'eshram', 'apy', 'apaar'} and len(val) >= 4:
             return f'XXXX XXXX {val[-4:]}'
-        if self.id_type in {'eshram', 'apy'} and len(val) >= 4:
-            return f'XXXX XXXX {val[-4:]}'
+        if self.id_type == 'abha' and len(val) >= 4:
+            return f'XX-XXXX-XXXX-{val[-4:]}'
         if self.id_type in {'pan', 'passport', 'bank'} and len(val) > 4:
             return f'{"X" * (len(val) - 4)}{val[-4:]}'
         return val
