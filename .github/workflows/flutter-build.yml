@@ -75,6 +75,10 @@ jobs:
           if inject:
               text = text.replace("<application", f"{inject}\n\n    <application", 1)
           text = text.replace('android:label="family_digilocker"', 'android:label="Family Digilocker"')
+          if "android:allowBackup=" in text:
+              text = text.replace('android:allowBackup="true"', 'android:allowBackup="false"')
+          else:
+              text = text.replace("<application", '<application\n        android:allowBackup="false"', 1)
           manifest.write_text(text, encoding="utf-8")
 
           # 2. MainActivity -> FlutterFragmentActivity (required for local_auth)

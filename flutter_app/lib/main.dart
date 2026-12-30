@@ -33,7 +33,9 @@ class FamilyDigilockerApp extends StatefulWidget {
   State<FamilyDigilockerApp> createState() => _FamilyDigilockerAppState();
 }
 
-class _FamilyDigilockerAppState extends State<FamilyDigilockerApp> {
+class _FamilyDigilockerAppState extends State<FamilyDigilockerApp> with WidgetsBindingObserver {
+  static const _relockAfterBackground = Duration(seconds: 30);
+
   late final ApiClient _apiClient;
   late final OfflineCacheService _cache;
   late final BiometricService _biometric;
@@ -43,16 +45,47 @@ class _FamilyDigilockerAppState extends State<FamilyDigilockerApp> {
   UserProfile? _user;
   bool _initializing = true;
   bool _biometricLocked = false;
+  DateTime? _pausedAt;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _apiClient = widget.apiClient ?? ApiClient();
     _cache = widget.offlineCacheService ?? OfflineCacheService();
     _biometric = widget.biometricService ?? BiometricService();
     _notifications = widget.notificationService ?? NotificationService();
     _service = FamilyService(_apiClient, _cache);
     _bootstrap();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _pausedAt = DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final pausedAt = _pausedAt;
+      _pausedAt = null;
+      if (pausedAt != null &&
+          _user != null &&
+          !_biometricLocked &&
+          DateTime.now().difference(pausedAt) >= _relockAfterBackground) {
+        _checkRelockOnResume();
+      }
+    }
+  }
+
+  Future<void> _checkRelockOnResume() async {
+    final lockEnabled = await _biometric.isLockEnabled();
+    if (lockEnabled && mounted && _user != null && !_biometricLocked) {
+      setState(() => _biometricLocked = true);
+    }
   }
 
   Future<void> _bootstrap() async {

@@ -85,24 +85,52 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _configureServerUrl() async {
     final ctrl = TextEditingController(text: widget.apiClient.baseUrl);
+    String? dialogError;
     final updated = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Server URL'),
-        content: TextField(
-          controller: ctrl,
-          decoration: const InputDecoration(
-            labelText: 'Render / Django API URL',
-            hintText: 'https://your-app.onrender.com',
-            border: OutlineInputBorder(),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Server URL'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: ctrl,
+                keyboardType: TextInputType.url,
+                decoration: InputDecoration(
+                  labelText: 'Render / Django API URL',
+                  hintText: 'https://your-app.onrender.com',
+                  border: const OutlineInputBorder(),
+                  errorText: dialogError,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Use https:// for production servers.',
+                style: TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ],
           ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: () {
+                final normalized = AppConfig.normalizeBaseUrl(ctrl.text);
+                final uri = Uri.tryParse(normalized);
+                if (uri == null || !{'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty) {
+                  setDialogState(() => dialogError = 'Enter a valid http:// or https:// URL.');
+                  return;
+                }
+                Navigator.pop(ctx, normalized);
+              },
+              child: const Text('Save'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Save')),
-        ],
       ),
     );
+    ctrl.dispose();
     if (updated != null) {
       await widget.apiClient.setBaseUrl(updated);
       if (mounted) setState(() {});
