@@ -533,6 +533,7 @@ class Education(models.Model):
         ('12', '12th (Intermediate)'),
         ('diploma', 'Diploma'),
         ('Graduation', 'Graduation'),
+        ('B.Ed', 'B.Ed'),
     )
     BOARD = (
         ('cbse', 'CBSE'),
@@ -613,6 +614,16 @@ class Special(models.Model):
                 ('part3', 'Part 3'),
             ),
         ),
+        (
+            'B.Ed (4 Semesters)',
+            (
+                ('bed_sem1', 'B.Ed - Semester 1'),
+                ('bed_sem2', 'B.Ed - Semester 2'),
+                ('bed_sem3', 'B.Ed - Semester 3'),
+                ('bed_sem4', 'B.Ed - Semester 4'),
+                ('bed_final', 'B.Ed - Final / Consolidated'),
+            ),
+        ),
         ('final', 'Final Degree / Consolidated'),
     ]
 
@@ -634,6 +645,9 @@ class Special(models.Model):
         verbose_name='Marksheet',
     )
     specialisation = models.CharField(max_length=200, null=True, verbose_name='Course / Specialisation')
+    roll_no = models.CharField(max_length=100, blank=True, default='', verbose_name='Roll Number')
+    reg_no = models.CharField(max_length=100, blank=True, default='', verbose_name='Registration Number')
+    sgpa = models.CharField(max_length=32, blank=True, default='', verbose_name='SGPA / Aggregate')
     cgpa_perc = models.CharField(max_length=200, null=True, choices=CGPA_PERC, verbose_name='Score Type')
     scored = models.CharField(max_length=200, null=True, verbose_name='Marks / Score')
 

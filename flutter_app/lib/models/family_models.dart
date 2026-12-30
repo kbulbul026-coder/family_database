@@ -671,6 +671,9 @@ class SpecialItem {
   final String examPassed;
   final String examPassedDisplay;
   final String specialisation;
+  final String rollNo;
+  final String regNo;
+  final String sgpa;
   final String cgpaPerc;
   final String cgpaPercDisplay;
   final String scored;
@@ -686,6 +689,9 @@ class SpecialItem {
     required this.examPassed,
     required this.examPassedDisplay,
     required this.specialisation,
+    this.rollNo = '',
+    this.regNo = '',
+    this.sgpa = '',
     required this.cgpaPerc,
     required this.cgpaPercDisplay,
     required this.scored,
@@ -702,6 +708,9 @@ class SpecialItem {
         examPassed: _asStr(json['exam_passed']),
         examPassedDisplay: _asStr(json['exam_passed_display']),
         specialisation: _asStr(json['specialisation']),
+        rollNo: _asStr(json['roll_no']),
+        regNo: _asStr(json['reg_no']),
+        sgpa: _asStr(json['sgpa']),
         cgpaPerc: _asStr(json['cgpa_perc']),
         cgpaPercDisplay: _asStr(json['cgpa_perc_display']),
         scored: _asStr(json['scored']),
@@ -718,6 +727,9 @@ class SpecialItem {
         'exam_passed': examPassed,
         'exam_passed_display': examPassedDisplay,
         'specialisation': specialisation,
+        'roll_no': rollNo,
+        'reg_no': regNo,
+        'sgpa': sgpa,
         'cgpa_perc': cgpaPerc,
         'cgpa_perc_display': cgpaPercDisplay,
         'scored': scored,

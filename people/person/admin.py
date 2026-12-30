@@ -61,9 +61,9 @@ class EducationAdmin(admin.ModelAdmin):
 
 @admin.register(Special)
 class SpecialAdmin(admin.ModelAdmin):
-    list_display = ('person', 'exam_passed', 'specialisation', 'year_of_pass', 'scored', 'cgpa_perc')
+    list_display = ('person', 'exam_passed', 'specialisation', 'roll_no', 'reg_no', 'year_of_pass', 'scored', 'sgpa', 'cgpa_perc')
     list_filter = ('exam_passed', 'cgpa_perc')
-    search_fields = ('person__name', 'specialisation')
+    search_fields = ('person__name', 'specialisation', 'roll_no', 'reg_no')
     list_select_related = ('person',)
 
 

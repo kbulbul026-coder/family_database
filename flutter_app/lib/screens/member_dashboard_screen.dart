@@ -753,10 +753,17 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
           itemCount: dash.specials.length,
           itemBuilder: (_, i) {
             final item = dash.specials[i];
+            final parts = <String>[
+              'Score: ${item.scored} ${item.cgpaPercDisplay}',
+              if (item.sgpa.isNotEmpty) item.sgpa,
+              if (item.rollNo.isNotEmpty) 'Roll: ${item.rollNo}',
+              if (item.regNo.isNotEmpty) 'Reg: ${item.regNo}',
+              item.yearOfPass,
+            ];
             return Card(
               child: ListTile(
                 title: Text('${item.examPassedDisplay} — ${item.specialisation}'),
-                subtitle: Text('Score: ${item.scored} ${item.cgpaPercDisplay} | ${item.yearOfPass}'),
+                subtitle: Text(parts.join(' | ')),
                 trailing: PopupMenuButton<String>(
                   onSelected: (v) async {
                     final spSlots = <MoveSourceSlot>[

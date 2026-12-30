@@ -1142,6 +1142,40 @@ class FamilyDigilockerApiTests(APITestCase):
         self.assertEqual(node['data']['birth_place'], 'Deoghar')
         self.assertEqual(node['data']['living_place'], 'Bengaluru')
 
+    def test_special_bed_and_metadata_fields(self):
+        self.client.force_authenticate(user=self.user1)
+        choices_res = self.client.get(reverse('api_choices'))
+        self.assertEqual(choices_res.status_code, status.HTTP_200_OK)
+        exam_values = [item['value'] for item in choices_res.data['exams']]
+        degree_values = [item['value'] for item in choices_res.data['degree_choices']]
+        self.assertIn('B.Ed', exam_values)
+        self.assertIn('bed_final', degree_values)
+
+        res = self.client.post(
+            reverse('api-specials-list'),
+            {
+                'person': self.person1.pk,
+                'year_of_pass': '2024-08-13',
+                'exam_passed': 'bed_final',
+                'specialisation': 'B.Ed (SKMU, 2022-2024)',
+                'roll_no': '221056000449',
+                'reg_no': 'SKMU2200232/2022',
+                'sgpa': '81.29% (1138/1400)',
+                'cgpa_perc': 'CGPA',
+                'scored': '8.41',
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data['exam_passed_display'], 'B.Ed - Final / Consolidated')
+        self.assertEqual(res.data['roll_no'], '221056000449')
+        self.assertEqual(res.data['reg_no'], 'SKMU2200232/2022')
+        self.assertEqual(res.data['sgpa'], '81.29% (1138/1400)')
+
+        # Invalid ?person= filter returns 400 rather than 500
+        bad = self.client.get(reverse('api-specials-list') + '?person=notanumber')
+        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+
 
 
 
