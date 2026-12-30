@@ -36,6 +36,8 @@ class ApiClient {
   static const _kAccessTokenKey = 'jwt_access_token';
   static const _kRefreshTokenKey = 'jwt_refresh_token';
   static const _kUserJsonKey = 'auth_user_json';
+  static const _requestTimeout = Duration(seconds: 45);
+  static const _uploadTimeout = Duration(seconds: 120);
 
   final http.Client _http;
   final FlutterSecureStorage _secureStorage;
@@ -44,6 +46,7 @@ class ApiClient {
   String? _accessToken;
   String? _refreshToken;
   UserProfile? _currentUser;
+  Future<bool>? _refreshInFlight;
 
   ApiClient({http.Client? httpClient, FlutterSecureStorage? secureStorage})
       : _http = httpClient ?? http.Client(),
@@ -130,11 +133,13 @@ class ApiClient {
   }
 
   Future<UserProfile> login(String username, String password) async {
-    final res = await _http.post(
-      _uri('/api/auth/login/'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'username': username, 'password': password}),
-    );
+    final res = await _http
+        .post(
+          _uri('/api/auth/login/'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'username': username, 'password': password}),
+        )
+        .timeout(_requestTimeout);
     final payload = _decodeJson(res);
     if (res.statusCode != 200) {
       throw ApiException(res.statusCode, _extractError(payload, 'Login failed.'));
@@ -156,18 +161,20 @@ class ApiClient {
     String fatherName = '',
     String motherName = '',
   }) async {
-    final res = await _http.post(
-      _uri('/api/auth/register/'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'username': username,
-        'email': email,
-        'password': password,
-        'name': name,
-        'father_name': fatherName,
-        'mother_name': motherName,
-      }),
-    );
+    final res = await _http
+        .post(
+          _uri('/api/auth/register/'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'username': username,
+            'email': email,
+            'password': password,
+            'name': name,
+            'father_name': fatherName,
+            'mother_name': motherName,
+          }),
+        )
+        .timeout(_requestTimeout);
     final payload = _decodeJson(res);
     if (res.statusCode != 201) {
       throw ApiException(res.statusCode, _extractError(payload, 'Registration failed.'));
@@ -181,24 +188,53 @@ class ApiClient {
     return user;
   }
 
-  Future<bool> _refreshAccessToken() async {
-    if (_refreshToken == null || _refreshToken!.isEmpty) return false;
-    final res = await _http.post(
-      _uri('/api/auth/refresh/'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'refresh': _refreshToken}),
-    );
+  Future<bool> _refreshAccessToken() {
+    final existing = _refreshInFlight;
+    if (existing != null) return existing;
+    final future = _performTokenRefresh();
+    _refreshInFlight = future;
+    future.whenComplete(() {
+      if (identical(_refreshInFlight, future)) {
+        _refreshInFlight = null;
+      }
+    });
+    return future;
+  }
+
+  Future<bool> _performTokenRefresh() async {
+    final token = _refreshToken;
+    if (token == null || token.isEmpty) return false;
+    final http.Response res;
+    try {
+      res = await _http
+          .post(
+            _uri('/api/auth/refresh/'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'refresh': token}),
+          )
+          .timeout(_requestTimeout);
+    } catch (_) {
+      return false;
+    }
+    if (res.statusCode == 401 || res.statusCode == 403) {
+      await clearSession();
+      return false;
+    }
     if (res.statusCode != 200) return false;
     final data = _decodeJson(res);
     final newAccess = data['access'] as String?;
-    final newRefresh = data['refresh'] as String? ?? _refreshToken!;
+    final newRefresh = data['refresh'] as String? ?? token;
     if (newAccess == null || newAccess.isEmpty) return false;
     _accessToken = newAccess;
     _refreshToken = newRefresh;
     try {
       await _secureStorage.write(key: _kAccessTokenKey, value: newAccess);
       await _secureStorage.write(key: _kRefreshTokenKey, value: newRefresh);
-    } catch (_) {}
+    } catch (_) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kAccessTokenKey, newAccess);
+      await prefs.setString(_kRefreshTokenKey, newRefresh);
+    }
     return true;
   }
 
@@ -212,13 +248,17 @@ class ApiClient {
       final headers = _headers();
       switch (method) {
         case 'GET':
-          return _http.get(uri, headers: headers);
+          return _http.get(uri, headers: headers).timeout(_requestTimeout);
         case 'POST':
-          return _http.post(uri, headers: headers, body: jsonEncode(body ?? {}));
+          return _http
+              .post(uri, headers: headers, body: jsonEncode(body ?? {}))
+              .timeout(_requestTimeout);
         case 'PATCH':
-          return _http.patch(uri, headers: headers, body: jsonEncode(body ?? {}));
+          return _http
+              .patch(uri, headers: headers, body: jsonEncode(body ?? {}))
+              .timeout(_requestTimeout);
         case 'DELETE':
-          return _http.delete(uri, headers: headers);
+          return _http.delete(uri, headers: headers).timeout(_requestTimeout);
         default:
           throw UnsupportedError('Unsupported method $method');
       }
@@ -254,14 +294,14 @@ class ApiClient {
       for (final entry in files.entries) {
         req.files.add(await http.MultipartFile.fromPath(entry.key, entry.value.path));
       }
-      return req.send();
+      return req.send().timeout(_uploadTimeout);
     }
 
     var streamed = await send();
     if (streamed.statusCode == 401 && await _refreshAccessToken()) {
       streamed = await send();
     }
-    final res = await http.Response.fromStream(streamed);
+    final res = await http.Response.fromStream(streamed).timeout(_uploadTimeout);
     final decoded = _decodeJson(res);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw ApiException(res.statusCode, _extractError(decoded, 'Upload failed (${res.statusCode}).'));
@@ -270,9 +310,9 @@ class ApiClient {
   }
 
   Future<DownloadedPayload> downloadFile(String path) async {
-    var res = await _http.get(_uri(path), headers: _headers(jsonBody: false));
+    var res = await _http.get(_uri(path), headers: _headers(jsonBody: false)).timeout(_uploadTimeout);
     if (res.statusCode == 401 && await _refreshAccessToken()) {
-      res = await _http.get(_uri(path), headers: _headers(jsonBody: false));
+      res = await _http.get(_uri(path), headers: _headers(jsonBody: false)).timeout(_uploadTimeout);
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw ApiException(res.statusCode, 'Download failed (${res.statusCode}).');

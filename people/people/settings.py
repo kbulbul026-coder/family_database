@@ -40,11 +40,12 @@ _load_env_file(BASE_DIR / '.env')
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.0/howto/deployment/checklist/
 
-DEBUG = os.environ.get('DEBUG', 'True').lower() in ('1', 'true', 'yes')
+IS_TESTING = 'test' in sys.argv
+DEBUG = os.environ.get('DEBUG', 'False').lower() in ('1', 'true', 'yes')
 
 SECRET_KEY = os.environ.get('SECRET_KEY')
 if not SECRET_KEY:
-    if DEBUG:
+    if DEBUG or IS_TESTING:
         SECRET_KEY = 'django-insecure-local-dev-only-change-in-production'
     else:
         raise ValueError('SECRET_KEY environment variable must be set when DEBUG is False')
@@ -56,6 +57,8 @@ elif DEBUG:
     ALLOWED_HOSTS = ['*']
 else:
     ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+if IS_TESTING and 'testserver' not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append('testserver')
 
 _render_hostname = os.environ.get('RENDER_EXTERNAL_HOSTNAME', '').strip()
 if _render_hostname and _render_hostname not in ALLOWED_HOSTS:
@@ -168,7 +171,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Asia/Kolkata'
 
 USE_I18N = True
 
@@ -231,10 +234,12 @@ if _media_storage_backend:
     }
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-IS_TESTING = 'test' in sys.argv
 if not DEBUG and not IS_TESTING:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', 'False').lower() in ('1', 'true', 'yes')
+    SECURE_HSTS_SECONDS = int(os.environ.get('SECURE_HSTS_SECONDS', '31536000'))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 
 # Django REST Framework & JWT (for Flutter / mobile API clients)
 REST_FRAMEWORK = {
@@ -245,6 +250,20 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    'DEFAULT_THROTTLE_CLASSES': (
+        ()
+        if IS_TESTING
+        else (
+            'rest_framework.throttling.AnonRateThrottle',
+            'rest_framework.throttling.UserRateThrottle',
+        )
+    ),
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': os.environ.get('DRF_THROTTLE_ANON', '60/min'),
+        'user': os.environ.get('DRF_THROTTLE_USER', '300/min'),
+        'auth': os.environ.get('DRF_THROTTLE_AUTH', '15/min'),
+        'claim_code': os.environ.get('DRF_THROTTLE_CLAIM', '10/min'),
+    },
 }
 
 SIMPLE_JWT = {

@@ -1679,15 +1679,17 @@ def build_protected_document_response(user, kind, pk, field, is_download=False):
 
     content_type, detected_ext, category = detect_file_format(data, file_field.name)
     filename = normalize_filename_extension(file_field.name, detected_ext)
+    safe_filename = ''.join(ch for ch in filename if ch not in '"\r\n\\') or 'document'
 
     if is_download:
-        log_activity(user, owner_person, 'download', f'Downloaded {kind}:{field} ({filename})')
+        log_activity(user, owner_person, 'download', f'Downloaded {kind}:{field} ({safe_filename})')
 
-    disposition = f'attachment; filename="{filename}"' if is_download else f'inline; filename="{filename}"'
+    disposition = f'attachment; filename="{safe_filename}"' if is_download else f'inline; filename="{safe_filename}"'
     response = HttpResponse(data, content_type=content_type)
     response['Content-Disposition'] = disposition
     response['X-Content-Type-Options'] = 'nosniff'
     response['X-Detected-Format'] = category
+    response['Cache-Control'] = 'private, no-cache, must-revalidate'
     return response
 
 

@@ -11,7 +11,10 @@ def create_person(sender, instance, created, **kwargs):
 
 
 @receiver(post_save, sender=User)
-def save_person(sender, instance, **kwargs):
-    person, _ = Person.objects.get_or_create(django_username=instance)
-    person.save()
+def save_person(sender, instance, created, update_fields=None, **kwargs):
+    if created:
+        return
+    if update_fields is not None and set(update_fields) <= {'last_login', 'password'}:
+        return
+    Person.objects.get_or_create(django_username=instance)
 

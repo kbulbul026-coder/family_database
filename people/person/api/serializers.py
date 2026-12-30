@@ -230,11 +230,11 @@ class PersonSerializer(serializers.ModelSerializer):
     def get_sibling_names(self, obj):
         return [
             s.name or str(s.django_username or f'Member #{s.pk}')
-            for s in obj.siblings.all().order_by('name', 'id')
+            for s in sorted(obj.siblings.all(), key=lambda s: ((s.name or '').lower(), s.id))
         ]
 
     def get_is_parent(self, obj):
-        return Parent.objects.filter(person=obj).exists()
+        return hasattr(obj, 'parent_record')
 
     def get_image_url(self, obj):
         request = self.context.get('request')
@@ -656,12 +656,18 @@ class ProfileHandoverSerializer(serializers.ModelSerializer):
             'accepted_at',
         ]
 
+    def _from_person(self, obj):
+        cache = self.context.setdefault('_handover_from_person_cache', {})
+        if obj.from_user_id not in cache:
+            cache[obj.from_user_id] = Person.objects.filter(django_username_id=obj.from_user_id).first()
+        return cache[obj.from_user_id]
+
     def get_from_person_name(self, obj):
-        p = Person.objects.filter(django_username=obj.from_user).first()
+        p = self._from_person(obj)
         return (p.name if p and p.name else obj.from_user.username)
 
     def get_suggested_relation(self, obj):
-        p = Person.objects.filter(django_username=obj.from_user).first()
+        p = self._from_person(obj)
         return suggest_inverse_relation(obj.source_relation, p.gender if p else '')
 
 
@@ -720,7 +726,10 @@ class FamilyConnectionSerializer(serializers.ModelSerializer):
 
     def _other_person(self, obj):
         other_user, _ = self._other_user(obj)
-        return Person.objects.filter(django_username=other_user).first()
+        cache = self.context.setdefault('_conn_other_person_cache', {})
+        if other_user.id not in cache:
+            cache[other_user.id] = Person.objects.filter(django_username_id=other_user.id).first()
+        return cache[other_user.id]
 
     def get_other_username(self, obj):
         other_user, _ = self._other_user(obj)

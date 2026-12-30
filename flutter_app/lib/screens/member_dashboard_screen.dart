@@ -97,7 +97,8 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
       setState(() => _revealedAadhaarIds.remove(item.id));
       return;
     }
-    final ok = await widget.biometricService.authenticate(reason: 'Authenticate to reveal Aadhaar number');
+    final label = item.idTypeDisplay.isNotEmpty ? item.idTypeDisplay : 'ID number';
+    final ok = await widget.biometricService.authenticate(reason: 'Authenticate to reveal $label');
     if (ok && mounted) {
       setState(() => _revealedAadhaarIds.add(item.id));
     }
@@ -452,9 +453,9 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
           itemCount: dash.identies.length,
           itemBuilder: (_, i) {
             final item = dash.identies[i];
-            final isAadhaar = item.idType == 'uida';
+            final isMasked = item.maskedCertNo.isNotEmpty && item.maskedCertNo != item.certNo;
             final revealed = _revealedAadhaarIds.contains(item.id);
-            final displayNo = isAadhaar && !revealed ? item.maskedCertNo : item.certNo;
+            final displayNo = isMasked && !revealed ? item.maskedCertNo : item.certNo;
             final docFilename = item.documentName ?? 'id_${item.id}';
 
             return Card(
@@ -471,10 +472,10 @@ class MemberDashboardScreenState extends State<MemberDashboardScreen> with Singl
                 trailing: Wrap(
                   spacing: 2,
                   children: [
-                    if (isAadhaar)
+                    if (isMasked)
                       IconButton(
                         icon: Icon(revealed ? Icons.visibility_off : Icons.visibility),
-                        tooltip: 'Reveal Aadhaar',
+                        tooltip: revealed ? 'Hide ID number' : 'Reveal ID number',
                         onPressed: () => _toggleRevealAadhaar(item),
                       ),
                     if (item.documentUrl != null)

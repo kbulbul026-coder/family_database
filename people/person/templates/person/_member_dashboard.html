@@ -356,7 +356,7 @@
           <td><strong>{{ id.get_id_type_display }}</strong></td>
           <td>
             <span class="id-val">{{ id.masked_cert_no }}</span>
-            {% if id.id_type == 'uida' and id.cert_no %}
+            {% if id.cert_no and id.masked_cert_no != id.cert_no %}
               <button type="button" class="btn btn-xs btn-outline-secondary ms-1" data-masked="{{ id.masked_cert_no }}" data-full="{{ id.cert_no }}" onclick="toggleMask(this)">Show</button>
             {% endif %}
           </td>
